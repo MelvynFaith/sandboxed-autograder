@@ -197,7 +197,7 @@ describe('AdminPage', () => {
       `${label} harus bilangan bulat 0 sampai ${maximum}.`,
     )
     expect(input).toHaveAttribute('aria-invalid', 'true')
-    expect(input).toHaveFocus()
+    await waitFor(() => expect(input).toHaveFocus())
     expect(updateRateLimits).not.toHaveBeenCalled()
   })
 
