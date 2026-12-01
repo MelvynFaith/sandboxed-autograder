@@ -20,6 +20,18 @@ function box(heading) {
 }
 
 describe('ReportOutputs', () => {
+  it.each(['RULE_VIOLATION', 'COMPILE_ERROR'])(
+    'shows no program output for %s, because the program never ran',
+    (verdict) => {
+      render(<ReportOutputs result={{ ...visible, verdict, errorMessage: 'Baris 1: contoh', actualOutput: '' }} />)
+
+      expect(screen.getByText(/Pesan error:/).parentElement).toHaveTextContent('Baris 1: contoh')
+      expect(screen.queryByRole('heading', { name: 'Output program' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Program tidak mencetak apa pun.')).not.toBeInTheDocument()
+      expect(box('Input')).toHaveTextContent('3')
+    },
+  )
+
   it('shows the input, the expected output and the program output side by side', () => {
     render(<ReportOutputs result={visible} />)
 

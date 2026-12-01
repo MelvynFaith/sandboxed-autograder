@@ -96,6 +96,11 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
       onSaved(saved, numericLimits)
     } catch (saveError) {
       setError(saveError.message)
+      // A refused language change (the assignment has submissions) must not stay in the select, or
+      // it looks as if it were still pending.
+      if (isEditing && saveError.status === 409) {
+        setForm((current) => ({ ...current, language: assignment.language ?? 'python' }))
+      }
     }
   }
 
@@ -222,6 +227,13 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
           Berlaku untuk setiap test case. Ukuran tmpfs ditambah 16 MB tidak boleh melebihi batas
           memori, dan dua kali output maksimum harus lebih kecil dari ukuran tmpfs.
         </p>
+        {form.language !== 'python' && (
+          <p className="text-sm text-attention" id="limits-language-help">
+            Node.js sendiri memakai sekitar 128 MB memori dan beberapa proses. Untuk{' '}
+            {languages[form.language]?.label}, isi batas memori minimal 128 MB dan jumlah proses
+            minimal 16, atau program akan gagal sebelum sempat berjalan.
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {resourceLimitFields.map(({ name, label }) => (
             <label className="block" key={name}>

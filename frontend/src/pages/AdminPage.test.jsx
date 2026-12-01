@@ -116,6 +116,7 @@ describe('AdminPage', () => {
 
     expect(await screen.findByText('SANDBOX_VIOLATION')).toBeInTheDocument()
     expect(screen.getByText('Percobaan koneksi ditolak')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Audit log keamanan dan administrasi' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Ubah peran Mahasiswa Demo'), {
       target: { value: 'LECTURER' },
     })

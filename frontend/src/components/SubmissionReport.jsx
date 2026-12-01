@@ -1,4 +1,5 @@
 import ReportOutputs from './ReportOutputs.jsx'
+import { neverRan } from './reportText.js'
 import StatusBadge from './StatusBadge.jsx'
 import { formatScore, verdictStyles } from './submissionLabels.js'
 
@@ -39,14 +40,18 @@ function SubmissionReport({ report }) {
                   <dt className="text-muted">Skor</dt>
                   <dd className="font-medium">{result.score}</dd>
                 </div>
-                <div>
-                  <dt className="text-muted">Waktu eksekusi</dt>
-                  <dd className="font-medium">{result.executionTimeMs} ms</dd>
-                </div>
-                <div>
-                  <dt className="text-muted">Penggunaan memori</dt>
-                  <dd className="font-medium">{result.memoryKb} KB</dd>
-                </div>
+                {!neverRan(result.verdict) && (
+                  <>
+                    <div>
+                      <dt className="text-muted">Waktu eksekusi</dt>
+                      <dd className="font-medium">{result.executionTimeMs} ms</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted">Penggunaan memori</dt>
+                      <dd className="font-medium">{result.memoryKb} KB</dd>
+                    </div>
+                  </>
+                )}
               </dl>
               {!result.hidden && <ReportOutputs result={result} />}
             </li>

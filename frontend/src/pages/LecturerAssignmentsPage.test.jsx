@@ -309,6 +309,49 @@ describe('lecturer assignment pages', () => {
     expect(screen.queryByRole('group', { name: 'Konstruksi yang dilarang' })).not.toBeInTheDocument()
   }, 15_000)
 
+  it('warns about the memory and process limits Node.js needs, only for a Node.js language', async () => {
+    setUser()
+    render(<App />)
+    await fillAssignmentForm()
+    expect(screen.queryByText(/Node\.js sendiri memakai/)).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Bahasa pemrograman'), { target: { value: 'typescript' } })
+    expect(screen.getByText(/Node\.js sendiri memakai sekitar 128 MB/)).toHaveTextContent('TypeScript (Node.js)')
+
+    fireEvent.change(screen.getByLabelText('Bahasa pemrograman'), { target: { value: 'python' } })
+    expect(screen.queryByText(/Node\.js sendiri memakai/)).not.toBeInTheDocument()
+  }, 15_000)
+
+  it('puts the saved language back in the select after the server refuses a change', async () => {
+    setUser()
+    const javascript = {
+      id: 'assignment-1',
+      courseId: 'course-1',
+      title: 'Latihan Algoritma',
+      description: 'Latihan dasar',
+      deadlineAt,
+      lateUntilAt,
+      codeRules: { constructs: [], names: [] },
+      language: 'javascript',
+    }
+    getAssignment.mockResolvedValue(javascript)
+    updateLecturerAssignment.mockRejectedValue(
+      Object.assign(new Error('Bahasa tidak dapat diubah setelah ada submission.'), { status: 409 }),
+    )
+    render(<App />)
+    await fillAssignmentForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+    await screen.findByRole('heading', { name: 'Tambah test case' })
+    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
+    await screen.findByRole('heading', { name: 'Ubah assignment' })
+
+    fireEvent.change(screen.getByLabelText('Bahasa pemrograman'), { target: { value: 'typescript' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan perubahan' }))
+
+    await screen.findByText('Bahasa tidak dapat diubah setelah ada submission.')
+    expect(screen.getByLabelText('Bahasa pemrograman')).toHaveValue('javascript')
+  }, 15_000)
+
   it('rejects non-positive resource limits', async () => {
     setUser()
     render(<App />)
@@ -656,6 +699,16 @@ describe('lecturer assignment pages', () => {
     expect(await screen.findByText('Test case berhasil dihapus.')).toBeInTheDocument()
     expect(deleteTestCase).toHaveBeenCalledWith('testcase-1')
     expect(screen.queryByRole('rowheader', { name: 'tc_01' })).not.toBeInTheDocument()
+  })
+
+  it('shows the language of each assignment in the list', async () => {
+    setUser()
+    window.history.pushState({}, '', '/lecturer/assignments')
+    render(<App />)
+
+    const table = await screen.findByRole('table', { name: 'Assignment pada Course yang dipilih' })
+    expect(within(table).getByRole('columnheader', { name: 'Bahasa' })).toBeInTheDocument()
+    expect(within(table).getAllByText('Python 3').length).toBeGreaterThan(0)
   })
 
   it('confirms assignment deletion and supports Escape to dismiss the dialog', async () => {

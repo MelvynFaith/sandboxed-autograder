@@ -442,7 +442,7 @@ function AuditLogPanel() {
   return (
     <section aria-busy={isLoading} aria-labelledby="audit-log-title" className="space-y-4">
       <h2 className="text-xl font-semibold" id="audit-log-title">
-        Audit log keamanan sandbox
+        Audit log keamanan dan administrasi
       </h2>
       {error ? (
         <LoadError message={error} onRetry={retry} subject="audit log" />
