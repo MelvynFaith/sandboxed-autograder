@@ -19,7 +19,7 @@ func TestEveryListedLanguageIsValidAndHasAnExtension(t *testing.T) {
 }
 
 func TestUnknownLanguagesAreRefused(t *testing.T) {
-	for _, name := range []string{"", "Python", "typescript", "go", "py", " python"} {
+	for _, name := range []string{"", "Python", "TypeScript", "go", "py", " python", "ts"} {
 		if language.Valid(name) {
 			t.Errorf("%q is valid", name)
 		}
@@ -47,6 +47,11 @@ func TestMatchesTheExtensionIgnoringCase(t *testing.T) {
 		{"javascript", "solution.py", false},
 		{"javascript", "solution.mjs", false},
 		{"javascript", ".js", true},
+		{"typescript", "solution.ts", true},
+		{"typescript", "solution.TS", true},
+		{"typescript", "solution.js", false},
+		{"typescript", "solution.tsx", false},
+		{"javascript", "solution.ts", false},
 	}
 	for _, tc := range tests {
 		if got := language.Matches(tc.name, tc.file); got != tc.want {

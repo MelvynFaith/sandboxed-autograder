@@ -2,7 +2,7 @@
 
 import json
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 from typing import Any
 
@@ -74,11 +74,11 @@ class TestCaseResult:
     syscall_nr: int | None = None
 
 
-def build_command(
-    config: SandboxConfig, limits: Limits, code_path: str, language: Language = DEFAULT
+def sandbox_command(
+    config: SandboxConfig, limits: Limits, copies: Sequence[tuple[str, str]], argv: Sequence[str]
 ) -> list[str]:
-    """Return the sandbox-exec command line for one run of the student's code."""
-    return [
+    """Return the sandbox-exec command line that copies each (source, name) pair and runs argv."""
+    command = [
         config.sandbox_exec,
         "--cgroup-root", config.cgroup_root,
         "--cpu-time-ms", str(limits.cpu_time_ms),
@@ -87,10 +87,54 @@ def build_command(
         "--max-processes", str(limits.max_processes),
         "--max-output-bytes", str(limits.max_output_bytes),
         "--tmpfs-size-mb", str(limits.tmpfs_size_mb),
-        "--copy", f"{code_path}:{language.solution_name}",
-        "--",
-        *language.argv,
     ]  # fmt: skip
+    for source, name in copies:
+        command += ["--copy", f"{source}:{name}"]
+    return [*command, "--", *argv]
+
+
+def build_command(
+    config: SandboxConfig, limits: Limits, code_path: str, language: Language = DEFAULT
+) -> list[str]:
+    """Return the sandbox-exec command line for one run of the student's code."""
+    return sandbox_command(
+        config, limits, [(code_path, language.solution_name)], language.argv
+    )
+
+
+def run_sandbox(
+    config: SandboxConfig,
+    limits: Limits,
+    copies: Sequence[tuple[str, str]],
+    argv: Sequence[str],
+    input_text: str = "",
+) -> dict[str, Any]:
+    """Run argv once inside sandbox-exec and return its report.
+
+    Raises InternalError if sandbox-exec cannot run, exits with a non-zero status, or does not
+    return a JSON object.
+    """
+    command = sandbox_command(config, limits, copies, argv)
+    try:
+        proc = subprocess.run(
+            command,
+            input=input_text.encode("utf-8", errors="replace"),
+            capture_output=True,
+            timeout=limits.timeout_s + KILL_GRACE_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise InternalError(f"cannot run sandbox-exec: {exc}") from exc
+    if proc.returncode != 0:
+        raise InternalError(f"sandbox-exec exited with status {proc.returncode}")
+
+    try:
+        report = json.loads(proc.stdout.decode("utf-8", errors="replace"))
+    except ValueError as exc:
+        raise InternalError(f"sandbox-exec report is not valid JSON: {exc}") from exc
+    if not isinstance(report, dict):
+        raise InternalError("sandbox-exec report is not a JSON object")
+    return report
 
 
 def _non_negative_int(report: Mapping[str, Any], key: str) -> int:
@@ -127,26 +171,9 @@ def run_test_case(
     Raises InternalError if sandbox-exec cannot run, exits with a non-zero status, or does not
     return a usable report. The expected output never goes into the sandbox.
     """
-    command = build_command(config, limits, code_path, language)
-    try:
-        proc = subprocess.run(
-            command,
-            input=input_text.encode("utf-8", errors="replace"),
-            capture_output=True,
-            timeout=limits.timeout_s + KILL_GRACE_S,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise InternalError(f"cannot run sandbox-exec: {exc}") from exc
-    if proc.returncode != 0:
-        raise InternalError(f"sandbox-exec exited with status {proc.returncode}")
-
-    try:
-        report = json.loads(proc.stdout.decode("utf-8", errors="replace"))
-    except ValueError as exc:
-        raise InternalError(f"sandbox-exec report is not valid JSON: {exc}") from exc
-    if not isinstance(report, dict):
-        raise InternalError("sandbox-exec report is not a JSON object")
+    report = run_sandbox(
+        config, limits, [(code_path, language.solution_name)], language.argv, input_text
+    )
 
     status = classify(report, expected_output, mode, language)
     memory_source = report.get("memory_source")

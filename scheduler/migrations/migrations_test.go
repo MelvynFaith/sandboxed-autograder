@@ -297,7 +297,7 @@ func TestConstraints(t *testing.T) {
 		{"the code rules are never NULL",
 			`UPDATE assignments SET forbidden_names = NULL WHERE id = 1`,
 			notNullViolation},
-		{"result status is one of the eight",
+		{"result status is one of the nine",
 			`UPDATE results SET status = 'OK' WHERE id = 1`,
 			checkViolation},
 		{"memory_source is one of the three",
@@ -358,8 +358,8 @@ func TestCodeRulesDown(t *testing.T) {
 		t.Fatalf("RULE_VIOLATION is rejected: %v", err)
 	}
 
-	if err := m.Steps(-2); err != nil { // 000006, then 000005
-		t.Fatalf("down two steps: %v", err)
+	if err := m.Steps(-3); err != nil { // 000007, 000006, then 000005
+		t.Fatalf("down three steps: %v", err)
 	}
 	var status string
 	if err := conn.QueryRow(ctx, `SELECT status FROM results WHERE id = 1`).Scan(&status); err != nil || status != "FAILED" {
@@ -389,6 +389,9 @@ func TestLanguageDown(t *testing.T) {
 	}
 
 	// golang-migrate reports the server's message as text, not as a *pgconn.PgError.
+	if err := m.Steps(-1); err != nil { // 000007 has nothing to refuse here
+		t.Fatalf("down 000007: %v", err)
+	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "assignment(s) are not Python") {
 		t.Fatalf("down with a javascript assignment: %v, want the refusal", err)
@@ -413,6 +416,53 @@ func TestLanguageDown(t *testing.T) {
 	}
 	if _, err := conn.Exec(ctx, `SELECT language FROM assignments`); err == nil {
 		t.Fatal("the language column survives the down migration")
+	}
+}
+
+// TestTypeScriptDown checks that a result with the status COMPILE_ERROR is valid, that going back before
+// migration 000007 stops while a TypeScript assignment exists, and that it then rewrites COMPILE_ERROR as FAILED.
+func TestTypeScriptDown(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Up(); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+
+	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'typescript' WHERE id = 1`); err != nil {
+		t.Fatalf("typescript is rejected: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE results SET status = 'COMPILE_ERROR', score = 0 WHERE id = 1`); err != nil {
+		t.Fatalf("COMPILE_ERROR is rejected: %v", err)
+	}
+
+	err := m.Steps(-1)
+	if err == nil || !strings.Contains(err.Error(), "assignment(s) are TypeScript") {
+		t.Fatalf("down with a typescript assignment: %v, want the refusal", err)
+	}
+	var lang string
+	if err := conn.QueryRow(ctx, `SELECT language FROM assignments WHERE id = 1`).Scan(&lang); err != nil || lang != "typescript" {
+		t.Fatalf("the assignment must survive a refused down: %q, %v", lang, err)
+	}
+
+	if v, dirty, err := m.Version(); err != nil || !dirty {
+		t.Fatalf("version %d dirty %t, %v; want dirty", v, dirty, err)
+	}
+	if err := m.Force(7); err != nil {
+		t.Fatalf("force: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'javascript' WHERE id = 1`); err != nil {
+		t.Fatalf("back to javascript: %v", err)
+	}
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down once no TypeScript is left: %v", err)
+	}
+	var status string
+	if err := conn.QueryRow(ctx, `SELECT status FROM results WHERE id = 1`).Scan(&status); err != nil || status != "FAILED" {
+		t.Fatalf("status after down: %q, %v; want FAILED", status, err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'typescript' WHERE id = 1`); err == nil {
+		t.Fatal("typescript is still accepted after the down migration")
 	}
 }
 

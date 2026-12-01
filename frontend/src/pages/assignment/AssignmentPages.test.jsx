@@ -134,6 +134,13 @@ describe('problem page', () => {
     expect(screen.getByText(/Bahasa: JavaScript \(Node\.js 24\)/)).toBeInTheDocument()
   })
 
+  it('names TypeScript on the problem page and says the types are checked', async () => {
+    open('/assignments/assignment-4')
+
+    expect(await screen.findByRole('heading', { level: 1, name: /TypeScript/ })).toBeInTheDocument()
+    expect(screen.getByText(/Bahasa: TypeScript 5/)).toBeInTheDocument()
+  })
+
   it('lists the code rules of an assignment that has them, and none otherwise', async () => {
     open('/assignments/assignment-2')
 
@@ -282,6 +289,31 @@ describe('submit view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
     expect(submitSubmission).toHaveBeenCalledWith('assignment-3', file)
+  })
+
+  it('sends code for a TypeScript assignment as main.ts', async () => {
+    open('/assignments/assignment-4/submit')
+
+    expect(await screen.findByTestId('code-editor')).toBeInTheDocument()
+    await typeCode('const n: number = 1\n')
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
+    const [assignmentId, upload] = submitSubmission.mock.calls[0]
+    expect(assignmentId).toBe('assignment-4')
+    expect(upload.name).toBe('main.ts')
+    expect(await upload.text()).toBe('const n: number = 1\n')
+  })
+
+  it('accepts only .ts files for a TypeScript assignment', async () => {
+    open('/assignments/assignment-4/submit')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Unggah berkas .ts' }))
+    const input = screen.getByLabelText('Berkas kode TypeScript (Node.js)')
+    expect(input).toHaveAttribute('accept', '.ts')
+
+    fireEvent.change(input, { target: { files: [new File(['console.log(1)'], 'solusi.js')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Pilih berkas dengan ekstensi .ts.')
+    expect(submitSubmission).not.toHaveBeenCalled()
   })
 
   it('counts down after a rate-limit refusal', async () => {

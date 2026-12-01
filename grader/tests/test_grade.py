@@ -404,20 +404,22 @@ def test_parse_definition_reads_the_language_and_defaults_to_python():
     assert parse_definition(make_data(language=None)).language is languages.PYTHON
     assert parse_definition(make_data(language="python")).language is languages.PYTHON
     assert parse_definition(make_data(language="javascript")).language is languages.JAVASCRIPT
+    assert parse_definition(make_data(language="typescript")).language is languages.TYPESCRIPT
 
 
-@pytest.mark.parametrize("bad", ["", "Python", "typescript", 3, ["python"], True])
+@pytest.mark.parametrize("bad", ["", "Python", "TypeScript", "go", 3, ["python"], True])
 def test_parse_definition_rejects_an_unknown_language(bad):
     with pytest.raises(InternalError):
         parse_definition(make_data(language=bad))
 
 
-def test_code_rules_need_python():
-    data = make_data(language="javascript", code_rules={"constructs": ["for"], "names": []})
+@pytest.mark.parametrize("language", ["javascript", "typescript"])
+def test_code_rules_need_python(language):
+    data = make_data(language=language, code_rules={"constructs": ["for"], "names": []})
     with pytest.raises(InternalError):
         parse_definition(data)
-    empty = make_data(language="javascript", code_rules={"constructs": [], "names": []})
-    assert parse_definition(empty).language is languages.JAVASCRIPT
+    empty = make_data(language=language, code_rules={"constructs": [], "names": []})
+    assert parse_definition(empty).language is languages.LANGUAGES[language]
 
 
 def test_the_language_is_given_to_every_test_case_run(monkeypatch):

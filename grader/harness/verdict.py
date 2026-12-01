@@ -19,6 +19,7 @@ class Verdict(str, Enum):
     SYNTAX_ERROR = "SYNTAX_ERROR"
     SECURITY_VIOLATION = "SECURITY_VIOLATION"
     RULE_VIOLATION = "RULE_VIOLATION"
+    COMPILE_ERROR = "COMPILE_ERROR"
 
 
 class InternalError(Exception):

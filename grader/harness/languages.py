@@ -12,6 +12,7 @@ sandbox-exec gives the program is empty except for the variables it sets itself 
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 def _lines(stderr: str) -> list[str]:
     return [line.strip() for line in stderr.strip().splitlines() if line.strip()]
@@ -20,6 +21,21 @@ def _lines(stderr: str) -> list[str]:
 def _last_line(stderr: str) -> str:
     lines = _lines(stderr)
     return lines[-1] if lines else ""
+
+
+@dataclass(frozen=True)
+class Compiler:
+    """A compile phase that runs once per submission, before any test case.
+
+    The student's file is copied in as source_name, next to the helper script. The helper prints the
+    program to run on stdout and the problems on stderr (see harness/compile.py).
+    """
+
+    source_name: str
+    # A script shipped with the Harness. It is copied in as helper_name and is not student code.
+    helper: Path
+    helper_name: str
+    argv: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -36,6 +52,8 @@ class Language:
     is_memory_error: Callable[[str], bool]
     # The line shown to the student as the reason for a runtime or syntax error.
     error_line: Callable[[str], str]
+    # Set when the student's file must be compiled first. solution_name is the compiler's output.
+    compiler: Compiler | None = None
 
 
 # sandbox-exec man page: -I implies -E, which ignores PYTHONHASHSEED. Use -s -P -B.
@@ -81,7 +99,25 @@ JAVASCRIPT = Language(
     error_line=_node_error_line,
 )
 
-LANGUAGES = {language.name: language for language in (PYTHON, JAVASCRIPT)}
+# TypeScript is type-checked and compiled once (the compiler is the TypeScript package under
+# /usr/local/lib/node_modules, driven by harness/tscompile.js), then every test case runs the
+# emitted JavaScript exactly like a JavaScript submission.
+TYPESCRIPT = Language(
+    name="typescript",
+    solution_name=JAVASCRIPT.solution_name,
+    argv=JAVASCRIPT.argv,
+    is_syntax_error=JAVASCRIPT.is_syntax_error,
+    is_memory_error=JAVASCRIPT.is_memory_error,
+    error_line=JAVASCRIPT.error_line,
+    compiler=Compiler(
+        source_name="main.ts",
+        helper=Path(__file__).with_name("tscompile.js"),
+        helper_name="tscompile.js",
+        argv=("/usr/local/bin/node", "tscompile.js"),
+    ),
+)
+
+LANGUAGES = {language.name: language for language in (PYTHON, JAVASCRIPT, TYPESCRIPT)}
 DEFAULT = PYTHON
 
 

@@ -49,6 +49,18 @@ func TestCheckAcceptsARuleViolationWithScoreZero(t *testing.T) {
 	}
 }
 
+func TestCheckAcceptsACompileErrorWithScoreZero(t *testing.T) {
+	r := goodReport()
+	msg := "Baris 2: TS2322: Type 'string' is not assignable to type 'number'."
+	for i := range r.Results {
+		r.Results[i].Status, r.Results[i].Score, r.Results[i].ErrorMessage = harness.StatusCompileError, 0, &msg
+	}
+	r.TotalScore = 0
+	if err := r.Check(definition()); err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+}
+
 func TestCheckRejects(t *testing.T) {
 	tests := []struct {
 		name   string
