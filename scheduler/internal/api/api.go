@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -25,11 +24,6 @@ import (
 )
 
 const maxRequestBytes = 1 << 20
-
-// minNewPasswordLength is the shortest password a user may change theirs to. It guards the change that
-// ends a one-time password, where a one-character answer would undo the point of the exercise. Registration
-// keeps its older rule (any non-empty password) until the team decides on one policy for both.
-const minNewPasswordLength = 8
 const maxSubmissionBytes = 256 << 10
 const maxUserNameLength = 200
 
@@ -122,6 +116,7 @@ func (a *API) routes() {
 	a.mux.HandleFunc("DELETE /api/v1/testcases/{id}", a.requireAuth(a.deleteTestCase))
 	a.mux.HandleFunc("GET /api/v1/admin/users", a.requireAdmin(a.listUsers))
 	a.mux.HandleFunc("POST /api/v1/admin/users/import", a.requireAdmin(a.importUsers))
+	a.mux.HandleFunc("POST /api/v1/admin/users/{id}/password-reset", a.requireAdmin(a.resetUserPassword))
 	a.mux.HandleFunc("GET /api/v1/admin/audit-logs", a.requireAdmin(a.listAuditLogs))
 	a.mux.HandleFunc("GET /api/v1/admin/queue", a.requireAdmin(a.getQueue))
 	a.mux.HandleFunc("GET /api/v1/admin/rate-limits", a.requireAdmin(a.getRateLimits))
@@ -202,6 +197,9 @@ func (a *API) register(w http.ResponseWriter, r *http.Request) {
 	if request.Name == "" || utf8.RuneCountInString(request.Name) > maxUserNameLength ||
 		!validEmail(request.Email) || request.Password == "" || len(request.Password) > 1024 {
 		writeError(w, http.StatusBadRequest, "invalid_request", "Nama wajib diisi dan maksimal 200 karakter; email dan kata sandi harus valid.")
+		return
+	}
+	if !checkPasswordPolicy(w, request.Password, request.Name, request.Email) {
 		return
 	}
 	exists, err := a.store.EmailExists(r.Context(), request.Email)
@@ -383,8 +381,7 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request, user auth.U
 		writeError(w, http.StatusBadRequest, "invalid_password", "Kata sandi lama tidak sesuai.")
 		return
 	}
-	if utf8.RuneCountInString(request.NewPassword) < minNewPasswordLength {
-		writeError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf("Kata sandi baru minimal %d karakter.", minNewPasswordLength))
+	if !checkPasswordPolicy(w, request.NewPassword, user.Name, user.Email) {
 		return
 	}
 	if request.NewPassword == request.CurrentPassword {
@@ -485,6 +482,61 @@ func (a *API) updateRole(w http.ResponseWriter, r *http.Request, actor auth.User
 		return
 	}
 	writeJSON(w, http.StatusOK, user)
+}
+
+// checkPasswordPolicy answers 400 weak_password, with the reason, and returns false when the password
+// chosen by a person does not meet the policy of auth.CheckNewPassword.
+func checkPasswordPolicy(w http.ResponseWriter, password, name, email string) bool {
+	err := auth.CheckNewPassword(password, name, email)
+	var policy *auth.PolicyError
+	if errors.As(err, &policy) {
+		writeError(w, http.StatusBadRequest, "weak_password", policy.Message)
+		return false
+	}
+	if err != nil {
+		internalError(w, "check the password policy", err)
+		return false
+	}
+	return true
+}
+
+// resetUserPassword gives an account a new one-time password (admin only), for a person who forgot
+// theirs. It works like an imported account: the password is random, shown in this answer only
+// (Cache-Control: no-store), stored as a hash, and must be replaced at the next login. Every refresh
+// token of the account is revoked, so a session that someone else may hold ends, and the audit log
+// records who reset whom (PASSWORD_RESET), never the password. An administrator cannot reset their own
+// password here: that would lock them out of the page that does it; the profile page changes it.
+func (a *API) resetUserPassword(w http.ResponseWriter, r *http.Request, admin auth.User) {
+	userID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || userID <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "ID pengguna tidak valid.")
+		return
+	}
+	if userID == admin.ID {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Ganti kata sandi Anda sendiri lewat halaman profil.")
+		return
+	}
+	password, err := auth.NewOneTimePassword()
+	if err != nil {
+		internalError(w, "generate a one-time password", err)
+		return
+	}
+	hash, err := auth.HashPasswordContext(r.Context(), password)
+	if err != nil {
+		internalError(w, "hash a one-time password", err)
+		return
+	}
+	user, err := a.store.ResetPassword(r.Context(), admin.ID, userID, hash)
+	if errors.Is(err, auth.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "Pengguna tidak ditemukan.")
+		return
+	}
+	if err != nil {
+		internalError(w, "reset a password", err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"user": user, "password": password})
 }
 
 func getDummyPasswordHash(ctx context.Context) (string, error) {

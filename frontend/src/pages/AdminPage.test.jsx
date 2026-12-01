@@ -7,6 +7,7 @@ import {
   getAdminUsers,
   getQueueStatus,
   getRateLimits,
+  resetUserPassword,
   updateRateLimits,
   updateUserRole,
 } from '../api/admin.js'
@@ -17,6 +18,7 @@ vi.mock('../api/admin.js', async (importOriginal) => ({
   getAdminUsers: vi.fn(),
   getQueueStatus: vi.fn(),
   getRateLimits: vi.fn(),
+  resetUserPassword: vi.fn(),
   updateRateLimits: vi.fn(),
   updateUserRole: vi.fn(),
 }))
@@ -80,6 +82,34 @@ afterEach(() => {
 })
 
 describe('AdminPage', () => {
+  it('resets the password of a user, shows the one-time password and marks the row', async () => {
+    getAdminUsers.mockResolvedValue({
+      items: [
+        { id: 'admin-1', name: 'Admin Demo', email: 'admin@example.test', role: 'ADMIN', mustChangePassword: false },
+        { id: 'student-1', name: 'Mahasiswa Demo', email: 'student@example.test', role: 'STUDENT', mustChangePassword: false },
+      ],
+    })
+    resetUserPassword.mockResolvedValue({
+      user: { id: 'student-1', name: 'Mahasiswa Demo', email: 'student@example.test', role: 'STUDENT', mustChangePassword: true },
+      password: 'K7QM-2XWD-9HPT',
+    })
+    setUser('admin')
+    render(<App />)
+
+    // An administrator changes their own password on the profile page, not here.
+    expect(await screen.findByRole('button', { name: 'Reset kata sandi Admin Demo' })).toBeDisabled()
+    expect(screen.queryByText('Menunggu ganti kata sandi')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset kata sandi Mahasiswa Demo' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset kata sandi' }))
+    expect(await screen.findByTestId('one-time-password')).toHaveTextContent('K7QM-2XWD-9HPT')
+    expect(resetUserPassword).toHaveBeenCalledWith('student-1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Selesai' }))
+    expect(screen.queryByText('K7QM-2XWD-9HPT')).not.toBeInTheDocument()
+    expect(screen.getByText('Menunggu ganti kata sandi')).toBeInTheDocument()
+  })
+
   it('shows audit data and allows an administrator to change a user role', async () => {
     setUser('admin')
     render(<App />)

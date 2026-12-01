@@ -121,6 +121,7 @@ function ProfilePage() {
             <div>
               <label className="mb-1 block font-medium" htmlFor="new-password">Kata sandi baru</label>
               <input
+                aria-describedby="profile-new-password-help"
                 autoComplete="new-password"
                 className="w-full rounded-md border border-line-strong bg-surface px-3 py-2"
                 id="new-password"
@@ -130,6 +131,9 @@ function ProfilePage() {
                 type="password"
                 value={newPassword}
               />
+              <p className="mt-1 text-sm text-muted" id="profile-new-password-help">
+                Minimal 8 karakter, bukan kata sandi yang umum, dan bukan nama atau email Anda.
+              </p>
             </div>
             <button className="rounded-md bg-accent px-4 py-2 font-medium text-white disabled:opacity-60" disabled={isChangingPassword} type="submit">
               {isChangingPassword ? 'Mengganti...' : 'Ganti kata sandi'}
