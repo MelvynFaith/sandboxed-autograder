@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -155,6 +156,20 @@ func TestClaimMovesToRunningAndReadsTheDefinition(t *testing.T) {
 	want := harness.TestCase{ID: e.tc1, ExternalID: "tc_01", Input: "5\n", ExpectedOutput: "hidden-expected\n", Weight: 20, MatchMode: harness.MatchExact}
 	if def.TestCases[0] != want {
 		t.Errorf("test case = %+v, want %+v", def.TestCases[0], want)
+	}
+}
+
+func TestClaimSendsAnEmptyListWhenNoTestCaseIsLeft(t *testing.T) {
+	e := setup(t)
+	e.exec(t, `UPDATE test_cases SET is_deleted = true WHERE assignment_id = $1`, e.assignment)
+	_, c := e.claimed(t)
+
+	raw, err := json.Marshal(c.Definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"test_cases":[]`) {
+		t.Errorf("definition = %s, want \"test_cases\":[]", raw)
 	}
 }
 

@@ -106,7 +106,13 @@ func (p *Pipeline) definition(ctx context.Context, c *Claim) (*harness.Definitio
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	def := &harness.Definition{SchemaVersion: harness.DefinitionVersion, SubmissionID: c.SubmissionID}
+	// TestCases starts empty, not nil: an assignment without test cases must reach the Harness as
+	// "test_cases": [], since it rejects null.
+	def := &harness.Definition{
+		SchemaVersion: harness.DefinitionVersion,
+		SubmissionID:  c.SubmissionID,
+		TestCases:     []harness.TestCase{},
+	}
 	l := &def.ResourceLimit
 	err = tx.QueryRow(ctx, `
 		SELECT cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb
