@@ -15,9 +15,12 @@ import (
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/submissions"
 )
 
+// The submission columns describe the submission that counts: the best graded one, or the newest
+// while none is graded. latest_status is the status of the newest submission, so a student whose
+// newer submission is waiting or failed is visible in the file.
 var assignmentResultsCSVHeader = []string{
 	"name", "email", "submission_id", "status", "total_score", "max_score",
-	"is_late", "stale_grade", "submitted_at",
+	"is_late", "stale_grade", "submitted_at", "latest_status",
 }
 
 // listAssignmentResults serves the grade recap of one assignment (FR-11).
@@ -89,23 +92,24 @@ func (a *API) exportAssignmentResults(w http.ResponseWriter, r *http.Request, us
 }
 
 // assignmentResultCSVRecord leaves the submission cells empty for a student who has no submission,
-// and the score cells empty while the latest submission is not graded.
+// and the score cells empty while no submission is graded.
 func assignmentResultCSVRecord(item submissions.AssignmentResult) []string {
 	record := make([]string, len(assignmentResultsCSVHeader))
 	record[0] = item.Name
 	record[1] = item.Email
-	if latest := item.LatestSubmission; latest != nil {
-		record[2] = strconv.FormatInt(latest.ID, 10)
-		record[3] = latest.Status
-		if latest.TotalScore != nil {
-			record[4] = strconv.Itoa(*latest.TotalScore)
+	if counted := item.BestOrLatest(); counted != nil {
+		record[2] = strconv.FormatInt(counted.ID, 10)
+		record[3] = counted.Status
+		if counted.TotalScore != nil {
+			record[4] = strconv.Itoa(*counted.TotalScore)
 		}
-		if latest.MaxScore != nil {
-			record[5] = strconv.Itoa(*latest.MaxScore)
+		if counted.MaxScore != nil {
+			record[5] = strconv.Itoa(*counted.MaxScore)
 		}
-		record[6] = strconv.FormatBool(latest.IsLate)
-		record[7] = strconv.FormatBool(latest.StaleGrade)
-		record[8] = latest.SubmittedAt.UTC().Format(time.RFC3339)
+		record[6] = strconv.FormatBool(counted.IsLate)
+		record[7] = strconv.FormatBool(counted.StaleGrade)
+		record[8] = counted.SubmittedAt.UTC().Format(time.RFC3339)
+		record[9] = item.LatestSubmission.Status
 	}
 	for i, cell := range record {
 		record[i] = csvSafeCell(cell)

@@ -12,6 +12,13 @@ const mockRecap = {
       email: 'ayu@example.test',
       submission_count: 2,
       latest_submission: {
+        id: 103,
+        status: 'QUEUED',
+        is_late: false,
+        stale_grade: false,
+        submitted_at: '2026-10-04T05:00:00Z',
+      },
+      best_submission: {
         id: 101,
         status: 'COMPLETED',
         total_score: 85,
@@ -33,6 +40,7 @@ const mockRecap = {
         stale_grade: false,
         submitted_at: '2026-10-05T02:15:00Z',
       },
+      best_submission: null,
     },
     {
       user_id: 12,
@@ -40,6 +48,7 @@ const mockRecap = {
       email: 'citra@example.test',
       submission_count: 0,
       latest_submission: null,
+      best_submission: null,
     },
   ],
   page: 1,
@@ -55,7 +64,7 @@ function isOptionalScore(value) {
   return value == null || Number.isFinite(value)
 }
 
-function readLatest(latest, formatError) {
+function readSubmission(latest, formatError) {
   if (latest === null) {
     return null
   }
@@ -104,7 +113,9 @@ function readRecapRow(row, formatError) {
     name: row.name,
     email: row.email,
     submissionCount: row.submission_count,
-    latestSubmission: readLatest(row.latest_submission, formatError),
+    latestSubmission: readSubmission(row.latest_submission, formatError),
+    // The submission that counts: the graded one with the highest score, null while none is graded.
+    bestSubmission: readSubmission(row.best_submission ?? null, formatError),
   }
 }
 
@@ -180,7 +191,7 @@ export async function downloadRecapCsv(assignmentId) {
 
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     const rows = mockRecap.items.map((row) => {
-      const latest = row.latest_submission
+      const latest = row.best_submission ?? row.latest_submission
       return [
         row.name,
         row.email,
@@ -191,9 +202,11 @@ export async function downloadRecapCsv(assignmentId) {
         latest?.is_late ?? '',
         latest?.stale_grade ?? '',
         latest?.submitted_at ?? '',
+        row.latest_submission?.status ?? '',
       ].join(',')
     })
-    const header = 'name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at'
+    const header =
+      'name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at,latest_status'
     blob = new Blob([[header, ...rows].join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' })
   } else {
     const response = await apiRequest(`/assignments/${encodeURIComponent(assignmentId)}/results/export`)
