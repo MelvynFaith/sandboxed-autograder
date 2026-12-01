@@ -358,8 +358,8 @@ func TestCodeRulesDown(t *testing.T) {
 		t.Fatalf("RULE_VIOLATION is rejected: %v", err)
 	}
 
-	if err := m.Steps(-3); err != nil { // 000007, 000006, then 000005
-		t.Fatalf("down three steps: %v", err)
+	if err := m.Steps(-4); err != nil { // 000008, 000007, 000006, then 000005
+		t.Fatalf("down four steps: %v", err)
 	}
 	var status string
 	if err := conn.QueryRow(ctx, `SELECT status FROM results WHERE id = 1`).Scan(&status); err != nil || status != "FAILED" {
@@ -389,8 +389,8 @@ func TestLanguageDown(t *testing.T) {
 	}
 
 	// golang-migrate reports the server's message as text, not as a *pgconn.PgError.
-	if err := m.Steps(-1); err != nil { // 000007 has nothing to refuse here
-		t.Fatalf("down 000007: %v", err)
+	if err := m.Steps(-2); err != nil { // 000008 and 000007 have nothing to refuse here
+		t.Fatalf("down 000008 and 000007: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "assignment(s) are not Python") {
@@ -436,6 +436,9 @@ func TestTypeScriptDown(t *testing.T) {
 		t.Fatalf("COMPILE_ERROR is rejected: %v", err)
 	}
 
+	if err := m.Steps(-1); err != nil { // 000008 has nothing to refuse here
+		t.Fatalf("down 000008: %v", err)
+	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "assignment(s) are TypeScript") {
 		t.Fatalf("down with a typescript assignment: %v, want the refusal", err)
@@ -463,6 +466,48 @@ func TestTypeScriptDown(t *testing.T) {
 	}
 	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'typescript' WHERE id = 1`); err == nil {
 		t.Fatal("typescript is still accepted after the down migration")
+	}
+}
+
+// TestMustChangePasswordDown checks that an account starts without the flag, that going back before
+// migration 000008 stops while an account still has a one-time password, and works once none does.
+func TestMustChangePasswordDown(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Up(); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+
+	var flag bool
+	if err := conn.QueryRow(ctx, `SELECT must_change_password FROM users WHERE id = 1`).Scan(&flag); err != nil || flag {
+		t.Fatalf("default must_change_password = %t, %v; want false", flag, err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE users SET must_change_password = NULL WHERE id = 1`); err == nil {
+		t.Fatal("must_change_password accepts NULL")
+	}
+	if _, err := conn.Exec(ctx, `UPDATE users SET must_change_password = true WHERE id = 1`); err != nil {
+		t.Fatalf("set the flag: %v", err)
+	}
+
+	err := m.Steps(-1)
+	if err == nil || !strings.Contains(err.Error(), "still have a one-time password") {
+		t.Fatalf("down with a flagged account: %v, want the refusal", err)
+	}
+	if v, dirty, err := m.Version(); err != nil || !dirty {
+		t.Fatalf("version %d dirty %t, %v; want dirty", v, dirty, err)
+	}
+	if err := m.Force(8); err != nil {
+		t.Fatalf("force: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE users SET must_change_password = false WHERE id = 1`); err != nil {
+		t.Fatalf("clear the flag: %v", err)
+	}
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down once no account is flagged: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT must_change_password FROM users`); err == nil {
+		t.Fatal("the column survives the down migration")
 	}
 }
 

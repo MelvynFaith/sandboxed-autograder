@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -35,13 +34,7 @@ type invalidEnrollmentRow struct {
 // lecturer.
 func parseEnrollmentCSV(data []byte) (enrollmentCSV, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	reader := csv.NewReader(bytes.NewReader(data))
-	reader.FieldsPerRecord = -1
-	reader.TrimLeadingSpace = true
-	reader.Comma = ','
-	if firstLine, _, _ := bytes.Cut(data, []byte("\n")); bytes.Count(firstLine, []byte(";")) > bytes.Count(firstLine, []byte(",")) {
-		reader.Comma = ';'
-	}
+	reader := newCSVReader(data)
 
 	header, err := reader.Read()
 	if errors.Is(err, io.EOF) {

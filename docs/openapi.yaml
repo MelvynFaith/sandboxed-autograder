@@ -252,7 +252,8 @@ paths:
       summary: Change the authenticated user's password
       description: |
         The request field names are the implemented contract; the SRS does not define them.
-        A successful change revokes all refresh tokens for the user.
+        A successful change revokes all refresh tokens for the user and clears must_change_password.
+        The new password must differ from the current one and have at least 8 characters (400 invalid_request).
       requestBody:
         required: true
         content:
@@ -310,6 +311,63 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users/import:
+    post:
+      tags: [Admin users]
+      operationId: importAdminUsers
+      summary: Create accounts from a CSV file
+      description: |
+        Only ADMIN may call this operation. The body is a CSV file (UTF-8, optional byte order mark,
+        comma or semicolon separated) whose first row has the columns name (or nama) and email, and
+        optionally role (or peran), in any letter case; other columns are ignored. A role cell is
+        empty or student/mahasiswa for a STUDENT, or lecturer/dosen for a LECTURER; an ADMIN account
+        cannot be created this way. At most 200 data rows and 1 MiB.
+
+        Every new account gets a random one-time password and must_change_password=true: until its
+        owner changes the password, every operation except reading the profile and changing the
+        password answers 403 password_change_required. An address that already has an account is left
+        untouched and listed in already_exists. A row that does not validate, or an address that appears
+        twice in the file (the first row wins), is listed in invalid and the other rows are still
+        created, in one transaction. Sending the same file again therefore creates nobody new.
+
+        The passwords in the answer are the only copy: the server keeps only their hash, the answer is
+        marked Cache-Control: no-store, and the audit log (event USERS_IMPORTED) records counts only.
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: The accounts that were created, and the rows that were not.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserImportResult'
+        '400':
+          description: The file is empty, lacks the name or email column, cannot be parsed, or has too many rows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: The body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
   /admin/users/{id}/role:
@@ -1744,7 +1802,7 @@ components:
               type: string
     User:
       type: object
-      required: [id, name, email, role]
+      required: [id, name, email, role, must_change_password]
       properties:
         id:
           type: integer
@@ -1756,6 +1814,47 @@ components:
         role:
           type: string
           enum: [STUDENT, LECTURER, ADMIN]
+        must_change_password:
+          type: boolean
+          description: |
+            True for an account created by an administrator import whose owner has not yet replaced
+            the one-time password. While it is true, every operation except GET /users/me and
+            PUT /users/me/password answers 403 password_change_required.
+    UserImportResult:
+      type: object
+      required: [created, already_exists, invalid]
+      properties:
+        created:
+          type: array
+          items:
+            type: object
+            required: [name, email, role, password]
+            properties:
+              name:
+                type: string
+              email:
+                type: string
+              role:
+                type: string
+                enum: [STUDENT, LECTURER]
+              password:
+                type: string
+                description: The one-time password in clear text, such as K7QM-2XWD-9HPT. It is not shown again.
+        already_exists:
+          type: array
+          items:
+            type: string
+          description: Addresses that already had an account and were left untouched.
+        invalid:
+          type: array
+          items:
+            type: object
+            required: [line, message]
+            properties:
+              line:
+                type: integer
+              message:
+                type: string
     UserPage:
       type: object
       required: [items, page, page_size, has_next]

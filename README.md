@@ -59,6 +59,8 @@ Planned for the first release:
 - **Late submissions.** A grace window accepts late work and marks it `is_late`. The platform
   never applies an automatic penalty.
 - **Grade reports** with CSV export, plus read access to submitted source code for lecturers.
+- **Account import.** An administrator creates student and lecturer accounts from a CSV file. Each gets a
+  random one-time password, shown once, that its owner must replace at the first login.
 - **Security audit log.** Each denied syscall is recorded with its syscall number.
 
 Out of scope for this release: languages other than Python, third-party packages (standard library

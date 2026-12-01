@@ -8,6 +8,7 @@ import {
   updateRateLimits,
   updateUserRole,
 } from '../api/admin.js'
+import UserImport from '../components/UserImport.jsx'
 
 const PAGE_SIZE = 50
 
@@ -456,10 +457,14 @@ function AuditLogPanel() {
 }
 
 function AdminPage() {
+  // A new key reloads the user list after an import, without touching the other panels.
+  const [usersVersion, setUsersVersion] = useState(0)
+
   return (
     <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="text-2xl font-semibold">Administrasi</h1>
-      <UsersPanel />
+      <UsersPanel key={usersVersion} />
+      <UserImport onImported={() => setUsersVersion((version) => version + 1)} />
       <QueuePanel />
       <RateLimitPanel />
       <AuditLogPanel />

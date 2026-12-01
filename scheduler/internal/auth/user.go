@@ -11,6 +11,9 @@ type User struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
 	Role  string `json:"role"`
+	// MustChangePassword is true for an account whose password an administrator generated: the API
+	// refuses everything but reading the profile and changing the password until its owner does.
+	MustChangePassword bool `json:"must_change_password"`
 }
 
 type UserPage struct {

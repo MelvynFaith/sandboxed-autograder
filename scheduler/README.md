@@ -137,6 +137,15 @@ The client contract is:
   `PUT /admin/users/{id}/role` accepts `{ "role" }`. Only `ADMIN` can use these routes; role changes
   revoke every refresh token for the target user and write a `ROLE_CHANGED` audit row in the same
   transaction. A non-admin role-change attempt returns 403 and writes `ROLE_CHANGE_DENIED`.
+- `POST /admin/users/import` creates accounts from a CSV body (columns `name` and `email`, optional `role`
+  of `student`/`mahasiswa` or `lecturer`/`dosen`; at most 200 rows and 1 MiB; never an administrator).
+  Each new account gets a random one-time password (12 symbols, 60 bits, `crypto/rand`) and
+  `must_change_password`. The answer lists the passwords in clear text, once, with `Cache-Control:
+  no-store`; the database keeps only the Argon2id hash and the `USERS_IMPORTED` audit row holds counts
+  only. An address that already has an account is left untouched. Until its owner changes the password,
+  every route behind a login except `GET /users/me` and `PUT /users/me/password` answers 403
+  `password_change_required`; the change needs at least 8 characters, must differ from the old
+  password and clears the flag. Registration keeps its older rule (any non-empty password).
 - `GET /courses?page=N&page_size=N` returns a paginated course list. Students see enrolled courses,
   lecturers see owned courses, and administrators see all courses. `GET
   /courses/{id}/enrollments` lists enrollments, `POST /courses/{id}/enrollments` adds a student, and

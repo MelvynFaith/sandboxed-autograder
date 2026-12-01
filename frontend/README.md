@@ -103,7 +103,7 @@ The dashboard has a light and a dark theme. It follows the system setting (`pref
 | `/lecturer/assignments` | Lecturer, administrator | Assignments of a Course as a table, with links to manage, to the recap, and to create one |
 | `/lecturer/assignments/new` | Lecturer, administrator | New assignment with its resource limits; after the save, the test cases of the new assignment open |
 | `/lecturer/assignments/:id` | Lecturer, administrator | One assignment in three tabs: statement and settings (and deletion), test cases (YAML import/export), recap (`/recap`, grade summary, CSV, regrade) |
-| `/admin` | Administrator | User administration and audit log |
+| `/admin` | Administrator | User administration, account import from CSV (one-time passwords shown once, downloadable), queue, rate limits and audit log |
 | `/profile` | Authenticated users | Profile and password settings |
 
 The UI is expected to work at 360 px, 768 px, and 1280 px without horizontal
@@ -147,7 +147,7 @@ the frontend currently relies on; confirm exact payloads with the backend in
 | Upload | FR-04 defines `POST /api/v1/submissions` with `assignment_id` and a `.py` file; files larger than 256 KB (256 × 1024 bytes in the frontend) are rejected, submissions within the late window are marked `is_late`, and submissions after `late_until_at` are rejected (409). FR-14 limits each student to one `QUEUED`/`RUNNING` submission per assignment, a minimum interval of 30 seconds, and 30 submissions per assignment. The UI displays `is_late` without changing the score. |
 | Status and WebSocket | SRS 6.3 defines the submission and WebSocket-ticket endpoints. Submission statuses (`QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`) follow SRS 7.1/FR-08 and remain distinct from the seven `Result.status` verdicts. If WebSocket disconnects, the UI polls `GET /api/v1/submissions/{id}` every 3 seconds. |
 | History and report | Submission history uses `GET /api/v1/submissions` and reports use `GET /api/v1/submissions/{id}/report` (SRS 6.3); the history request includes `page` and `page_size`. Report fields follow SRS 7.1 and the result requirements: `assignment_title`, `total_score`, `score`, `exec_time_ms`, and `memory_kb`. |
-| Admin | `GET /api/v1/admin/users`, `PUT /api/v1/admin/users/{id}/role`, and `GET /api/v1/admin/audit-logs` support the admin panel (SRS 6.3); both list requests send `page` and `page_size`. The adapter is in `src/api/admin.js`. |
+| Admin | `GET /api/v1/admin/users`, `PUT /api/v1/admin/users/{id}/role`, and `GET /api/v1/admin/audit-logs` support the admin panel (SRS 6.3); both list requests send `page` and `page_size`. The adapter is in `src/api/admin.js`. `POST /api/v1/admin/users/import` creates accounts from a CSV file (`src/api/userImport.js`); a new account must replace its one-time password at the first login, and until then the dashboard shows only `PasswordChangeRequiredPage` while the API answers 403 `password_change_required` to anything else. |
 
 FR-06 defines the resource-limit constraints: `tmpfs_size_mb + 16 <= memory_mb`
 and `2 * max_output_bytes < tmpfs_size_mb * 2^20`, where `max_output_bytes` is
