@@ -212,7 +212,7 @@ describe('lecturer workflow navigation', () => {
       await waitFor(() => expect(createTestCase).toHaveBeenCalledTimes(index))
       await waitFor(() => expect(screen.getByLabelText('Input')).toHaveValue(''))
     }
-    expect(screen.getByRole('heading', { name: 'tc_05' })).toBeInTheDocument()
+    expect(screen.getByRole('rowheader', { name: 'tc_05' })).toBeInTheDocument()
     expect(createTestCase).toHaveBeenCalledWith('assignment-1', expect.objectContaining({
       input: '1\n',
       expected_output: '2\n',
@@ -295,7 +295,7 @@ describe('lecturer workflow navigation', () => {
       await waitFor(() => expect(screen.getByLabelText('Input')).toHaveValue(''))
     }
 
-    expect(screen.getByRole('heading', { name: 'tc_05' })).toBeInTheDocument()
+    expect(screen.getByRole('rowheader', { name: 'tc_05' })).toBeInTheDocument()
     expect(createTestCase).toHaveBeenCalledTimes(5)
   }, 15_000)
 })
