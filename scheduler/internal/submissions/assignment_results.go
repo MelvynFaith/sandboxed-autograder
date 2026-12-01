@@ -10,18 +10,20 @@ import (
 )
 
 // AssignmentResult is one row of an assignment's grade recap (FR-11): an enrolled user, how many
-// submissions they made, and the one that counts.
+// submissions they made, their newest submission, and the graded one with the highest score, which
+// is the one that counts.
 type AssignmentResult struct {
-	UserID           int64             `json:"user_id"`
-	Name             string            `json:"name"`
-	Email            string            `json:"email"`
-	SubmissionCount  int               `json:"submission_count"`
-	LatestSubmission *LatestSubmission `json:"latest_submission"`
+	UserID           int64            `json:"user_id"`
+	Name             string           `json:"name"`
+	Email            string           `json:"email"`
+	SubmissionCount  int              `json:"submission_count"`
+	LatestSubmission *RecapSubmission `json:"latest_submission"`
+	BestSubmission   *RecapSubmission `json:"best_submission"`
 }
 
-// LatestSubmission is the newest submission of a user by submitted_at. Cancelled submissions are
-// never graded, so they are neither the latest one nor counted in SubmissionCount.
-type LatestSubmission struct {
+// RecapSubmission is one submission as the recap shows it. Cancelled submissions are never graded,
+// so they are neither the latest one nor counted in SubmissionCount.
+type RecapSubmission struct {
 	ID          int64     `json:"id"`
 	Status      string    `json:"status"`
 	TotalScore  *int      `json:"total_score,omitempty"`
@@ -38,6 +40,15 @@ type AssignmentResultPage struct {
 	Page            int                `json:"page"`
 	PageSize        int                `json:"page_size"`
 	HasNext         bool               `json:"has_next"`
+}
+
+// BestOrLatest is the submission that counts for the user: the best graded one, or the newest while
+// none is graded yet, so that a waiting or failed pipeline stays visible.
+func (r AssignmentResult) BestOrLatest() *RecapSubmission {
+	if r.BestSubmission != nil {
+		return r.BestSubmission
+	}
+	return r.LatestSubmission
 }
 
 // AssignmentResults returns one page of the recap of an assignment, one item per enrollment of its
@@ -86,11 +97,15 @@ func (s *Store) assignmentTitle(ctx context.Context, assignmentID int64) (string
 
 // assignmentResults reads the recap rows. A nil limit reads all of them (LIMIT NULL is LIMIT ALL).
 // The lateral subqueries use submissions_user_assignment_idx (user_id, assignment_id, submitted_at).
+// The best submission is the COMPLETED one with the highest total_score, the newer one on a tie. A
+// user has at most 30 submissions per assignment (FR-14), so ordering them is cheap.
 func (s *Store) assignmentResults(ctx context.Context, assignmentID int64, limit *int, offset int) ([]AssignmentResult, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT u.id, u.name, u.email, counted.n,
 			latest.id, latest.status, latest.total_score, latest.max_score,
-			latest.is_late, latest.stale_grade, latest.submitted_at
+			latest.is_late, latest.stale_grade, latest.submitted_at,
+			best.id, best.status, best.total_score, best.max_score,
+			best.is_late, best.stale_grade, best.submitted_at
 		FROM assignments a
 		JOIN enrollments e ON e.course_id = a.course_id
 		JOIN users u ON u.id = e.user_id
@@ -105,6 +120,14 @@ func (s *Store) assignmentResults(ctx context.Context, assignmentID int64, limit
 			ORDER BY s.submitted_at DESC, s.id DESC
 			LIMIT 1
 		) latest ON true
+		LEFT JOIN LATERAL (
+			SELECT s.id, s.status, s.total_score, s.max_score, s.is_late, s.stale_grade, s.submitted_at
+			FROM submissions s
+			WHERE s.user_id = u.id AND s.assignment_id = a.id
+				AND s.status = 'COMPLETED' AND s.total_score IS NOT NULL
+			ORDER BY s.total_score DESC, s.submitted_at DESC, s.id DESC
+			LIMIT 1
+		) best ON true
 		WHERE a.id = $1
 		ORDER BY u.name, u.id
 		LIMIT $2 OFFSET $3
@@ -117,27 +140,42 @@ func (s *Store) assignmentResults(ctx context.Context, assignmentID int64, limit
 	items := make([]AssignmentResult, 0)
 	for rows.Next() {
 		var item AssignmentResult
-		var latestID *int64
-		var status *string
-		var totalScore, maxScore *int
-		var isLate, staleGrade *bool
-		var submittedAt *time.Time
+		var latest, best nullableSubmission
 		if err := rows.Scan(
 			&item.UserID, &item.Name, &item.Email, &item.SubmissionCount,
-			&latestID, &status, &totalScore, &maxScore, &isLate, &staleGrade, &submittedAt,
+			&latest.id, &latest.status, &latest.totalScore, &latest.maxScore,
+			&latest.isLate, &latest.staleGrade, &latest.submittedAt,
+			&best.id, &best.status, &best.totalScore, &best.maxScore,
+			&best.isLate, &best.staleGrade, &best.submittedAt,
 		); err != nil {
 			return nil, fmt.Errorf("submission: scan assignment result row: %w", err)
 		}
-		if latestID != nil {
-			item.LatestSubmission = &LatestSubmission{
-				ID: *latestID, Status: *status, TotalScore: totalScore, MaxScore: maxScore,
-				IsLate: *isLate, StaleGrade: *staleGrade, SubmittedAt: submittedAt.UTC(),
-			}
-		}
+		item.LatestSubmission = latest.submission()
+		item.BestSubmission = best.submission()
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("submission: assignment result rows: %w", err)
 	}
 	return items, nil
+}
+
+// nullableSubmission holds the columns of one LEFT JOIN LATERAL, which are all NULL when the user has
+// no matching submission.
+type nullableSubmission struct {
+	id                   *int64
+	status               *string
+	totalScore, maxScore *int
+	isLate, staleGrade   *bool
+	submittedAt          *time.Time
+}
+
+func (n nullableSubmission) submission() *RecapSubmission {
+	if n.id == nil {
+		return nil
+	}
+	return &RecapSubmission{
+		ID: *n.id, Status: *n.status, TotalScore: n.totalScore, MaxScore: n.maxScore,
+		IsLate: *n.isLate, StaleGrade: *n.staleGrade, SubmittedAt: n.submittedAt.UTC(),
+	}
 }
