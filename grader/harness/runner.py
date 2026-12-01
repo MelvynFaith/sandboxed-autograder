@@ -7,6 +7,7 @@ from dataclasses import dataclass, fields
 from typing import Any
 
 from harness.compare import MatchMode
+from harness.languages import DEFAULT, Language
 from harness.verdict import InternalError, Verdict, classify
 
 # Environment variables the worker passes to the Harness (the Harness environment is exactly
@@ -14,9 +15,6 @@ from harness.verdict import InternalError, Verdict, classify
 ENV_SANDBOX_EXEC = "SANDBOX_EXEC"
 ENV_CGROUP_ROOT = "SANDBOX_CGROUP_ROOT"
 
-SOLUTION_NAME = "main.py"
-# sandbox-exec man page: -I implies -E, which ignores PYTHONHASHSEED. Use -s -P -B.
-PYTHON_ARGV = ("/usr/bin/python3", "-s", "-P", "-B", SOLUTION_NAME)
 # Seconds added to timeout_s before the Harness gives up on sandbox-exec itself.
 KILL_GRACE_S = 10
 MEMORY_SOURCES = ("CGROUP_PEAK", "CGROUP_SAMPLED", "RUSAGE")
@@ -76,7 +74,9 @@ class TestCaseResult:
     syscall_nr: int | None = None
 
 
-def build_command(config: SandboxConfig, limits: Limits, code_path: str) -> list[str]:
+def build_command(
+    config: SandboxConfig, limits: Limits, code_path: str, language: Language = DEFAULT
+) -> list[str]:
     """Return the sandbox-exec command line for one run of the student's code."""
     return [
         config.sandbox_exec,
@@ -87,9 +87,9 @@ def build_command(config: SandboxConfig, limits: Limits, code_path: str) -> list
         "--max-processes", str(limits.max_processes),
         "--max-output-bytes", str(limits.max_output_bytes),
         "--tmpfs-size-mb", str(limits.tmpfs_size_mb),
-        "--copy", f"{code_path}:{SOLUTION_NAME}",
+        "--copy", f"{code_path}:{language.solution_name}",
         "--",
-        *PYTHON_ARGV,
+        *language.argv,
     ]  # fmt: skip
 
 
@@ -100,9 +100,8 @@ def _non_negative_int(report: Mapping[str, Any], key: str) -> int:
     return value
 
 
-def _last_stderr_line(report: Mapping[str, Any]) -> str:
-    lines = str(report.get("stderr") or "").strip().splitlines()
-    return lines[-1].strip()[:ERROR_MESSAGE_MAX] if lines else ""
+def _error_line(report: Mapping[str, Any], language: Language) -> str:
+    return language.error_line(str(report.get("stderr") or ""))[:ERROR_MESSAGE_MAX]
 
 
 def _syscall_nr(report: Mapping[str, Any]) -> int | None:
@@ -121,13 +120,14 @@ def run_test_case(
     input_text: str,
     expected_output: str,
     mode: MatchMode,
+    language: Language = DEFAULT,
 ) -> TestCaseResult:
     """Run the student's code once with input_text on stdin and classify the outcome.
 
     Raises InternalError if sandbox-exec cannot run, exits with a non-zero status, or does not
     return a usable report. The expected output never goes into the sandbox.
     """
-    command = build_command(config, limits, code_path)
+    command = build_command(config, limits, code_path, language)
     try:
         proc = subprocess.run(
             command,
@@ -148,14 +148,14 @@ def run_test_case(
     if not isinstance(report, dict):
         raise InternalError("sandbox-exec report is not a JSON object")
 
-    status = classify(report, expected_output, mode)
+    status = classify(report, expected_output, mode, language)
     memory_source = report.get("memory_source")
     if memory_source not in MEMORY_SOURCES:
         raise InternalError(f"unknown memory_source: {memory_source!r}")
 
     error_message = None
     if status in (Verdict.RUNTIME_ERROR, Verdict.SYNTAX_ERROR):
-        error_message = _last_stderr_line(report) or None
+        error_message = _error_line(report, language) or None
     return TestCaseResult(
         status=status,
         actual_output=str(report.get("stdout") or ""),

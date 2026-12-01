@@ -62,6 +62,7 @@ type Assignment struct {
 	DeadlineAt  time.Time `json:"deadline_at"`
 	LateUntilAt time.Time `json:"late_until_at"`
 	CodeRules   CodeRules `json:"code_rules"`
+	Language    string    `json:"language"`
 }
 
 type AssignmentPage struct {
@@ -340,7 +341,7 @@ func (s *Store) DeleteEnrollment(ctx context.Context, courseID, userID int64) (b
 func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageSize int) (AssignmentPage, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, course_id, title, description, deadline_at, late_until_at,
-			forbidden_constructs, forbidden_names
+			forbidden_constructs, forbidden_names, language
 		FROM assignments
 		WHERE course_id = $1
 		ORDER BY id
@@ -357,7 +358,7 @@ func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageS
 		if err := rows.Scan(
 			&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 			&assignment.DeadlineAt, &assignment.LateUntilAt,
-			&assignment.CodeRules.Constructs, &assignment.CodeRules.Names,
+			&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
 		); err != nil {
 			return AssignmentPage{}, fmt.Errorf("scan course assignment: %w", err)
 		}
@@ -373,7 +374,10 @@ func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageS
 	return AssignmentPage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
 }
 
-func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules CodeRules, limit ResourceLimit) (Assignment, error) {
+func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules CodeRules, lang string, limit ResourceLimit) (Assignment, error) {
+	if err := CheckRulesForLanguage(lang, rules); err != nil {
+		return Assignment{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Assignment{}, fmt.Errorf("begin create assignment: %w", err)
@@ -383,14 +387,14 @@ func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, des
 	var assignment Assignment
 	err = tx.QueryRow(ctx, `
 		INSERT INTO assignments (course_id, title, description, deadline_at, late_until_at,
-			forbidden_constructs, forbidden_names)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+			forbidden_constructs, forbidden_names, language)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, course_id, title, description, deadline_at, late_until_at,
-			forbidden_constructs, forbidden_names
-	`, courseID, title, description, deadlineAt, lateUntilAt, rules.Constructs, rules.Names).Scan(
+			forbidden_constructs, forbidden_names, language
+	`, courseID, title, description, deadlineAt, lateUntilAt, rules.Constructs, rules.Names, lang).Scan(
 		&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 		&assignment.DeadlineAt, &assignment.LateUntilAt,
-		&assignment.CodeRules.Constructs, &assignment.CodeRules.Names,
+		&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
 	)
 	if err != nil {
 		return Assignment{}, fmt.Errorf("create assignment: %w", err)
@@ -414,12 +418,12 @@ func (s *Store) AssignmentByID(ctx context.Context, assignmentID int64) (Assignm
 	var assignment Assignment
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, course_id, title, description, deadline_at, late_until_at,
-			forbidden_constructs, forbidden_names
+			forbidden_constructs, forbidden_names, language
 		FROM assignments WHERE id = $1
 	`, assignmentID).Scan(
 		&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 		&assignment.DeadlineAt, &assignment.LateUntilAt,
-		&assignment.CodeRules.Constructs, &assignment.CodeRules.Names,
+		&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
 	)
 	if err != nil {
 		return Assignment{}, fmt.Errorf("get assignment: %w", err)
@@ -430,7 +434,7 @@ func (s *Store) AssignmentByID(ctx context.Context, assignmentID int64) (Assignm
 func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID int64, page, pageSize int) (AssignmentPage, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT a.id, a.course_id, a.title, a.description, a.deadline_at, a.late_until_at,
-			a.forbidden_constructs, a.forbidden_names
+			a.forbidden_constructs, a.forbidden_names, a.language
 		FROM assignments a
 		JOIN courses c ON c.id = a.course_id
 		WHERE $1 = 'ADMIN'
@@ -452,7 +456,7 @@ func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID 
 		if err := rows.Scan(
 			&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 			&assignment.DeadlineAt, &assignment.LateUntilAt,
-			&assignment.CodeRules.Constructs, &assignment.CodeRules.Names,
+			&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
 		); err != nil {
 			return AssignmentPage{}, fmt.Errorf("scan visible assignment: %w", err)
 		}
@@ -469,24 +473,71 @@ func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID 
 }
 
 // UpdateAssignment replaces the editable fields. A nil rules leaves the code rules as they are, so a
-// client that does not know the field cannot clear them by accident.
-func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules *CodeRules) (bool, error) {
+// client that does not know the field cannot clear them by accident; a nil lang does the same for the
+// language. It returns false when the assignment does not exist.
+//
+// The language can change only while the assignment has no submission (ErrLanguageLocked), because a
+// submission is a source file in the language the assignment had when it was made. The row is locked
+// first, and a submission takes a shared lock on it when it is created, so the two cannot interleave.
+// Code rules exist for Python only (ErrCodeRulesNotSupported).
+func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules *CodeRules, lang *string) (bool, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("begin update assignment: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var current string
+	var stored CodeRules
+	err = tx.QueryRow(ctx, `
+		SELECT language, forbidden_constructs, forbidden_names FROM assignments WHERE id = $1 FOR UPDATE
+	`, assignmentID).Scan(&current, &stored.Constructs, &stored.Names)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("lock assignment: %w", err)
+	}
+
+	next := current
+	if lang != nil {
+		next = *lang
+	}
+	effective := stored
+	if rules != nil {
+		effective = *rules
+	}
+	if err := CheckRulesForLanguage(next, effective); err != nil {
+		return false, err
+	}
+	if next != current {
+		var used bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM submissions WHERE assignment_id = $1)`, assignmentID).Scan(&used); err != nil {
+			return false, fmt.Errorf("check assignment submissions: %w", err)
+		}
+		if used {
+			return false, ErrLanguageLocked
+		}
+	}
+
 	var constructs, names []string // nil is NULL, which COALESCE turns into "keep"
 	if rules != nil {
 		constructs, names = rules.Constructs, rules.Names
 	}
-	tag, err := s.pool.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		UPDATE assignments
 		SET title = $2, description = $3, deadline_at = $4, late_until_at = $5,
 			forbidden_constructs = COALESCE($6::text[], forbidden_constructs),
 			forbidden_names = COALESCE($7::text[], forbidden_names),
-			updated_at = now()
+			language = $8, updated_at = now()
 		WHERE id = $1
-	`, assignmentID, title, description, deadlineAt, lateUntilAt, constructs, names)
-	if err != nil {
+	`, assignmentID, title, description, deadlineAt, lateUntilAt, constructs, names, next); err != nil {
 		return false, fmt.Errorf("update assignment: %w", err)
 	}
-	return tag.RowsAffected() > 0, nil
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("commit update assignment: %w", err)
+	}
+	return true, nil
 }
 
 func (s *Store) DeleteAssignment(ctx context.Context, assignmentID int64) (bool, error) {

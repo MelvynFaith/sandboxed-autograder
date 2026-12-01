@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -337,6 +338,7 @@ func TestCreateAssignmentRollsBackWhenResourceLimitInsertFails(t *testing.T) {
 		time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC),
 		time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC),
 		courses.CodeRules{},
+		"python",
 		courses.ResourceLimit{
 			CPUTimeMS: 1000, MemoryMB: 64, MaxProcesses: 5, TimeoutS: 5,
 			MaxOutputBytes: 1 << 20, TmpfsSizeMB: 49,
@@ -827,5 +829,133 @@ func TestAssignmentCodeRules(t *testing.T) {
 	}
 	if r, _ := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{"constructs": []string{"for"}}), studentAccess); r.StatusCode == http.StatusOK {
 		t.Errorf("a student's update = %d, want a refusal", r.StatusCode)
+	}
+}
+
+func TestAssignmentLanguage(t *testing.T) {
+	env := newTestEnvironment(t)
+	fixture := newSubmissionFixture(t, env)
+	disableSubmissionRateLimits(t, env)
+
+	body := func(extra map[string]any) map[string]any {
+		payload := map[string]any{
+			"title": "Words", "description": "Count words.",
+			"deadline_at":   time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339Nano),
+			"late_until_at": time.Now().Add(4 * time.Hour).UTC().Format(time.RFC3339Nano),
+			"resource_limit": map[string]int{
+				"cpu_time_ms": 1000, "memory_mb": 128, "max_processes": 16,
+				"timeout_s": 5, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
+			},
+		}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		return payload
+	}
+	create := func(extra map[string]any) (*http.Response, map[string]any) {
+		return env.request(t, http.MethodPost, fixture.coursePath+"/assignments", body(extra), fixture.lecturerAccess)
+	}
+
+	// The fixture's assignment was created without a language: it is Python.
+	_, existing := env.request(t, http.MethodGet, fmt.Sprintf("/api/v1/assignments/%d", fixture.assignmentID), nil, fixture.studentAccess)
+	if existing["language"] != "python" {
+		t.Fatalf("language without the field = %#v, want python", existing["language"])
+	}
+
+	created, payload := create(map[string]any{"language": "javascript"})
+	if created.StatusCode != http.StatusCreated || payload["language"] != "javascript" {
+		t.Fatalf("create javascript = %d, %#v", created.StatusCode, payload)
+	}
+	jsID := int64Field(t, payload, "id")
+	jsPath := fmt.Sprintf("/api/v1/assignments/%d", jsID)
+
+	for _, tc := range []struct {
+		name  string
+		extra map[string]any
+		code  string
+	}{
+		{"an unknown language", map[string]any{"language": "cobol"}, "invalid_language"},
+		{"a language with the wrong case", map[string]any{"language": "JavaScript"}, "invalid_language"},
+		{"an empty language", map[string]any{"language": ""}, "invalid_language"},
+		{"code rules for javascript", map[string]any{"language": "javascript", "code_rules": map[string]any{"constructs": []string{"for"}}}, "invalid_code_rules"},
+	} {
+		if r, p := create(tc.extra); r.StatusCode != http.StatusBadRequest {
+			t.Errorf("create with %s = %d, %#v; want 400", tc.name, r.StatusCode, p)
+		} else {
+			assertError(t, p, tc.code)
+		}
+	}
+	if r, p := create(map[string]any{"language": "javascript", "code_rules": map[string]any{"constructs": []string{}, "names": []string{}}}); r.StatusCode != http.StatusCreated {
+		t.Errorf("javascript with empty code rules = %d, %#v; want 201", r.StatusCode, p)
+	}
+
+	// Upload: the extension must be the language's, and a student sees which one it is.
+	wrong, wrongPayload := env.upload(t, jsID, "solution.py", []byte("console.log(1)"), fixture.studentAccess)
+	if wrong.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a .py file for a javascript assignment = %d, %#v; want 400", wrong.StatusCode, wrongPayload)
+	}
+	assertError(t, wrongPayload, "invalid_file")
+	if message := errorMessage(t, wrongPayload); !strings.Contains(message, ".js") {
+		t.Errorf("the message %q does not name .js", message)
+	}
+	pyWrong, pyWrongPayload := env.upload(t, fixture.assignmentID, "solution.js", []byte("print(1)"), fixture.studentAccess)
+	if pyWrong.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a .js file for a python assignment = %d, %#v; want 400", pyWrong.StatusCode, pyWrongPayload)
+	}
+	if message := errorMessage(t, pyWrongPayload); !strings.Contains(message, ".py") {
+		t.Errorf("the message %q does not name .py", message)
+	}
+
+	// Changing the language is free while nobody has submitted.
+	switched, switchedPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "python"}), fixture.lecturerAccess)
+	if switched.StatusCode != http.StatusOK || switchedPayload["language"] != "python" {
+		t.Fatalf("switch to python = %d, %#v", switched.StatusCode, switchedPayload)
+	}
+	rules, rulesPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"code_rules": map[string]any{"constructs": []string{"for"}}}), fixture.lecturerAccess)
+	if rules.StatusCode != http.StatusOK {
+		t.Fatalf("rules on python = %d, %#v", rules.StatusCode, rulesPayload)
+	}
+	// ...but not to a language that cannot keep the rules the assignment has.
+	blocked, blockedPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "javascript"}), fixture.lecturerAccess)
+	if blocked.StatusCode != http.StatusBadRequest {
+		t.Fatalf("switch to javascript with rules = %d, %#v; want 400", blocked.StatusCode, blockedPayload)
+	}
+	assertError(t, blockedPayload, "invalid_code_rules")
+	if r, p := env.request(t, http.MethodPut, jsPath, body(map[string]any{
+		"language": "javascript", "code_rules": map[string]any{"constructs": []string{}, "names": []string{}},
+	}), fixture.lecturerAccess); r.StatusCode != http.StatusOK || p["language"] != "javascript" {
+		t.Fatalf("switch to javascript and clear the rules = %d, %#v", r.StatusCode, p)
+	}
+
+	// An update that does not mention the language keeps it.
+	if r, p := env.request(t, http.MethodPut, jsPath, body(nil), fixture.lecturerAccess); r.StatusCode != http.StatusOK || p["language"] != "javascript" {
+		t.Fatalf("update without the language = %d, %#v; want it kept", r.StatusCode, p)
+	}
+
+	// The matching extension is accepted and the file is stored with it.
+	accepted, acceptedPayload := env.upload(t, jsID, "solution.JS", []byte("console.log(1)"), fixture.studentAccess)
+	if accepted.StatusCode != http.StatusAccepted {
+		t.Fatalf("a .js file for a javascript assignment = %d, %#v; want 202", accepted.StatusCode, acceptedPayload)
+	}
+	var codePath string
+	if err := env.pool.QueryRow(t.Context(), `SELECT code_path FROM submissions WHERE id = $1`, int64Field(t, acceptedPayload, "id")).Scan(&codePath); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(codePath, ".js") {
+		t.Errorf("stored name %q does not end in .js", codePath)
+	}
+
+	// Now it is locked, but saying the same language again is not a change.
+	locked, lockedPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "python"}), fixture.lecturerAccess)
+	if locked.StatusCode != http.StatusConflict {
+		t.Fatalf("change after a submission = %d, %#v; want 409", locked.StatusCode, lockedPayload)
+	}
+	assertError(t, lockedPayload, "language_locked")
+	if r, p := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "javascript"}), fixture.lecturerAccess); r.StatusCode != http.StatusOK {
+		t.Fatalf("the same language after a submission = %d, %#v; want 200", r.StatusCode, p)
+	}
+	var stored string
+	if err := env.pool.QueryRow(t.Context(), `SELECT language FROM assignments WHERE id = $1`, jsID).Scan(&stored); err != nil || stored != "javascript" {
+		t.Fatalf("stored language = %q, %v after the refused change", stored, err)
 	}
 }

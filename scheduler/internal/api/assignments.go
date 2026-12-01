@@ -9,6 +9,7 @@ import (
 
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/courses"
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/language"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -33,15 +34,23 @@ func (a *API) createAssignment(w http.ResponseWriter, r *http.Request, user auth
 	if request.CodeRules != nil {
 		rules = *request.CodeRules
 	}
+	lang := language.Default
+	if request.Language != nil {
+		lang = *request.Language
+	}
 	assignment, err := a.courses.CreateAssignment(
 		r.Context(), courseID, request.Title, request.Description, request.DeadlineAt, request.LateUntilAt,
-		rules, courses.ResourceLimit{
+		rules, lang, courses.ResourceLimit{
 			CPUTimeMS: request.ResourceLimit.CPUTimeMS, MemoryMB: request.ResourceLimit.MemoryMB,
 			MaxProcesses: request.ResourceLimit.MaxProcesses,
 			TimeoutS:     request.ResourceLimit.TimeoutS, MaxOutputBytes: request.ResourceLimit.MaxOutputBytes,
 			TmpfsSizeMB: request.ResourceLimit.TmpfsSizeMB,
 		},
 	)
+	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
+		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
+		return
+	}
 	if err != nil {
 		internalError(w, "create assignment", err)
 		return
@@ -99,8 +108,16 @@ func (a *API) updateAssignment(w http.ResponseWriter, r *http.Request, user auth
 	}
 	updated, err := a.courses.UpdateAssignment(
 		r.Context(), assignmentID, request.Title, request.Description, request.DeadlineAt, request.LateUntilAt,
-		request.CodeRules,
+		request.CodeRules, request.Language,
 	)
+	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
+		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
+		return
+	}
+	if errors.Is(err, courses.ErrLanguageLocked) {
+		writeError(w, http.StatusConflict, "language_locked", "Bahasa tidak dapat diubah setelah ada submission pada assignment ini.")
+		return
+	}
 	if err != nil {
 		internalError(w, "update assignment", err)
 		return
@@ -318,6 +335,9 @@ type assignmentRequest struct {
 	ResourceLimit *resourceLimitRequest
 	// CodeRules is nil when the request does not mention them, which an update reads as "keep".
 	CodeRules *courses.CodeRules
+	// Language is nil when the request does not mention it: a create then uses the default, an update
+	// keeps the current one.
+	Language *string
 }
 
 func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignmentRequest, bool) {
@@ -328,6 +348,7 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 		LateUntilAt   string                `json:"late_until_at"`
 		ResourceLimit *resourceLimitRequest `json:"resource_limit"`
 		CodeRules     *courses.CodeRules    `json:"code_rules"`
+		Language      *string               `json:"language"`
 	}
 	if !decodeJSON(w, r, &payload) {
 		return assignmentRequest{}, false
@@ -339,6 +360,10 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 		strings.ContainsRune(payload.Description, '\x00') || deadlineErr != nil ||
 		lateUntilErr != nil || lateUntilAt.Before(deadlineAt) {
 		writeError(w, http.StatusBadRequest, "invalid_assignment", "Judul wajib diisi; deadline harus berupa waktu RFC3339 dan late_until_at harus sama dengan atau setelah deadline_at.")
+		return assignmentRequest{}, false
+	}
+	if payload.Language != nil && !language.Valid(*payload.Language) {
+		writeError(w, http.StatusBadRequest, "invalid_language", invalidLanguageMessage())
 		return assignmentRequest{}, false
 	}
 	var rules *courses.CodeRules
@@ -353,8 +378,15 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 	return assignmentRequest{
 		Title: payload.Title, Description: payload.Description,
 		DeadlineAt: deadlineAt, LateUntilAt: lateUntilAt, ResourceLimit: payload.ResourceLimit,
-		CodeRules: rules,
+		CodeRules: rules, Language: payload.Language,
 	}, true
+}
+
+// codeRulesLanguageMessage explains why code rules were refused for an assignment that is not Python.
+const codeRulesLanguageMessage = "Aturan kode hanya tersedia untuk assignment Python; kosongkan code_rules atau pilih bahasa Python."
+
+func invalidLanguageMessage() string {
+	return "language harus salah satu dari: " + strings.Join(language.Names(), ", ") + "."
 }
 
 // codeRulesMessage states the rules that courses.NormalizeCodeRules enforces.

@@ -190,6 +190,28 @@ func TestClaimSendsTheCodeRulesOnlyWhenThereAreSome(t *testing.T) {
 	}
 }
 
+func TestClaimSendsTheLanguageOfTheAssignment(t *testing.T) {
+	e := setup(t)
+	_, c := e.claimed(t)
+	if c.Definition.Language != "python" {
+		t.Errorf("language = %q, want python (the default)", c.Definition.Language)
+	}
+
+	e.exec(t, `UPDATE assignments SET language = 'javascript' WHERE id = $1`, e.assignment)
+	e.exec(t, `UPDATE submissions SET status = 'QUEUED'`)
+	_, c = e.claimed(t)
+	if c.Definition.Language != "javascript" {
+		t.Errorf("language = %q, want javascript", c.Definition.Language)
+	}
+	raw, err := json.Marshal(c.Definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"language":"javascript"`) {
+		t.Errorf("definition = %s", raw)
+	}
+}
+
 func TestClaimSendsAnEmptyListWhenNoTestCaseIsLeft(t *testing.T) {
 	e := setup(t)
 	e.exec(t, `UPDATE test_cases SET is_deleted = true WHERE assignment_id = $1`, e.assignment)

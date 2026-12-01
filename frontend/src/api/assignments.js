@@ -1,4 +1,5 @@
 import { readCodeRules } from './codeRules.js'
+import { readLanguage } from './languages.js'
 import { apiRequest, throwApiError } from './client.js'
 
 const mockAssignments = [
@@ -10,6 +11,7 @@ const mockAssignments = [
     deadline_at: '2026-10-12T23:59:00+07:00',
     late_until_at: '2026-10-13T23:59:00+07:00',
     code_rules: { constructs: [], names: [] },
+    language: 'python',
   },
   {
     id: 'assignment-2',
@@ -19,6 +21,17 @@ const mockAssignments = [
     deadline_at: '2026-10-19T23:59:00+07:00',
     late_until_at: '2026-10-20T23:59:00+07:00',
     code_rules: { constructs: ['for', 'while'], names: ['sorted'] },
+    language: 'python',
+  },
+  {
+    id: 'assignment-3',
+    course_id: 'course-1',
+    title: 'Hitung Kata (JavaScript)',
+    description: 'Buat program JavaScript yang menghitung kata dari stdin.',
+    deadline_at: '2026-10-26T23:59:00+07:00',
+    late_until_at: '2026-10-27T23:59:00+07:00',
+    code_rules: { constructs: [], names: [] },
+    language: 'javascript',
   },
 ]
 
@@ -52,6 +65,7 @@ function readAssignmentsResponse(payload) {
     deadlineAt: assignment.deadline_at,
     lateUntilAt: assignment.late_until_at,
     codeRules: readCodeRules(assignment.code_rules),
+    language: readLanguage(assignment.language),
   }))
 }
 

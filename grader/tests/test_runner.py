@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from harness import runner
+from harness import languages, runner
 from harness.compare import MatchMode
 from harness.runner import Limits, SandboxConfig, build_command, run_test_case
 from harness.verdict import InternalError, Verdict
@@ -230,3 +230,26 @@ def test_no_descriptor_is_passed_on_to_sandbox_exec(monkeypatch):
     kwargs = calls[0][1]
     assert kwargs.get("close_fds", True) is True
     assert not kwargs.get("pass_fds")
+
+
+def test_a_javascript_run_uses_node_and_reports_the_error_line_not_the_banner(monkeypatch):
+    stderr = "/work/main.js:1\nnull.x\n     ^\n\nTypeError: bad\n    at x\n\nNode.js v24.23.0\n"
+    calls = install_fake(monkeypatch, make_report(exit_code=1, stderr=stderr))
+    result = run_test_case(
+        CONFIG, LIMITS, "/tmp/solution.js", "5\n", "120\n", MatchMode.EXACT, languages.JAVASCRIPT
+    )
+    command = calls[0][0]
+    assert command[-2:] == ["/usr/local/bin/node", "main.js"]
+    assert "/tmp/solution.js:main.js" in command
+    assert result.status is Verdict.RUNTIME_ERROR
+    assert result.error_message == "TypeError: bad"
+
+
+def test_a_javascript_syntax_error_is_a_syntax_error(monkeypatch):
+    stderr = "/work/main.js:1\nlet\n\nSyntaxError: Unexpected end of input\n\nNode.js v24.23.0\n"
+    install_fake(monkeypatch, make_report(exit_code=1, stderr=stderr))
+    result = run_test_case(
+        CONFIG, LIMITS, "/tmp/solution.js", "", "1\n", MatchMode.EXACT, languages.JAVASCRIPT
+    )
+    assert result.status is Verdict.SYNTAX_ERROR
+    assert result.error_message == "SyntaxError: Unexpected end of input"

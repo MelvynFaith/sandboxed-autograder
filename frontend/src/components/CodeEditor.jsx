@@ -7,6 +7,7 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
+import { javascript } from '@codemirror/lang-javascript'
 import { python } from '@codemirror/lang-python'
 import { EditorState } from '@codemirror/state'
 import {
@@ -63,7 +64,7 @@ const frameCss = `
   .hint { margin: 0.25rem 0 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 `
 
-// A Python editor (CodeMirror 6).
+// A code editor (CodeMirror 6) for Python or JavaScript.
 //
 // It lives in a shadow root. CodeMirror injects its styles at run time: into a document it adds
 // <style> elements, which the Content-Security-Policy of the site blocks (default-src 'self', no
@@ -71,9 +72,9 @@ const frameCss = `
 // The policy stays as strict as it is. The label and the hint are in the same shadow tree, so the
 // text box keeps its accessible name and description (an ID reference cannot cross the boundary).
 //
-// Tab indents, because Python needs it; Esc and then Tab moves focus out of the editor, so the
+// Tab indents, because Python needs it and the other languages read better with it; Esc and then Tab moves focus out of the editor, so the
 // keyboard is never trapped (NFR-11, WCAG 2.1.2).
-function CodeEditor({ label, onChange, value }) {
+function CodeEditor({ label, language = 'python', onChange, value }) {
   const host = useRef(null)
   const view = useRef(null)
   const labelNode = useRef(null)
@@ -117,7 +118,7 @@ function CodeEditor({ label, onChange, value }) {
           bracketMatching(),
           indentUnit.of('    '),
           EditorState.tabSize.of(4),
-          python(),
+          language === 'javascript' ? javascript() : python(),
           syntaxHighlighting(highlight, { fallback: true }),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.contentAttributes.of({
@@ -144,9 +145,10 @@ function CodeEditor({ label, onChange, value }) {
       view.current = null
       labelNode.current = null
     }
-    // The editor is created once; value and label changes are applied below.
+    // The editor is created again when the language changes (the highlighter is part of its state);
+    // value and label changes are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [language])
 
   useEffect(() => {
     if (labelNode.current) {

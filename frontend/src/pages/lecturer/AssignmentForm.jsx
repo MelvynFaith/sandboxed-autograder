@@ -18,6 +18,7 @@ import {
   resourceLimitFields,
   validateResourceLimits,
 } from './assignmentFields.js'
+import { languageOptions, languages } from '../../api/languages.js'
 import DescriptionField from './DescriptionField.jsx'
 
 // The fields of an assignment and of its resource limits, as one form. Without `assignment` it
@@ -67,7 +68,10 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
       setError('Batas akhir keterlambatan harus sama dengan atau setelah deadline.')
       return
     }
-    const codeRules = { constructs: form.forbidden_constructs, names: parseNames(form.forbidden_names) }
+    // Code rules read Python syntax only, so another language always sends none.
+    const codeRules = form.language === 'python'
+      ? { constructs: form.forbidden_constructs, names: parseNames(form.forbidden_names) }
+      : { constructs: [], names: [] }
     const codeRulesError = validateCodeRules(codeRules)
     if (codeRulesError) {
       setError(codeRulesError)
@@ -79,6 +83,7 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
       deadline_at: new Date(form.deadline_at).toISOString(),
       late_until_at: new Date(form.late_until_at).toISOString(),
       code_rules: codeRules,
+      language: form.language,
     }
 
     try {
@@ -113,6 +118,29 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
           />
         </label>
         <DescriptionField onChange={handleChange} value={form.description} />
+        <div>
+          <label className="mb-1 block font-medium" htmlFor="assignment-language">
+            Bahasa pemrograman
+          </label>
+          <select
+            aria-describedby="language-help"
+            className="w-full max-w-xs rounded-md border border-line-strong bg-surface p-2"
+            id="assignment-language"
+            name="language"
+            onChange={handleChange}
+            value={form.language}
+          >
+            {languageOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-sm text-muted" id="language-help">
+            Mahasiswa hanya dapat mengirim berkas {languages[form.language]?.extension ?? ''} untuk
+            soal ini. Bahasa tidak dapat diubah setelah ada submission.
+          </p>
+        </div>
       </fieldset>
       <fieldset className={section}>
         <legend className={legend}>Jadwal</legend>
@@ -139,6 +167,7 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
           ))}
         </div>
       </fieldset>
+      {form.language === 'python' && (
       <fieldset className={section}>
         <legend className={legend}>Aturan kode</legend>
         <p className="text-sm text-muted" id="code-rules-help">
@@ -186,6 +215,7 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
           </p>
         </div>
       </fieldset>
+      )}
       <fieldset className={section}>
         <legend className={legend}>Batas sumber daya</legend>
         <p className="text-sm text-muted" id="limits-help">

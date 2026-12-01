@@ -13,10 +13,15 @@ export const verdictExplanations = {
 // Submissions may use the Python standard library only (SRS 2.6), so an import of anything else
 // fails in the sandbox; the bare Python message does not say why.
 const importError = /^(ModuleNotFoundError|ImportError)\b/
+// Node.js reports a missing module as "Error: Cannot find module 'x'"; there is no npm in the sandbox.
+const nodeImportError = /^Error: Cannot find module\b/
 
 export function errorHint(message) {
   if (message && importError.test(message)) {
     return 'Hanya standard library Python yang tersedia; modul dari luar (misalnya yang dipasang dengan pip) tidak dapat di-import.'
+  }
+  if (message && nodeImportError.test(message)) {
+    return 'Hanya modul bawaan Node.js yang tersedia; paket dari npm tidak dapat di-require atau di-import.'
   }
   return null
 }

@@ -672,10 +672,13 @@ paths:
     post:
       tags: [Submissions]
       operationId: createSubmission
-      summary: Upload a Python submission
+      summary: Upload a submission
       description: |
         Students may submit only to an assignment in a Course in which they are enrolled.
         The original filename is retained as metadata; the server generates the stored filename.
+        The file must have the extension of the assignment's language (.py for python, .js for
+        javascript); another extension returns 400 invalid_file and the message names the right one.
+        If a lecturer changes the language while the upload is in flight the answer is 409 language_changed.
         A submission after deadline_at and at or before late_until_at is accepted with is_late=true.
         A request from a non-student role or for an assignment the caller cannot submit to returns
         404. Rate-limit rejections identify the violated rule in the error message.
@@ -694,7 +697,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: A .py file no larger than 256 KiB.
+                  description: A source file in the language of the assignment, no larger than 256 KiB.
       responses:
         '202':
           description: Submission queued.
@@ -703,7 +706,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Submission'
         '400':
-          description: Invalid multipart request or invalid Python filename.
+          description: Invalid multipart request, or a filename that is not valid or does not have the extension of the assignment language.
           content:
             application/json:
               schema:
@@ -1048,6 +1051,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: language_locked. The language was changed on an assignment that already has submissions.
           content:
             application/json:
               schema:
@@ -1809,7 +1818,7 @@ components:
           type: boolean
     CourseAssignment:
       type: object
-      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules]
+      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules, language]
       properties:
         id:
           type: integer
@@ -1829,6 +1838,8 @@ components:
           format: date-time
         code_rules:
           $ref: '#/components/schemas/CodeRules'
+        language:
+          $ref: '#/components/schemas/Language'
     CourseAssignmentPage:
       type: object
       required: [items, page, page_size, has_next]
@@ -2000,6 +2011,13 @@ components:
         expected_output:
           type: string
           description: Omitted for hidden cases when the viewer is not authorized to see their content.
+    Language:
+      type: string
+      enum: [python, javascript]
+      description: |
+        The programming language of an assignment. A submission must be a file with its extension
+        (.py, .js). Python runs under python3 with the standard library only; JavaScript runs under
+        Node.js with its built-in modules only (no npm). Code rules (CodeRules) exist for python only.
     CodeRules:
       type: object
       additionalProperties: false
@@ -2025,7 +2043,7 @@ components:
             pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
     Assignment:
       type: object
-      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules]
+      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules, language]
       properties:
         id:
           type: integer
@@ -2045,6 +2063,8 @@ components:
           format: date-time
         code_rules:
           $ref: '#/components/schemas/CodeRules'
+        language:
+          $ref: '#/components/schemas/Language'
     AssignmentPage:
       type: object
       required: [items, page, page_size, has_next]
@@ -2079,6 +2099,9 @@ components:
         code_rules:
           $ref: '#/components/schemas/CodeRules'
           description: Optional. A create without it has no rule.
+        language:
+          $ref: '#/components/schemas/Language'
+          description: Optional; python when absent. Code rules are refused for any language but python.
         resource_limit:
           $ref: '#/components/schemas/ResourceLimitRequest'
     AssignmentUpdateRequest:
@@ -2101,6 +2124,9 @@ components:
         code_rules:
           $ref: '#/components/schemas/CodeRules'
           description: Optional. Without it the rules stay as they are; with it they are replaced, and empty lists clear them.
+        language:
+          $ref: '#/components/schemas/Language'
+          description: Optional; the current language is kept when absent. It can change only while the assignment has no submission (409 language_locked), and not while it has code rules that the new language cannot keep (400 invalid_code_rules).
         resource_limit:
           $ref: '#/components/schemas/ResourceLimitIgnored'
           description: Accepted by the decoder but not applied by this operation; update limits separately.

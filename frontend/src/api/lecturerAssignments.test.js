@@ -50,6 +50,7 @@ describe('assignment API', () => {
       deadlineAt: '2026-10-12T16:59:00.000Z',
       lateUntilAt: '2026-10-13T16:59:00.000Z',
       codeRules: { constructs: [], names: [] },
+      language: 'python',
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0]

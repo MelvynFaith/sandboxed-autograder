@@ -87,6 +87,10 @@ describe('errorHint', () => {
     ['ImportError: cannot import name x', true],
     ['ZeroDivisionError: division by zero', false],
     ['NameError: ModuleNotFoundError is not defined', false],
+    ["Error: Cannot find module 'lodash'", true],
+    ["Error: Cannot find module './helper'", true],
+    ['TypeError: Cannot find module is not a function', false],
+    ['ReferenceError: x is not defined', false],
     [null, false],
   ])('%s gives a hint: %s', (message, expected) => {
     expect(errorHint(message) !== null).toBe(expected)

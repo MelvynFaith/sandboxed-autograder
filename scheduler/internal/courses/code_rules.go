@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/language"
 )
 
 // Limits of the code rules of an assignment (FR-07). They match the CHECK constraints of migration
@@ -19,6 +21,24 @@ var codeConstructs = []string{"for", "while", "comprehension", "import"}
 
 // ErrInvalidCodeRules is wrapped by every error NormalizeCodeRules returns.
 var ErrInvalidCodeRules = errors.New("invalid code rules")
+
+var (
+	// ErrCodeRulesNotSupported means code rules were given for a language other than Python: the
+	// Harness reads Python syntax only.
+	ErrCodeRulesNotSupported = errors.New("code rules exist for python only")
+
+	// ErrLanguageLocked means the language of an assignment that already has submissions was changed.
+	ErrLanguageLocked = errors.New("the language cannot change once the assignment has submissions")
+)
+
+// CheckRulesForLanguage returns ErrCodeRulesNotSupported if the rules are not empty and the language is
+// not Python.
+func CheckRulesForLanguage(lang string, rules CodeRules) error {
+	if lang != language.Default && (len(rules.Constructs) > 0 || len(rules.Names) > 0) {
+		return ErrCodeRulesNotSupported
+	}
+	return nil
+}
 
 var identifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 

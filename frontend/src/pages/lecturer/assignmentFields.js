@@ -17,6 +17,7 @@ export const emptyAssignment = {
   late_until_at: '',
   forbidden_constructs: [],
   forbidden_names: '',
+  language: 'python',
 }
 
 // The value of a datetime-local input is local time without a zone.
@@ -38,6 +39,7 @@ export function assignmentToForm(assignment) {
     late_until_at: toLocalDateTime(assignment.lateUntilAt),
     forbidden_constructs: assignment.codeRules?.constructs ?? [],
     forbidden_names: formatNames(assignment.codeRules?.names ?? []),
+    language: assignment.language ?? 'python',
   }
 }
 

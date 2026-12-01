@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Any
 
 from harness.compare import MatchMode, outputs_match
+from harness.languages import DEFAULT, Language
 
 
 class Verdict(str, Enum):
@@ -27,9 +28,6 @@ class InternalError(Exception):
     """
 
 
-_SYNTAX_ERROR_PREFIXES = ("SyntaxError", "IndentationError", "TabError")
-_MEMORY_ERROR_PREFIX = "MemoryError"
-
 # termination_reason values that map to a verdict without looking at the output.
 _DIRECT = {
     "SIGNALED": Verdict.RUNTIME_ERROR,
@@ -41,22 +39,21 @@ _DIRECT = {
 }
 
 
-def _last_line(text: str) -> str:
-    lines = text.strip().splitlines()
-    return lines[-1].strip() if lines else ""
-
-
-def _classify_failed_exit(stderr: str) -> Verdict:
-    """Classify an EXITED run with a non-zero exit code by the last stderr line."""
-    last = _last_line(stderr)
-    if last.startswith(_MEMORY_ERROR_PREFIX):
+def _classify_failed_exit(stderr: str, language: Language) -> Verdict:
+    """Classify an EXITED run with a non-zero exit code by what the program printed on stderr."""
+    if language.is_memory_error(stderr):
         return Verdict.MEMORY_LIMIT_EXCEEDED
-    if last.startswith(_SYNTAX_ERROR_PREFIXES):
+    if language.is_syntax_error(stderr):
         return Verdict.SYNTAX_ERROR
     return Verdict.RUNTIME_ERROR
 
 
-def classify(report: Mapping[str, Any], expected_output: str, mode: MatchMode) -> Verdict:
+def classify(
+    report: Mapping[str, Any],
+    expected_output: str,
+    mode: MatchMode,
+    language: Language = DEFAULT,
+) -> Verdict:
     """Return the verdict of one test case from its sandbox-exec report.
 
     Raises InternalError for INTERNAL_ERROR, an unknown termination_reason, or a
@@ -74,7 +71,7 @@ def classify(report: Mapping[str, Any], expected_output: str, mode: MatchMode) -
     if not isinstance(exit_code, int):
         raise InternalError("EXITED report without an integer exit_code")
     if exit_code != 0:
-        return _classify_failed_exit(str(report.get("stderr") or ""))
+        return _classify_failed_exit(str(report.get("stderr") or ""), language)
 
     if report.get("output_truncated"):
         return Verdict.FAILED

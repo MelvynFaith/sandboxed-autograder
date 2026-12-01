@@ -3,6 +3,7 @@ import json
 import pytest
 
 from harness import grade as grade_module
+from harness import languages
 from harness.compare import MatchMode
 from harness.grade import grade, load_definition, parse_definition
 from harness.runner import SandboxConfig, TestCaseResult
@@ -64,7 +65,7 @@ def make_result(status=Verdict.PASSED, **overrides):
 def install_runner(monkeypatch, results_by_input):
     calls = []
 
-    def fake(config, limits, code_path, input_text, expected_output, mode):
+    def fake(config, limits, code_path, input_text, expected_output, mode, language=None):
         calls.append((config, limits, code_path, input_text, expected_output, mode))
         return results_by_input[input_text]
 
@@ -271,7 +272,7 @@ def test_report_is_json_serializable(monkeypatch):
 def test_internal_error_stops_the_run(monkeypatch):
     calls = []
 
-    def fake(config, limits, code_path, input_text, expected_output, mode):
+    def fake(config, limits, code_path, input_text, expected_output, mode, language=None):
         calls.append(input_text)
         raise InternalError("sandbox-exec exited with status 70")
 
@@ -289,7 +290,7 @@ def test_no_test_cases_gives_an_empty_report():
 def test_progress_is_reported_before_each_test_case(monkeypatch):
     events = []
 
-    def fake(config, limits, code_path, input_text, expected_output, mode):
+    def fake(config, limits, code_path, input_text, expected_output, mode, language=None):
         events.append(("run", input_text))
         return make_result()
 
@@ -306,7 +307,7 @@ def test_progress_is_reported_before_each_test_case(monkeypatch):
 def test_progress_stops_when_a_test_case_fails_internally(monkeypatch):
     events = []
 
-    def fake(config, limits, code_path, input_text, expected_output, mode):
+    def fake(config, limits, code_path, input_text, expected_output, mode, language=None):
         raise InternalError("sandbox-exec exited with status 70")
 
     monkeypatch.setattr(grade_module, "run_test_case", fake)
@@ -396,3 +397,36 @@ def test_the_code_is_not_read_when_there_are_no_rules(monkeypatch, tmp_path):
     install_runner(monkeypatch, {"5\n": make_result(), "0\n": make_result()})
     report = grade(parse_definition(make_data()), str(tmp_path / "missing.py"), CONFIG)
     assert report["total_score"] == 5
+
+
+def test_parse_definition_reads_the_language_and_defaults_to_python():
+    assert parse_definition(make_data()).language is languages.PYTHON
+    assert parse_definition(make_data(language=None)).language is languages.PYTHON
+    assert parse_definition(make_data(language="python")).language is languages.PYTHON
+    assert parse_definition(make_data(language="javascript")).language is languages.JAVASCRIPT
+
+
+@pytest.mark.parametrize("bad", ["", "Python", "typescript", 3, ["python"], True])
+def test_parse_definition_rejects_an_unknown_language(bad):
+    with pytest.raises(InternalError):
+        parse_definition(make_data(language=bad))
+
+
+def test_code_rules_need_python():
+    data = make_data(language="javascript", code_rules={"constructs": ["for"], "names": []})
+    with pytest.raises(InternalError):
+        parse_definition(data)
+    empty = make_data(language="javascript", code_rules={"constructs": [], "names": []})
+    assert parse_definition(empty).language is languages.JAVASCRIPT
+
+
+def test_the_language_is_given_to_every_test_case_run(monkeypatch):
+    seen = []
+
+    def fake(config, limits, code_path, input_text, expected_output, mode, language=None):
+        seen.append(language)
+        return make_result()
+
+    monkeypatch.setattr(grade_module, "run_test_case", fake)
+    grade(parse_definition(make_data(language="javascript")), "/tmp/solution.js", CONFIG)
+    assert seen == [languages.JAVASCRIPT, languages.JAVASCRIPT]
