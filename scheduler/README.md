@@ -144,8 +144,18 @@ The client contract is:
   no-store`; the database keeps only the Argon2id hash and the `USERS_IMPORTED` audit row holds counts
   only. An address that already has an account is left untouched. Until its owner changes the password,
   every route behind a login except `GET /users/me` and `PUT /users/me/password` answers 403
-  `password_change_required`; the change needs at least 8 characters, must differ from the old
-  password and clears the flag. Registration keeps its older rule (any non-empty password).
+  `password_change_required`; the change must meet the password policy, differ from the old password and
+  clears the flag.
+- **Password policy** (registration and every change, `auth.CheckNewPassword`; NIST SP 800-63B and the OWASP
+  cheat sheet): at least 8 characters, not one character repeated, not a very common password (a short
+  built-in list, also with digits or punctuation at the end, such as `Password123!`) and not the user's name
+  or email. There is no rule about mixing letters, digits and symbols. A refusal is 400 `weak_password` with
+  the reason.
+- `POST /admin/users/{id}/password-reset` (admin only) is the recovery for a forgotten password: the account
+  gets a new random one-time password, shown once in the answer (`Cache-Control: no-store`), must change it
+  at the next login, and loses every refresh token. The audit row `PASSWORD_RESET` names the administrator
+  and the target, never the password. An administrator cannot reset their own password this way (400); there
+  is no self-service reset, because the platform sends no e-mail.
 - `GET /courses?page=N&page_size=N` returns a paginated course list. Students see enrolled courses,
   lecturers see owned courses, and administrators see all courses. `GET
   /courses/{id}/enrollments` lists enrollments, `POST /courses/{id}/enrollments` adds a student, and

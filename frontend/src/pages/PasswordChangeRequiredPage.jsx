@@ -85,7 +85,8 @@ function PasswordChangeRequiredPage() {
             value={newPassword}
           />
           <p className="mt-1 text-sm text-muted" id="new-password-help">
-            Minimal {MIN_PASSWORD_LENGTH} karakter dan berbeda dari kata sandi sementara.
+            Minimal {MIN_PASSWORD_LENGTH} karakter, berbeda dari kata sandi sementara, bukan kata sandi
+            yang umum, dan bukan nama atau email Anda.
           </p>
         </div>
         <div>

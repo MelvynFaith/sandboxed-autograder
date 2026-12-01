@@ -70,7 +70,14 @@ function readUser(user) {
   ) {
     throw new Error('Data pengguna tidak sesuai format yang diharapkan.')
   }
-  return { id: String(user.id), name: user.name, email: user.email, role: user.role }
+  return {
+    id: String(user.id),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    // True while the user has not yet replaced a one-time password.
+    mustChangePassword: user.must_change_password === true,
+  }
 }
 
 function readAuditLog(entry) {
@@ -157,6 +164,30 @@ export async function updateUserRole(userId, role) {
     await throwApiError(response, `Gagal mengubah peran pengguna (${response.status}).`)
   }
   return readUser(await response.json())
+}
+
+// Gives a user a new one-time password (an administrator, for someone who forgot theirs). The password
+// is in this answer only. Returns the user, now waiting to change it, and the password.
+export async function resetUserPassword(userId) {
+  if (import.meta.env.VITE_USE_MOCK === 'true') {
+    const user = mockUsers.find((entry) => entry.id === userId)
+    if (!user) {
+      throw new Error('Pengguna tidak ditemukan.')
+    }
+    return { user: readUser({ ...user, must_change_password: true }), password: 'MOCK-RESET-2XWD' }
+  }
+
+  const response = await apiRequest(`/admin/users/${encodeURIComponent(userId)}/password-reset`, {
+    method: 'POST',
+  })
+  if (!response.ok) {
+    await throwApiError(response, `Gagal mereset kata sandi (${response.status}).`)
+  }
+  const payload = await response.json()
+  if (typeof payload?.password !== 'string' || !payload.password) {
+    throw new Error('Respons reset kata sandi tidak sesuai format yang diharapkan.')
+  }
+  return { user: readUser(payload.user), password: payload.password }
 }
 
 function readQueueStatus(payload) {

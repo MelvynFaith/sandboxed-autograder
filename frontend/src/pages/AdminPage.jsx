@@ -8,7 +8,9 @@ import {
   updateRateLimits,
   updateUserRole,
 } from '../api/admin.js'
+import ResetPasswordDialog from '../components/ResetPasswordDialog.jsx'
 import UserImport from '../components/UserImport.jsx'
+import { useAuth } from '../context/useAuth.js'
 
 const PAGE_SIZE = 50
 
@@ -138,6 +140,15 @@ function UsersPanel() {
   const [updatingUserId, setUpdatingUserId] = useState(null)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
+  const [resetting, setResetting] = useState(null)
+  const { user: me } = useAuth()
+
+  function handleReset(updatedUser) {
+    setData((current) => ({
+      ...current,
+      items: current.items.map((entry) => (entry.id === updatedUser.id ? updatedUser : entry)),
+    }))
+  }
 
   async function handleRoleChange(user, role) {
     setActionError('')
@@ -185,12 +196,20 @@ function UsersPanel() {
                 <th className="p-3" scope="col">Email</th>
                 <th className="p-3" scope="col">Peran</th>
                 <th className="p-3" scope="col">Ubah peran</th>
+                <th className="p-3" scope="col">Kata sandi</th>
               </tr>
             </thead>
             <tbody>
               {data.items.map((user) => (
                 <tr className="border-t border-line" key={user.id}>
-                  <td className="p-3">{user.name}</td>
+                  <td className="p-3">
+                    {user.name}
+                    {user.mustChangePassword && (
+                      <span className="ml-2 rounded-full bg-attention-tint px-2 py-0.5 text-xs font-medium text-attention">
+                        Menunggu ganti kata sandi
+                      </span>
+                    )}
+                  </td>
                   <td className="p-3">{user.email}</td>
                   <td className="p-3">{roleLabels[user.role]}</td>
                   <td className="p-3">
@@ -206,11 +225,30 @@ function UsersPanel() {
                       ))}
                     </select>
                   </td>
+                  <td className="p-3">
+                    <button
+                      aria-label={`Reset kata sandi ${user.name}`}
+                      className="rounded-md border border-line-strong px-3 py-1.5 text-sm font-medium hover:bg-raised disabled:opacity-60"
+                      disabled={String(me?.id) === user.id}
+                      onClick={() => setResetting(user)}
+                      title={String(me?.id) === user.id ? 'Ganti kata sandi sendiri lewat halaman Profil.' : undefined}
+                      type="button"
+                    >
+                      Reset
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {resetting && (
+        <ResetPasswordDialog
+          onClose={() => setResetting(null)}
+          onReset={handleReset}
+          user={resetting}
+        />
       )}
       <Pagination
         disabled={isLoading}

@@ -436,10 +436,10 @@ func TestAuthSessionAndProfileLifecycle(t *testing.T) {
 
 func TestAdminAuthorizationRoleRevocationAndPagination(t *testing.T) {
 	env := newTestEnvironment(t)
-	studentPayload := env.register(t, "Student", "student@example.test", "password")
+	studentPayload := env.register(t, "Student", "student@example.test", "student-passphrase")
 	student := studentPayload
 	studentID := int64Field(t, student, "id")
-	studentTokens := env.login(t, "student@example.test", "password")
+	studentTokens := env.login(t, "student@example.test", "student-passphrase")
 	studentAccess := stringField(t, studentTokens, "access_token")
 	studentRefresh := stringField(t, studentTokens, "refresh_token")
 
@@ -541,10 +541,10 @@ func TestAdminAuthorizationRoleRevocationAndPagination(t *testing.T) {
 
 func TestWebSocketTicketIsBoundToOwnerAndSingleUse(t *testing.T) {
 	env := newTestEnvironment(t)
-	studentPayload := env.register(t, "Student", "student@example.test", "password")
+	studentPayload := env.register(t, "Student", "student@example.test", "student-passphrase")
 	student := studentPayload
 	studentID := int64Field(t, student, "id")
-	studentAccess := stringField(t, env.login(t, "student@example.test", "password"), "access_token")
+	studentAccess := stringField(t, env.login(t, "student@example.test", "student-passphrase"), "access_token")
 
 	lecturer, err := env.store.CreateUser(context.Background(), "Lecturer", "lecturer@example.test", "test-hash", auth.RoleLecturer)
 	if err != nil {
@@ -593,8 +593,8 @@ func TestWebSocketTicketIsBoundToOwnerAndSingleUse(t *testing.T) {
 		t.Fatalf("ticket second use error = %v; want ErrInvalidTicket", err)
 	}
 
-	_ = env.register(t, "Other Student", "other@example.test", "password")
-	otherAccess := stringField(t, env.login(t, "other@example.test", "password"), "access_token")
+	_ = env.register(t, "Other Student", "other@example.test", "student-passphrase")
+	otherAccess := stringField(t, env.login(t, "other@example.test", "student-passphrase"), "access_token")
 	forbidden, forbiddenPayload := env.request(t, http.MethodPost, "/api/v1/ws-tickets", map[string]string{
 		"submission_id": strconv.FormatInt(submissionID, 10),
 	}, otherAccess)
@@ -665,7 +665,7 @@ func TestParseIDAcceptsIntegerAndRejectsInvalidValues(t *testing.T) {
 
 func TestFiftyConcurrentLoginsComplete(t *testing.T) {
 	env := newTestEnvironment(t)
-	_ = env.register(t, "Concurrent Login", "concurrent@example.test", "password")
+	_ = env.register(t, "Concurrent Login", "concurrent@example.test", "student-passphrase")
 
 	var wait sync.WaitGroup
 	errorsFound := make(chan error, 50)
@@ -674,7 +674,7 @@ func TestFiftyConcurrentLoginsComplete(t *testing.T) {
 		go func() {
 			defer wait.Done()
 			body, err := json.Marshal(map[string]string{
-				"email": "concurrent@example.test", "password": "password",
+				"email": "concurrent@example.test", "password": "student-passphrase",
 			})
 			if err != nil {
 				errorsFound <- err

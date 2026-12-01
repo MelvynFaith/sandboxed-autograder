@@ -50,6 +50,9 @@ paths:
         Registration always creates a STUDENT. The `name`, `email`, and `password` request fields
         are the implemented contract; the SRS does not define this request body. Unknown fields
         are rejected.
+        The password must meet the password policy (400 weak_password): at least 8 characters, not one
+        character repeated, not a very common password, and not the name or email; there is no rule about
+        mixing letters, digits and symbols.
       security: []
       requestBody:
         required: true
@@ -253,7 +256,10 @@ paths:
       description: |
         The request field names are the implemented contract; the SRS does not define them.
         A successful change revokes all refresh tokens for the user and clears must_change_password.
-        The new password must differ from the current one and have at least 8 characters (400 invalid_request).
+        The new password must differ from the current one (400 invalid_request) and meet the password
+        policy (400 weak_password): at least 8 characters, not one character repeated, not a very common
+        password (also with digits or punctuation added at the end, such as Password123!), and not the
+        user's name or email. There is no rule about mixing letters, digits and symbols.
       requestBody:
         required: true
         content:
@@ -364,6 +370,62 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '413':
           description: The body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users/{id}/password-reset:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags: [Admin users]
+      operationId: resetAdminUserPassword
+      summary: Give a user a new one-time password
+      description: |
+        Only ADMIN may call this operation, for a person who forgot their password. The account gets a
+        random one-time password (such as K7QM-2XWD-9HPT) and must_change_password=true, and every refresh
+        token of the account is revoked. The password is in this answer only, which is marked
+        Cache-Control: no-store; the database keeps its hash. The audit log records PASSWORD_RESET with the
+        target user and never the password. An administrator cannot reset their own password here (400):
+        the profile page changes it. The request has no body.
+      responses:
+        '200':
+          description: The account, flagged, and its new one-time password.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, password]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  password:
+                    type: string
+                    description: The one-time password in clear text. It is not shown again.
+        '400':
+          description: The id is not valid, or it is the administrator's own.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such user.
           content:
             application/json:
               schema:

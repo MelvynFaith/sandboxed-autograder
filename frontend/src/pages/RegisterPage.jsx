@@ -62,6 +62,7 @@ function RegisterPage() {
         <div>
           <label className="mb-1 block font-medium" htmlFor="register-password">Password</label>
           <input
+            aria-describedby="register-password-help"
             autoComplete="new-password"
             className="w-full rounded-md border border-line-strong bg-surface px-3 py-2"
             id="register-password"
@@ -71,6 +72,10 @@ function RegisterPage() {
             type="password"
             value={password}
           />
+          <p className="mt-1 text-sm text-muted" id="register-password-help">
+            Minimal 8 karakter, bukan kata sandi yang umum, dan bukan nama atau email Anda. Kalimat
+            panjang juga boleh.
+          </p>
         </div>
         <div>
           <label className="mb-1 block font-medium" htmlFor="register-password-confirmation">Konfirmasi password</label>

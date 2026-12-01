@@ -4,6 +4,7 @@ import {
   getAdminUsers,
   getQueueStatus,
   getRateLimits,
+  resetUserPassword,
   updateRateLimits,
 } from './admin.js'
 
@@ -125,5 +126,44 @@ describe('admin rate limits', () => {
       updateRateLimits({ ...rateLimits, max_submissions_per_assignment: 10001 }),
     ).rejects.toThrow('Nilai batas laju di luar rentang yang diizinkan.')
     await expect(getRateLimits()).resolves.toEqual(rateLimits)
+  })
+})
+
+describe('resetUserPassword', () => {
+  it('posts to the reset route and maps the user and the one-time password', async () => {
+    const fetchMock = stubFetch({
+      user: { id: 7, name: 'Ani', email: 'ani@example.test', role: 'STUDENT', must_change_password: true },
+      password: 'K7QM-2XWD-9HPT',
+    })
+
+    await expect(resetUserPassword('7')).resolves.toEqual({
+      user: { id: '7', name: 'Ani', email: 'ani@example.test', role: 'STUDENT', mustChangePassword: true },
+      password: 'K7QM-2XWD-9HPT',
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/admin/users/7/password-reset')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBeUndefined()
+  })
+
+  it('shows the server message, and refuses an answer without a password', async () => {
+    stubFetch({ error: { code: 'invalid_request', message: 'Ganti kata sandi Anda sendiri lewat halaman profil.' } }, false, 400)
+    await expect(resetUserPassword('1')).rejects.toThrow('lewat halaman profil')
+
+    stubFetch({ user: { id: 7, name: 'Ani', email: 'a@x.test', role: 'STUDENT' } })
+    await expect(resetUserPassword('7')).rejects.toThrow('tidak sesuai format')
+  })
+})
+
+describe('the user list', () => {
+  it('marks an account that still has a one-time password', async () => {
+    stubFetch({
+      items: [
+        { id: 1, name: 'A', email: 'a@x.test', role: 'STUDENT', must_change_password: true },
+        { id: 2, name: 'B', email: 'b@x.test', role: 'STUDENT' },
+      ],
+    })
+    const page = await getAdminUsers()
+    expect(page.items.map((user) => user.mustChangePassword)).toEqual([true, false])
   })
 })

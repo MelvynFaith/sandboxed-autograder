@@ -322,6 +322,52 @@ func (s *Store) ChangePassword(ctx context.Context, userID int64, passwordHash s
 	return nil
 }
 
+// EventPasswordReset is the audit event of a password reset by an administrator. Its detail names the
+// target account, never a password.
+const EventPasswordReset = "PASSWORD_RESET"
+
+// ResetPassword replaces the password of an account with the hash of a one-time password, flags the
+// account must_change_password, revokes all its refresh tokens and writes the audit row naming the
+// administrator, all in one transaction.
+func (s *Store) ResetPassword(ctx context.Context, actorID, userID int64, passwordHash string) (User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return User{}, fmt.Errorf("begin password reset: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	user, err := scanUser(tx.QueryRow(ctx, `
+		UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1
+		RETURNING id, name, email, role, must_change_password
+	`, userID, passwordHash))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("update password for reset: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE refresh_tokens SET revoked_at = now()
+		WHERE user_id = $1 AND revoked_at IS NULL
+	`, userID); err != nil {
+		return User{}, fmt.Errorf("revoke refresh tokens after password reset: %w", err)
+	}
+	detail, err := json.Marshal(struct {
+		TargetUserID int64 `json:"target_user_id"`
+	}{TargetUserID: userID})
+	if err != nil {
+		return User{}, fmt.Errorf("encode password reset audit detail: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_logs (user_id, event_type, detail) VALUES ($1, $2, $3)
+	`, actorID, EventPasswordReset, string(detail)); err != nil {
+		return User{}, fmt.Errorf("record password reset: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return User{}, fmt.Errorf("commit password reset: %w", err)
+	}
+	return user, nil
+}
+
 func (s *Store) SetRole(ctx context.Context, actorID, userID int64, role string) (User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
