@@ -179,7 +179,13 @@ describe('lecturer workflow navigation', () => {
       email: 'student@example.test',
     })
 
-    fireEvent.click(screen.getByRole('link', { name: '2. Assignment & test case' }))
+    expect(screen.queryByRole('navigation', { name: 'Alur dosen' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Halaman enrollment' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Assignment & test case' })).toHaveAttribute(
+      'href',
+      '/lecturer/assignments?courseId=course-1',
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Assignment & test case' }))
     expect(await screen.findByLabelText('Course')).toHaveValue('course-1')
     expect(window.location.search).toBe('?courseId=course-1')
     fireEvent.click(screen.getByRole('link', { name: 'Buat assignment' }))
@@ -265,7 +271,7 @@ describe('lecturer workflow navigation', () => {
     setLecturer()
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('link', { name: '2. Assignment & test case' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Assignment & test case' }))
     fireEvent.click(await screen.findByRole('link', { name: 'Buat assignment' }))
     await fillAssignmentForm()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))

@@ -12,10 +12,12 @@ mengakses halaman pengelolaan dosen.
    dengan nama, kode, dan term yang belum digunakan.
 2. Daftarkan sedikitnya 10 akun mahasiswa UAT melalui halaman Register. Kembali
    ke Course yang dibuat dan enroll seluruh mahasiswa melalui form enrollment.
-3. Gunakan tautan **Assignment & test case**. Buat assignment untuk Course
-   tersebut, isikan deskripsi soal, deadline, batas akhir keterlambatan, serta
-   keenam batas sumber daya yang valid. Tambahkan sedikitnya 5 test case dan
-   pastikan seluruhnya tampil setelah disimpan. Tandai satu kasus sebagai
+3. Di bagian enrollment Course itu, gunakan tautan **Assignment & test case**,
+   lalu **Buat assignment**. Isikan deskripsi soal (periksa tampilannya lewat
+   **Pratinjau**), deadline, batas akhir keterlambatan, serta keenam batas
+   sumber daya yang valid. Setelah disimpan, halaman berpindah ke tab
+   **Test case**. Tambahkan sedikitnya 5 test case dan pastikan seluruhnya
+   tampil di tabel beserta total bobotnya. Tandai satu kasus sebagai
    tersembunyi.
 4. Masuk sebagai tiap mahasiswa melalui UI, buka assignment dari halaman
    **Daftar Assignment**, lalu kirim satu berkas Python di tab **Kirim kode**
@@ -24,10 +26,12 @@ mengakses halaman pengelolaan dosen.
    Salah satu mahasiswa harus membuka laporannya dan memastikan kasus
    tersembunyi hanya menampilkan status/skor, tanpa input atau expected output.
    Jangan memakai curl, mengubah database, atau membuka rute langsung.
-5. Kembali sebagai dosen, buka **Rekap nilai & CSV**, tinjau setiap submission,
+5. Kembali sebagai dosen, buka **Rekap nilai & CSV** pada baris assignment di
+   **Kelola Assignment** (atau tab **Rekap nilai**), tinjau setiap submission,
    lalu buka kode yang dikirim setiap mahasiswa. Cocokkan hasil otomatis dengan
    perhitungan manual untuk sedikitnya 10 submission.
-6. Ubah satu expected output melalui UI, jalankan regrade, dan verifikasi skor
+6. Ubah satu expected output di tab **Test case**; rekap menandai nilai yang
+   terdampak sebagai usang. Jalankan regrade dan verifikasi skor
    yang terdampak. Pulihkan expected output yang benar, regrade kembali, dan
    pastikan skor pulih.
 7. Pilih **Unduh CSV** dari rekap. Periksa header, data 10 mahasiswa, skor, dan

@@ -104,6 +104,37 @@ afterEach(() => {
 })
 
 describe('RecapPage', () => {
+  it('sums up the page and explains stale grades', async () => {
+    setUser()
+    render(<App />)
+
+    expect(
+      await screen.findByText('2 dari 3 mahasiswa sudah mengumpulkan. 1 nilai usang.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Test case berubah sesudah 1 submission dinilai/)).toBeInTheDocument()
+    expect(within(rowOf('Ayu Lestari')).getByTestId('score-meter')).toBeInTheDocument()
+    expect(within(rowOf('Budi Santoso')).queryByTestId('score-meter')).not.toBeInTheDocument()
+  })
+
+  it('leaves out the stale note when every grade is current', async () => {
+    getAssignmentRecap.mockResolvedValue({
+      ...recap,
+      hasNextPage: true,
+      items: recap.items.map((row) =>
+        row.latestSubmission
+          ? { ...row, latestSubmission: { ...row.latestSubmission, staleGrade: false } }
+          : row,
+      ),
+    })
+    setUser()
+    render(<App />)
+
+    expect(
+      await screen.findByText('Halaman 1: 2 dari 3 mahasiswa sudah mengumpulkan.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Test case berubah/)).not.toBeInTheDocument()
+  })
+
   it('lists every enrolled student with score, late and stale badges and links', async () => {
     setUser()
     render(<App />)
