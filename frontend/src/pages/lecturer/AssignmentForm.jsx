@@ -12,6 +12,7 @@ import {
   resourceLimitFields,
   validateResourceLimits,
 } from './assignmentFields.js'
+import DescriptionField from './DescriptionField.jsx'
 
 // The fields of an assignment and of its resource limits, as one form. Without `assignment` it
 // creates one in `courseId` (an assignment is always created together with its limits, SRS 7.1);
@@ -71,70 +72,80 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
     }
   }
 
+  const section = 'space-y-4 border-t border-line pt-5 first-of-type:border-t-0 first-of-type:pt-0'
+  const legend = 'mb-1 text-base font-semibold'
+
   return (
     <form className="space-y-5 rounded-lg border border-line bg-surface p-5" onSubmit={save}>
       <h2 className="text-lg font-semibold">{isEditing ? 'Ubah assignment' : 'Buat assignment'}</h2>
-      <label className="block">
-        <span className="mb-1 block font-medium">Judul</span>
-        <input
-          className="w-full rounded-md border border-line-strong p-2"
-          name="title"
-          onChange={handleChange}
-          required
-          value={form.title}
-        />
-      </label>
-      <label className="block">
-        <span className="mb-1 block font-medium">Deskripsi</span>
-        <textarea
-          className="w-full rounded-md border border-line-strong p-2"
-          name="description"
-          onChange={handleChange}
-          required
-          rows="3"
-          value={form.description}
-        />
-      </label>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {[
-          { name: 'deadline_at', label: 'Deadline' },
-          { name: 'late_until_at', label: 'Batas akhir keterlambatan' },
-        ].map(({ name, label }) => (
-          <label className="block" key={name}>
-            <span className="mb-1 block font-medium">{label}</span>
-            <input
-              className="w-full rounded-md border border-line-strong p-2"
-              name={name}
-              onChange={handleChange}
-              required
-              type="datetime-local"
-              value={form[name]}
-            />
-          </label>
-        ))}
-      </div>
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 font-semibold">Batas sumber daya</legend>
-        {resourceLimitFields.map(({ name, label }) => (
-          <label className="block" key={name}>
-            <span className="mb-1 block font-medium">{label}</span>
-            <input
-              className="w-full rounded-md border border-line-strong p-2"
-              min="1"
-              name={name}
-              onChange={(event) =>
-                setLimitForm((current) => ({ ...current, [name]: event.target.value }))
-              }
-              required
-              step="1"
-              type="number"
-              value={limitForm[name]}
-            />
-          </label>
-        ))}
+      <fieldset className={section}>
+        <legend className={legend}>Soal</legend>
+        <label className="block">
+          <span className="mb-1 block font-medium">Judul</span>
+          <input
+            className="w-full rounded-md border border-line-strong p-2"
+            name="title"
+            onChange={handleChange}
+            required
+            value={form.title}
+          />
+        </label>
+        <DescriptionField onChange={handleChange} value={form.description} />
       </fieldset>
-      <div>
-        <button className="rounded-md bg-accent px-4 py-2 font-medium text-white" type="submit">
+      <fieldset className={section}>
+        <legend className={legend}>Jadwal</legend>
+        <p className="text-sm text-muted">
+          Sampai deadline submission diterima biasa. Sesudahnya sampai batas akhir keterlambatan
+          masih diterima dan ditandai terlambat, tanpa potongan nilai.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[
+            { name: 'deadline_at', label: 'Deadline' },
+            { name: 'late_until_at', label: 'Batas akhir keterlambatan' },
+          ].map(({ name, label }) => (
+            <label className="block" key={name}>
+              <span className="mb-1 block font-medium">{label}</span>
+              <input
+                className="w-full rounded-md border border-line-strong p-2"
+                name={name}
+                onChange={handleChange}
+                required
+                type="datetime-local"
+                value={form[name]}
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className={section}>
+        <legend className={legend}>Batas sumber daya</legend>
+        <p className="text-sm text-muted" id="limits-help">
+          Berlaku untuk setiap test case. Ukuran tmpfs ditambah 16 MB tidak boleh melebihi batas
+          memori, dan dua kali output maksimum harus lebih kecil dari ukuran tmpfs.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {resourceLimitFields.map(({ name, label }) => (
+            <label className="block" key={name}>
+              <span className="mb-1 block font-medium">{label}</span>
+              <input
+                aria-describedby="limits-help"
+                className="w-full rounded-md border border-line-strong p-2"
+                min="1"
+                name={name}
+                onChange={(event) =>
+                  setLimitForm((current) => ({ ...current, [name]: event.target.value }))
+                }
+                required
+                step="1"
+                type="number"
+                value={limitForm[name]}
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="border-t border-line pt-5">
+        <button className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover" type="submit">
           {isEditing ? 'Simpan perubahan' : 'Buat assignment'}
         </button>
       </div>
