@@ -21,6 +21,7 @@ import NewAssignmentPage from './pages/lecturer/NewAssignmentPage.jsx'
 import SettingsTab from './pages/lecturer/SettingsTab.jsx'
 import TestCasesTab from './pages/lecturer/TestCasesTab.jsx'
 import LoginPage from './pages/LoginPage.jsx'
+import PasswordChangeRequiredPage from './pages/PasswordChangeRequiredPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import RecapPage from './pages/RecapPage.jsx'
@@ -67,6 +68,11 @@ function ProtectedLayout() {
 
   if (!user) {
     return <Navigate replace to="/login" />
+  }
+
+  // The API refuses everything else until the one-time password is replaced.
+  if (user.mustChangePassword) {
+    return <PasswordChangeRequiredPage />
   }
 
   const initial = (user.nama || user.email || '?').trim().charAt(0).toUpperCase()

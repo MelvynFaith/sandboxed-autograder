@@ -31,7 +31,13 @@ describe('login API', () => {
     await expect(login('user@example.test', 'secret')).resolves.toEqual({
       token: 'jwt-token',
       refreshToken: 'refresh-token',
-      user: { id: 'user-1', nama: 'Nama Pengguna', email: 'user@example.test', role: 'mahasiswa' },
+      user: {
+        id: 'user-1',
+        nama: 'Nama Pengguna',
+        email: 'user@example.test',
+        role: 'mahasiswa',
+        mustChangePassword: false,
+      },
     })
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/auth/login',
@@ -40,6 +46,21 @@ describe('login API', () => {
         body: JSON.stringify({ email: 'user@example.test', password: 'secret' }),
       }),
     )
+  })
+
+  it('marks an account that still has a one-time password', async () => {
+    const user = { id: 7, name: 'Ani', email: 'ani@example.test', role: 'STUDENT', must_change_password: true }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ access_token: 'jwt-token', refresh_token: 'refresh-token', user }),
+      }),
+    )
+
+    const result = await login('ani@example.test', 'K7QM-2XWD-9HPT')
+
+    expect(result.user.mustChangePassword).toBe(true)
   })
 
   it('normalizes a numeric user id from the API response', async () => {

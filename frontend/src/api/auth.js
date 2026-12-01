@@ -62,7 +62,14 @@ function readLoginResponse(payload) {
   return {
     token: payload.access_token,
     refreshToken: payload.refresh_token,
-    user: { id: String(user.id), nama: user.name, email: user.email, role: roles[user.role] },
+    user: {
+      id: String(user.id),
+      nama: user.name,
+      email: user.email,
+      role: roles[user.role],
+      // True for an account whose one-time password has not been replaced yet.
+      mustChangePassword: user.must_change_password === true,
+    },
   }
 }
 

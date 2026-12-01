@@ -32,7 +32,7 @@ func (s *Store) CreateUser(ctx context.Context, name, email, passwordHash, role 
 	user, err := scanUser(s.pool.QueryRow(ctx, `
 		INSERT INTO users (name, email, password_hash, role)
 		VALUES ($1, $2, $3, $4)
-		RETURNING id, name, email, role
+		RETURNING id, name, email, role, must_change_password
 	`, name, email, passwordHash, role))
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -42,6 +42,84 @@ func (s *Store) CreateUser(ctx context.Context, name, email, passwordHash, role 
 		return User{}, fmt.Errorf("create user: %w", err)
 	}
 	return user, nil
+}
+
+// ExistingEmails returns those of emails that already have an account. The addresses must be lower case.
+func (s *Store) ExistingEmails(ctx context.Context, emails []string) (map[string]struct{}, error) {
+	rows, err := s.pool.Query(ctx, `SELECT email FROM users WHERE email = ANY($1)`, emails)
+	if err != nil {
+		return nil, fmt.Errorf("find existing user emails: %w", err)
+	}
+	defer rows.Close()
+	found := make(map[string]struct{})
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, fmt.Errorf("scan existing user email: %w", err)
+		}
+		found[email] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read existing user emails: %w", err)
+	}
+	return found, nil
+}
+
+// NewUser is one account for ImportUsers. PasswordHash is the hash of a one-time password.
+type NewUser struct {
+	Name         string
+	Email        string
+	PasswordHash string
+	Role         string
+}
+
+// EventUsersImported is the audit event of an account import. Its detail holds counts only, never a
+// password.
+const EventUsersImported = "USERS_IMPORTED"
+
+// ImportUsers creates the accounts in one transaction, each flagged must_change_password, and returns
+// the emails it created. An address that gained an account since the caller looked is skipped, not an
+// error. skipped is the number of rows the caller left out (invalid, or an address that already had an
+// account); with the ones skipped here it only goes into the audit row, which names the administrator
+// and is written in the same transaction (FR-12). Nothing is written when no account was created.
+func (s *Store) ImportUsers(ctx context.Context, actorID int64, users []NewUser, skipped int) (map[string]struct{}, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin user import: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	created := make(map[string]struct{}, len(users))
+	for _, user := range users {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO users (name, email, password_hash, role, must_change_password)
+			VALUES ($1, $2, $3, $4, true)
+			ON CONFLICT (email) DO NOTHING
+		`, user.Name, user.Email, user.PasswordHash, user.Role)
+		if err != nil {
+			return nil, fmt.Errorf("import user: %w", err)
+		}
+		if tag.RowsAffected() == 1 {
+			created[user.Email] = struct{}{}
+		}
+	}
+	if len(created) > 0 {
+		detail, err := json.Marshal(struct {
+			Created int `json:"created"`
+			Skipped int `json:"skipped"`
+		}{Created: len(created), Skipped: skipped + len(users) - len(created)})
+		if err != nil {
+			return nil, fmt.Errorf("encode user import audit detail: %w", err)
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO audit_logs (user_id, event_type, detail) VALUES ($1, $2, $3)
+		`, actorID, EventUsersImported, string(detail)); err != nil {
+			return nil, fmt.Errorf("record user import: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit user import: %w", err)
+	}
+	return created, nil
 }
 
 func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
@@ -56,8 +134,8 @@ func (s *Store) UserByEmail(ctx context.Context, email string) (User, string, er
 	var user User
 	var passwordHash string
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, name, email, role, password_hash FROM users WHERE email = $1
-	`, email).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &passwordHash)
+		SELECT id, name, email, role, must_change_password, password_hash FROM users WHERE email = $1
+	`, email).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &user.MustChangePassword, &passwordHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, "", ErrInvalidLogin
 	}
@@ -69,7 +147,7 @@ func (s *Store) UserByEmail(ctx context.Context, email string) (User, string, er
 
 func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 	user, err := scanUser(s.pool.QueryRow(ctx, `
-		SELECT id, name, email, role FROM users WHERE id = $1
+		SELECT id, name, email, role, must_change_password FROM users WHERE id = $1
 	`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -82,7 +160,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 
 func (s *Store) UpdateName(ctx context.Context, id int64, name string) (User, error) {
 	user, err := scanUser(s.pool.QueryRow(ctx, `
-		UPDATE users SET name = $2 WHERE id = $1 RETURNING id, name, email, role
+		UPDATE users SET name = $2 WHERE id = $1 RETURNING id, name, email, role, must_change_password
 	`, id, name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -145,7 +223,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash, newHash string,
 	}
 
 	user, err := scanUser(tx.QueryRow(ctx, `
-		SELECT id, name, email, role FROM users WHERE id = $1
+		SELECT id, name, email, role, must_change_password FROM users WHERE id = $1
 	`, userID))
 	if err != nil {
 		return User{}, fmt.Errorf("load refresh token user: %w", err)
@@ -222,7 +300,10 @@ func (s *Store) ChangePassword(ctx context.Context, userID int64, passwordHash s
 		return fmt.Errorf("begin password change: %w", err)
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1`, userID, passwordHash)
+	// The owner has now chosen their own password, so a one-time password no longer needs replacing.
+	tag, err := tx.Exec(ctx, `
+		UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1
+	`, userID, passwordHash)
 	if err != nil {
 		return fmt.Errorf("update password: %w", err)
 	}
@@ -256,7 +337,7 @@ func (s *Store) SetRole(ctx context.Context, actorID, userID int64, role string)
 		return User{}, fmt.Errorf("lock target user for role change: %w", err)
 	}
 	user, err := scanUser(tx.QueryRow(ctx, `
-		UPDATE users SET role = $2 WHERE id = $1 RETURNING id, name, email, role
+		UPDATE users SET role = $2 WHERE id = $1 RETURNING id, name, email, role, must_change_password
 	`, userID, role))
 	if err != nil {
 		return User{}, fmt.Errorf("update user role: %w", err)
@@ -290,7 +371,7 @@ func (s *Store) SetRole(ctx context.Context, actorID, userID int64, role string)
 func (s *Store) ListUsers(ctx context.Context, page, pageSize int) (UserPage, error) {
 	offset := (page - 1) * pageSize
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, name, email, role FROM users
+		SELECT id, name, email, role, must_change_password FROM users
 		ORDER BY id LIMIT $1 OFFSET $2
 	`, pageSize+1, offset)
 	if err != nil {
@@ -337,6 +418,6 @@ type rowScanner interface {
 
 func scanUser(row rowScanner) (User, error) {
 	var user User
-	err := row.Scan(&user.ID, &user.Name, &user.Email, &user.Role)
+	err := row.Scan(&user.ID, &user.Name, &user.Email, &user.Role, &user.MustChangePassword)
 	return user, err
 }

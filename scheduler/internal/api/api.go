@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -24,6 +25,11 @@ import (
 )
 
 const maxRequestBytes = 1 << 20
+
+// minNewPasswordLength is the shortest password a user may change theirs to. It guards the change that
+// ends a one-time password, where a one-character answer would undo the point of the exercise. Registration
+// keeps its older rule (any non-empty password) until the team decides on one policy for both.
+const minNewPasswordLength = 8
 const maxSubmissionBytes = 256 << 10
 const maxUserNameLength = 200
 
@@ -115,6 +121,7 @@ func (a *API) routes() {
 	a.mux.HandleFunc("PUT /api/v1/testcases/{id}", a.requireAuth(a.updateTestCase))
 	a.mux.HandleFunc("DELETE /api/v1/testcases/{id}", a.requireAuth(a.deleteTestCase))
 	a.mux.HandleFunc("GET /api/v1/admin/users", a.requireAdmin(a.listUsers))
+	a.mux.HandleFunc("POST /api/v1/admin/users/import", a.requireAdmin(a.importUsers))
 	a.mux.HandleFunc("GET /api/v1/admin/audit-logs", a.requireAdmin(a.listAuditLogs))
 	a.mux.HandleFunc("GET /api/v1/admin/queue", a.requireAdmin(a.getQueue))
 	a.mux.HandleFunc("GET /api/v1/admin/rate-limits", a.requireAdmin(a.getRateLimits))
@@ -148,8 +155,27 @@ func (a *API) requireAuth(next authenticatedHandler) http.HandlerFunc {
 			internalError(w, "load authenticated user", err)
 			return
 		}
+		if user.MustChangePassword && !allowedBeforePasswordChange(r) {
+			writeError(w, http.StatusForbidden, "password_change_required", "Ganti kata sandi sementara Anda terlebih dahulu.")
+			return
+		}
 		next(w, r, user)
 	}
+}
+
+// allowedBeforePasswordChange reports whether a request may pass for an account that still has a
+// one-time password (users.must_change_password): reading its own profile, which the dashboard needs
+// to know what to ask for, and changing its password, which ends the state. Signing out and
+// refreshing a session do not go through requireAuth. This is the check that holds; the dashboard's
+// own page for it is only the way to get there.
+func allowedBeforePasswordChange(r *http.Request) bool {
+	switch r.URL.Path {
+	case "/api/v1/users/me":
+		return r.Method == http.MethodGet
+	case "/api/v1/users/me/password":
+		return r.Method == http.MethodPut
+	}
+	return false
 }
 
 func (a *API) requireAdmin(next authenticatedHandler) http.HandlerFunc {
@@ -355,6 +381,14 @@ func (a *API) changePassword(w http.ResponseWriter, r *http.Request, user auth.U
 	}
 	if !valid {
 		writeError(w, http.StatusBadRequest, "invalid_password", "Kata sandi lama tidak sesuai.")
+		return
+	}
+	if utf8.RuneCountInString(request.NewPassword) < minNewPasswordLength {
+		writeError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf("Kata sandi baru minimal %d karakter.", minNewPasswordLength))
+		return
+	}
+	if request.NewPassword == request.CurrentPassword {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Kata sandi baru harus berbeda dari kata sandi lama.")
 		return
 	}
 	newHash, err := auth.HashPasswordContext(r.Context(), request.NewPassword)
