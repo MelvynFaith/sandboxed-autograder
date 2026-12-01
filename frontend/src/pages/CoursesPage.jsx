@@ -12,7 +12,9 @@ import { useAuth } from '../context/useAuth.js'
 
 const PAGE_SIZE = 10
 
+// Hidden while everything fits on one page, like the recap pagination.
 function PageControls({ page, hasNext, onPageChange, label }) {
+  if (page <= 1 && !hasNext) return null
   return (
     <nav aria-label={label} className="mt-4 flex items-center justify-between gap-3">
       <button
@@ -246,22 +248,6 @@ function CoursesPage() {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <h1 className="text-2xl font-semibold">Course</h1>
-      <nav aria-label="Alur dosen" className="mt-4 rounded-lg border border-line bg-surface p-4">
-        <ol className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          <li aria-current="step" className="font-semibold text-link">
-            1. Course &amp; enrollment
-          </li>
-          <li>
-            <Link
-              className="font-medium text-link underline"
-              to={`/lecturer/assignments${activeCourseId ? `?courseId=${encodeURIComponent(activeCourseId)}` : ''}`}
-            >
-              2. Assignment &amp; test case
-            </Link>
-          </li>
-          <li className="text-muted">3. Rekap nilai &amp; CSV</li>
-        </ol>
-      </nav>
       <FormFeedback
         announcementKey={feedbackRevision}
         error={error}
@@ -371,7 +357,15 @@ function CoursesPage() {
 
       {activeCourse && (
         <section className="mt-8 rounded-lg border border-line bg-surface p-4 sm:p-5">
-          <h2 className="text-lg font-semibold">Enrollment untuk {activeCourse.name}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Enrollment untuk {activeCourse.name}</h2>
+            <Link
+              className="rounded-md border border-line-strong px-3 py-1.5 text-sm font-medium text-link hover:bg-raised"
+              to={`/lecturer/assignments?courseId=${encodeURIComponent(activeCourseId)}`}
+            >
+              Assignment &amp; test case
+            </Link>
+          </div>
           <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={handleEnrollmentSubmit}>
             <label className="sr-only" htmlFor="enrollment-email">Email mahasiswa</label>
             <input
