@@ -1,4 +1,4 @@
-import { errorHint, verdictExplanations } from './reportText.js'
+import { errorHint, neverRan, verdictExplanations } from './reportText.js'
 
 function OutputBox({ empty, heading, Heading, text }) {
   return (
@@ -25,7 +25,7 @@ function ReportOutputs({ headingLevel = 5, result }) {
       empty: '(kosong)',
       text: result.expectedOutput,
     },
-    {
+    !neverRan(result.verdict) && {
       heading: 'Output program',
       empty: 'Program tidak mencetak apa pun.',
       text: result.actualOutput ?? '',

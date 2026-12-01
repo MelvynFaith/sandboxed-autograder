@@ -1,4 +1,5 @@
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
+import { readLanguage } from './languages.js'
 
 const MOCK_PAGE_SIZE = 10
 const mockCourses = [
@@ -144,6 +145,7 @@ function readAssignments(payload) {
         description: assignment.description,
         deadlineAt: assignment.deadline_at,
         lateUntilAt: assignment.late_until_at,
+        language: readLanguage(assignment.language),
       }))
     },
     'assignment',

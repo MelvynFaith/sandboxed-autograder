@@ -69,6 +69,7 @@ describe('student assignment list', () => {
       'href',
       '/assignments/assignment-1',
     )
+    expect(first.getByText('Python 3')).toBeInTheDocument()
     expect(first.getByText('12 Okt 2026, 23.59')).toBeInTheDocument()
     expect(first.getByText('Masa terlambat')).toBeInTheDocument()
     expect(await first.findByText('Selesai')).toBeInTheDocument()

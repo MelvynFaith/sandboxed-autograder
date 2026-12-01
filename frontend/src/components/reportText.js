@@ -11,6 +11,12 @@ export const verdictExplanations = {
   COMPILE_ERROR: 'Kode tidak lolos pemeriksaan tipe atau kompilasi, sehingga test case tidak dijalankan.',
 }
 
+// Verdicts given before any program ran: the code was refused (code rules) or did not compile. The
+// report has no output, time or memory to show for them, and the numbers it carries are zeros.
+export function neverRan(verdict) {
+  return verdict === 'RULE_VIOLATION' || verdict === 'COMPILE_ERROR'
+}
+
 // Submissions may use the Python standard library only (SRS 2.6), so an import of anything else
 // fails in the sandbox; the bare Python message does not say why.
 const importError = /^(ModuleNotFoundError|ImportError)\b/

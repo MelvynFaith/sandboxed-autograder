@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getSubmissionReport } from '../api/submissionReport.js'
 import { formatScore, verdictStyles } from '../components/gradingLabels.js'
 import ReportOutputs from '../components/ReportOutputs.jsx'
+import { neverRan } from '../components/reportText.js'
 
 // The report of one submission for lecturers and admins, opened from the recap (FR-11).
 function SubmissionReportPage() {
@@ -91,7 +92,9 @@ function SubmissionReportPage() {
                     </span>
                   </div>
                   <p className="mt-2 text-sm text-ink">
-                    Skor {result.score}, {result.executionTimeMs} ms, {result.memoryKb} KB
+                    {neverRan(result.verdict)
+                      ? `Skor ${result.score}`
+                      : `Skor ${result.score}, ${result.executionTimeMs} ms, ${result.memoryKb} KB`}
                   </p>
                   {!result.hidden && <ReportOutputs headingLevel={3} result={result} />}
                 </li>
