@@ -336,6 +336,7 @@ func TestCreateAssignmentRollsBackWhenResourceLimitInsertFails(t *testing.T) {
 		t.Context(), courseID, "Invalid resource limit", "",
 		time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC),
 		time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC),
+		courses.CodeRules{},
 		courses.ResourceLimit{
 			CPUTimeMS: 1000, MemoryMB: 64, MaxProcesses: 5, TimeoutS: 5,
 			MaxOutputBytes: 1 << 20, TmpfsSizeMB: 49,
@@ -696,5 +697,135 @@ func TestDemotedAssignmentOwnerCannotWrite(t *testing.T) {
 			t.Fatalf("demoted owner %s = %d, %#v; want 404", request.name, response.StatusCode, payload)
 		}
 		assertError(t, payload, "not_found")
+	}
+}
+
+func TestAssignmentCodeRules(t *testing.T) {
+	env := newTestEnvironment(t)
+	_, lecturerAccess := createCourseTestUser(t, env, "Lecturer", "lecturer@example.test", auth.RoleLecturer)
+	_, otherLecturerAccess := createCourseTestUser(t, env, "Other Lecturer", "other@example.test", auth.RoleLecturer)
+	student, studentAccess := createCourseTestUser(t, env, "Student", "student@example.test", auth.RoleStudent)
+
+	courseResponse, course := env.request(t, http.MethodPost, "/api/v1/courses", map[string]string{
+		"name": "Algorithms", "code": "CS101", "term": "2026",
+	}, lecturerAccess)
+	if courseResponse.StatusCode != http.StatusCreated {
+		t.Fatalf("create course = %d, %#v", courseResponse.StatusCode, course)
+	}
+	coursePath := fmt.Sprintf("/api/v1/courses/%d", int64Field(t, course, "id"))
+	if enrolled, _ := env.request(t, http.MethodPost, coursePath+"/enrollments", map[string]string{"email": student.Email}, lecturerAccess); enrolled.StatusCode != http.StatusNoContent {
+		t.Fatalf("enroll student = %d", enrolled.StatusCode)
+	}
+
+	body := func(rules any) map[string]any {
+		payload := map[string]any{
+			"title": "No loops", "description": "Sum without a loop.",
+			"deadline_at": "2026-10-20T12:00:00Z", "late_until_at": "2026-10-21T12:00:00Z",
+			"resource_limit": map[string]int{
+				"cpu_time_ms": 2000, "memory_mb": 64, "max_processes": 5,
+				"timeout_s": 5, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
+			},
+		}
+		if rules != nil {
+			payload["code_rules"] = rules
+		}
+		return payload
+	}
+	rulesOf := func(t *testing.T, assignment map[string]any) (constructs, names []any) {
+		t.Helper()
+		rules, ok := assignment["code_rules"].(map[string]any)
+		if !ok {
+			t.Fatalf("code_rules = %#v, want an object", assignment["code_rules"])
+		}
+		constructs, okC := rules["constructs"].([]any)
+		names, okN := rules["names"].([]any)
+		if !okC || !okN {
+			t.Fatalf("code_rules = %#v, want two lists (never null)", rules)
+		}
+		return constructs, names
+	}
+
+	// Without the field an assignment has no rule, and both lists are present and empty.
+	plain, plainPayload := env.request(t, http.MethodPost, coursePath+"/assignments", body(nil), lecturerAccess)
+	if plain.StatusCode != http.StatusCreated {
+		t.Fatalf("create without rules = %d, %#v", plain.StatusCode, plainPayload)
+	}
+	if constructs, names := rulesOf(t, plainPayload); len(constructs)+len(names) != 0 {
+		t.Fatalf("rules without the field = %v %v, want none", constructs, names)
+	}
+
+	// Rules are normalised: fixed construct order, no duplicates.
+	created, createdPayload := env.request(t, http.MethodPost, coursePath+"/assignments", body(map[string]any{
+		"constructs": []string{"while", "for", "for"}, "names": []string{"sorted", "sum", "sorted"},
+	}), lecturerAccess)
+	if created.StatusCode != http.StatusCreated {
+		t.Fatalf("create with rules = %d, %#v", created.StatusCode, createdPayload)
+	}
+	constructs, names := rulesOf(t, createdPayload)
+	if fmt.Sprint(constructs) != "[for while]" || fmt.Sprint(names) != "[sorted sum]" {
+		t.Fatalf("rules after create = %v %v", constructs, names)
+	}
+	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", int64Field(t, createdPayload, "id"))
+
+	// A student reads the rules too: the problem page lists them.
+	if got, payload := env.request(t, http.MethodGet, assignmentPath, nil, studentAccess); got.StatusCode != http.StatusOK {
+		t.Fatalf("student get = %d, %#v", got.StatusCode, payload)
+	} else if constructs, names := rulesOf(t, payload); fmt.Sprint(constructs) != "[for while]" || fmt.Sprint(names) != "[sorted sum]" {
+		t.Fatalf("student sees rules %v %v", constructs, names)
+	}
+
+	// An update without the field keeps the rules.
+	kept, keptPayload := env.request(t, http.MethodPut, assignmentPath, body(nil), lecturerAccess)
+	if kept.StatusCode != http.StatusOK {
+		t.Fatalf("update without rules = %d, %#v", kept.StatusCode, keptPayload)
+	}
+	if constructs, names := rulesOf(t, keptPayload); fmt.Sprint(constructs) != "[for while]" || fmt.Sprint(names) != "[sorted sum]" {
+		t.Fatalf("rules after an update without the field = %v %v, want them kept", constructs, names)
+	}
+
+	// An update with the field replaces them, and empty lists clear them.
+	changed, changedPayload := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{
+		"constructs": []string{"comprehension"}, "names": []string{},
+	}), lecturerAccess)
+	if changed.StatusCode != http.StatusOK {
+		t.Fatalf("update with rules = %d, %#v", changed.StatusCode, changedPayload)
+	}
+	if constructs, names := rulesOf(t, changedPayload); fmt.Sprint(constructs) != "[comprehension]" || len(names) != 0 {
+		t.Fatalf("rules after an update = %v %v", constructs, names)
+	}
+	cleared, clearedPayload := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{
+		"constructs": []string{}, "names": []string{},
+	}), lecturerAccess)
+	if cleared.StatusCode != http.StatusOK {
+		t.Fatalf("clear rules = %d, %#v", cleared.StatusCode, clearedPayload)
+	}
+	if constructs, names := rulesOf(t, clearedPayload); len(constructs)+len(names) != 0 {
+		t.Fatalf("rules after clearing = %v %v", constructs, names)
+	}
+
+	// Invalid rules are refused on create and on update, and change nothing.
+	for _, rules := range []map[string]any{
+		{"constructs": []string{"goto"}},
+		{"names": []string{"not valid"}},
+		{"names": []string{"os.path"}},
+	} {
+		created, payload := env.request(t, http.MethodPost, coursePath+"/assignments", body(rules), lecturerAccess)
+		if created.StatusCode != http.StatusBadRequest {
+			t.Errorf("create with %v = %d, want 400", rules, created.StatusCode)
+		}
+		assertError(t, payload, "invalid_code_rules")
+		updated, payload := env.request(t, http.MethodPut, assignmentPath, body(rules), lecturerAccess)
+		if updated.StatusCode != http.StatusBadRequest {
+			t.Errorf("update with %v = %d, want 400", rules, updated.StatusCode)
+		}
+		assertError(t, payload, "invalid_code_rules")
+	}
+
+	// Only the owner of the course changes the rules: another lecturer gets 404 (object-level authz).
+	if r, _ := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{"constructs": []string{"for"}}), otherLecturerAccess); r.StatusCode != http.StatusNotFound {
+		t.Errorf("another lecturer's update = %d, want 404", r.StatusCode)
+	}
+	if r, _ := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{"constructs": []string{"for"}}), studentAccess); r.StatusCode == http.StatusOK {
+		t.Errorf("a student's update = %d, want a refusal", r.StatusCode)
 	}
 }

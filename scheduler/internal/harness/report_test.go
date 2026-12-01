@@ -37,6 +37,18 @@ func TestCheckAcceptsPartialScoresAndEveryStatus(t *testing.T) {
 	}
 }
 
+func TestCheckAcceptsARuleViolationWithScoreZero(t *testing.T) {
+	r := goodReport()
+	msg := "Baris 3: perulangan `for` dilarang pada assignment ini."
+	for i := range r.Results {
+		r.Results[i].Status, r.Results[i].Score, r.Results[i].ErrorMessage = harness.StatusRuleViolation, 0, &msg
+	}
+	r.TotalScore = 0
+	if err := r.Check(definition()); err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+}
+
 func TestCheckRejects(t *testing.T) {
 	tests := []struct {
 		name   string

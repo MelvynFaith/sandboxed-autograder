@@ -1,3 +1,5 @@
+import { formatNames } from '../../api/codeRules.js'
+
 export const resourceLimitFields = [
   { name: 'cpu_time_ms', label: 'Batas waktu CPU (ms)' },
   { name: 'memory_mb', label: 'Batas memori (MB)' },
@@ -8,7 +10,14 @@ export const resourceLimitFields = [
 ]
 
 export const emptyLimits = Object.fromEntries(resourceLimitFields.map(({ name }) => [name, '']))
-export const emptyAssignment = { title: '', description: '', deadline_at: '', late_until_at: '' }
+export const emptyAssignment = {
+  title: '',
+  description: '',
+  deadline_at: '',
+  late_until_at: '',
+  forbidden_constructs: [],
+  forbidden_names: '',
+}
 
 // The value of a datetime-local input is local time without a zone.
 export function toLocalDateTime(value) {
@@ -27,6 +36,8 @@ export function assignmentToForm(assignment) {
     description: assignment.description,
     deadline_at: toLocalDateTime(assignment.deadlineAt),
     late_until_at: toLocalDateTime(assignment.lateUntilAt),
+    forbidden_constructs: assignment.codeRules?.constructs ?? [],
+    forbidden_names: formatNames(assignment.codeRules?.names ?? []),
   }
 }
 

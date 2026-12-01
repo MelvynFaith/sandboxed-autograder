@@ -1809,7 +1809,7 @@ components:
           type: boolean
     CourseAssignment:
       type: object
-      required: [id, course_id, title, description, deadline_at, late_until_at]
+      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules]
       properties:
         id:
           type: integer
@@ -1827,6 +1827,8 @@ components:
         late_until_at:
           type: string
           format: date-time
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
     CourseAssignmentPage:
       type: object
       required: [items, page, page_size, has_next]
@@ -1975,6 +1977,7 @@ components:
             - RUNTIME_ERROR
             - SYNTAX_ERROR
             - SECURITY_VIOLATION
+            - RULE_VIOLATION
         score:
           type: integer
         actual_output:
@@ -1997,9 +2000,32 @@ components:
         expected_output:
           type: string
           description: Omitted for hidden cases when the viewer is not authorized to see their content.
+    CodeRules:
+      type: object
+      additionalProperties: false
+      description: |
+        Constructs and names the student's code may not use in one assignment (FR-07). The Harness checks
+        the syntax tree before it runs any test case; if the code breaks a rule, every test case gets the
+        status RULE_VIOLATION with score 0 and the submission is still COMPLETED. It is a teaching rule and
+        not a security boundary: code that hides a call, for example with getattr, passes it.
+      properties:
+        constructs:
+          type: array
+          description: Stored in the order for, while, comprehension, import; duplicates are dropped.
+          items:
+            type: string
+            enum: [for, while, comprehension, import]
+        names:
+          type: array
+          description: At most 20 Python identifiers of at most 64 characters, matched against names, attribute names and imported module names. Duplicates are dropped.
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 64
+            pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
     Assignment:
       type: object
-      required: [id, course_id, title, description, deadline_at, late_until_at]
+      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules]
       properties:
         id:
           type: integer
@@ -2017,6 +2043,8 @@ components:
         late_until_at:
           type: string
           format: date-time
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
     AssignmentPage:
       type: object
       required: [items, page, page_size, has_next]
@@ -2048,6 +2076,9 @@ components:
           type: string
           format: date-time
           description: Must be equal to or later than deadline_at.
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
+          description: Optional. A create without it has no rule.
         resource_limit:
           $ref: '#/components/schemas/ResourceLimitRequest'
     AssignmentUpdateRequest:
@@ -2067,6 +2098,9 @@ components:
           type: string
           format: date-time
           description: Must be equal to or later than deadline_at.
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
+          description: Optional. Without it the rules stay as they are; with it they are replaced, and empty lists clear them.
         resource_limit:
           $ref: '#/components/schemas/ResourceLimitIgnored'
           description: Accepted by the decoder but not applied by this operation; update limits separately.

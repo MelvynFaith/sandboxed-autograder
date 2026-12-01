@@ -7,6 +7,7 @@ export const verdictExplanations = {
   RUNTIME_ERROR: 'Program mengalami kesalahan saat dijalankan.',
   SYNTAX_ERROR: 'Program memiliki kesalahan sintaks.',
   SECURITY_VIOLATION: 'Program melakukan operasi yang tidak diizinkan oleh sandbox.',
+  RULE_VIOLATION: 'Kode melanggar aturan kode assignment ini, sehingga test case tidak dijalankan.',
 }
 
 // Submissions may use the Python standard library only (SRS 2.6), so an import of anything else

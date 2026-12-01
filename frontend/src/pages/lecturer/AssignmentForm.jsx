@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import {
+  constructOptions,
+  maxForbiddenNames,
+  parseNames,
+  validateCodeRules,
+} from '../../api/codeRules.js'
+import {
   createLecturerAssignment,
   updateLecturerAssignment,
   updateResourceLimit,
@@ -27,6 +33,15 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
   }
 
+  function toggleConstruct(value, checked) {
+    setForm((current) => ({
+      ...current,
+      forbidden_constructs: checked
+        ? [...current.forbidden_constructs, value]
+        : current.forbidden_constructs.filter((item) => item !== value),
+    }))
+  }
+
   async function save(event) {
     event.preventDefault()
     setError('')
@@ -52,11 +67,18 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
       setError('Batas akhir keterlambatan harus sama dengan atau setelah deadline.')
       return
     }
+    const codeRules = { constructs: form.forbidden_constructs, names: parseNames(form.forbidden_names) }
+    const codeRulesError = validateCodeRules(codeRules)
+    if (codeRulesError) {
+      setError(codeRulesError)
+      return
+    }
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
       deadline_at: new Date(form.deadline_at).toISOString(),
       late_until_at: new Date(form.late_until_at).toISOString(),
+      code_rules: codeRules,
     }
 
     try {
@@ -115,6 +137,53 @@ function AssignmentForm({ assignment, courseId, limits, onSaved, setError, setSu
               />
             </label>
           ))}
+        </div>
+      </fieldset>
+      <fieldset className={section}>
+        <legend className={legend}>Aturan kode</legend>
+        <p className="text-sm text-muted" id="code-rules-help">
+          Opsional. Kode yang melanggar satu aturan tidak dijalankan: semua test case mendapat status
+          RULE_VIOLATION dan nilai 0, dengan nomor baris pelanggaran pada test case yang terlihat.
+          Aturan ini alat pengajaran, bukan batas keamanan: pemanggilan yang disembunyikan, misalnya
+          lewat <code className="rounded bg-inset px-1 font-mono text-xs text-ink">getattr</code>,{' '}
+          <code className="rounded bg-inset px-1 font-mono text-xs text-ink">eval</code> atau{' '}
+          <code className="rounded bg-inset px-1 font-mono text-xs text-ink">map</code>, tetap
+          lolos kecuali namanya ikut dilarang. Untuk soal tanpa perulangan, centang for, while, dan
+          comprehension.
+        </p>
+        <div aria-describedby="code-rules-help" className="space-y-2" role="group" aria-label="Konstruksi yang dilarang">
+          {constructOptions.map((option) => (
+            <label className="flex items-start gap-2" key={option.value}>
+              <input
+                checked={form.forbidden_constructs.includes(option.value)}
+                className="mt-1"
+                onChange={(event) => toggleConstruct(option.value, event.target.checked)}
+                type="checkbox"
+              />
+              <span>
+                {option.label}{' '}
+                <code className="rounded bg-inset px-1 font-mono text-xs text-muted">{option.example}</code>
+              </span>
+            </label>
+          ))}
+        </div>
+        <div>
+          <label className="mb-1 block font-medium" htmlFor="forbidden-names">
+            Nama yang dilarang
+          </label>
+          <input
+            aria-describedby="code-names-help"
+            className="w-full rounded-md border border-line-strong p-2 font-mono"
+            id="forbidden-names"
+            name="forbidden_names"
+            onChange={handleChange}
+            placeholder="sorted, sum, map"
+            value={form.forbidden_names}
+          />
+          <p className="mt-1 text-sm text-muted" id="code-names-help">
+            Pisahkan dengan koma atau spasi, maksimal {maxForbiddenNames} nama. Dicocokkan dengan nama
+            variabel dan fungsi, nama atribut, dan nama modul yang di-import.
+          </p>
         </div>
       </fieldset>
       <fieldset className={section}>

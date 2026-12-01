@@ -318,3 +318,81 @@ def test_progress_stops_when_a_test_case_fails_internally(monkeypatch):
             progress=lambda n: events.append(n),
         )
     assert events == [1]
+
+
+def rule_data(**rules):
+    return make_data(code_rules=rules)
+
+
+def test_parse_definition_reads_code_rules():
+    definition = parse_definition(rule_data(constructs=["for", "while"], names=["sorted"]))
+    assert definition.code_rules.constructs == {"for", "while"}
+    assert definition.code_rules.names == {"sorted"}
+
+
+def test_parse_definition_without_code_rules_has_none():
+    assert not parse_definition(make_data()).code_rules
+    assert not parse_definition(make_data(code_rules=None)).code_rules
+    assert not parse_definition(rule_data(constructs=[], names=[])).code_rules
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "for",
+        {"constructs": "for"},
+        {"constructs": ["goto"]},
+        {"constructs": [1]},
+        {"names": "sorted"},
+        {"names": ["not an identifier"]},
+        {"names": [""]},
+        {"names": [5]},
+        {"names": ["a"] * 21},
+        {"names": ["x" * 65]},
+    ],
+)
+def test_parse_definition_rejects_bad_code_rules(bad):
+    with pytest.raises(InternalError):
+        parse_definition(make_data(code_rules=bad))
+
+
+def test_a_rule_violation_runs_no_test_case_and_scores_zero(monkeypatch, tmp_path):
+    calls = install_runner(monkeypatch, {})
+    code = tmp_path / "main.py"
+    code.write_text("print(1)\nfor i in range(3):\n    pass\n")
+    data = rule_data(constructs=["for"])
+    progress = []
+
+    report = grade(parse_definition(data), str(code), CONFIG, progress.append)
+
+    assert calls == []
+    assert progress == []
+    check_like_the_scheduler(data, report)
+    assert report["total_score"] == 0
+    assert report["max_score"] == 5
+    assert {item["status"] for item in report["results"]} == {"RULE_VIOLATION"}
+    assert all(item["score"] == 0 and item["exec_time_ms"] == 0 for item in report["results"])
+    assert all("Baris 2" in item["error_message"] for item in report["results"])
+    json.dumps(report)
+
+
+def test_code_within_the_rules_is_graded_normally(monkeypatch, tmp_path):
+    install_runner(monkeypatch, {"5\n": make_result(), "0\n": make_result()})
+    code = tmp_path / "main.py"
+    code.write_text("print(1)\n")
+    definition = parse_definition(rule_data(constructs=["for"], names=["sorted"]))
+    report = grade(definition, str(code), CONFIG)
+    assert report["total_score"] == 5
+    assert {item["status"] for item in report["results"]} == {"PASSED"}
+
+
+def test_an_unreadable_code_file_is_an_internal_error(monkeypatch, tmp_path):
+    install_runner(monkeypatch, {})
+    with pytest.raises(InternalError):
+        grade(parse_definition(rule_data(constructs=["for"])), str(tmp_path / "missing.py"), CONFIG)
+
+
+def test_the_code_is_not_read_when_there_are_no_rules(monkeypatch, tmp_path):
+    install_runner(monkeypatch, {"5\n": make_result(), "0\n": make_result()})
+    report = grade(parse_definition(make_data()), str(tmp_path / "missing.py"), CONFIG)
+    assert report["total_score"] == 5

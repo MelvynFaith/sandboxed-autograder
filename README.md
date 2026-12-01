@@ -47,8 +47,10 @@ Planned for the first release:
 - **Per-assignment resource limits.** Lecturers set CPU time, wall-clock time, memory, process
   count, output size, and scratch disk.
 - **Detailed verdicts.** Each test case gets one of `PASSED`, `FAILED`, `TIMEOUT`,
-  `MEMORY_LIMIT_EXCEEDED`, `RUNTIME_ERROR`, `SYNTAX_ERROR`, or `SECURITY_VIOLATION`, together with
+  `MEMORY_LIMIT_EXCEEDED`, `RUNTIME_ERROR`, `SYNTAX_ERROR`, `SECURITY_VIOLATION`, or `RULE_VIOLATION`, together with
   execution time and peak memory.
+- **Code rules.** A lecturer can forbid loops, comprehensions, imports, or named built-ins for one
+  assignment; code that breaks a rule is not run and scores 0 with the line that broke it.
 - **Real-time progress** over WebSocket, for example "test 3 of 5".
 - **Fair scheduling.** The queue serves students round-robin and applies per-student rate limits,
   so one student cannot starve the others.

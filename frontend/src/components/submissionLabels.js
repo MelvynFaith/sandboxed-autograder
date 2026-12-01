@@ -24,6 +24,7 @@ export const verdictStyles = {
   RUNTIME_ERROR: 'bg-danger-tint text-danger',
   SYNTAX_ERROR: 'bg-danger-tint text-danger',
   SECURITY_VIOLATION: 'bg-ink text-canvas',
+  RULE_VIOLATION: 'bg-attention-tint text-attention',
 }
 
 // Timestamps are stored in UTC and shown in WIB (UTC+7).

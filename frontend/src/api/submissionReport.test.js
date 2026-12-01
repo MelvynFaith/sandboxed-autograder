@@ -236,6 +236,37 @@ describe('getSubmissionReport', () => {
     )
   })
 
+  it('accepts RULE_VIOLATION and keeps the line message of a visible result', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          submission_id: 'submission-1',
+          total_score: 0,
+          max_score: 10,
+          results: [
+            {
+              testcase_id: 'testcase-1',
+              external_id: 'tc_01',
+              status: 'RULE_VIOLATION',
+              score: 0,
+              exec_time_ms: 0,
+              memory_kb: 0,
+              error_message: 'Baris 3: perulangan `for` dilarang pada assignment ini.',
+              is_hidden: false,
+              actual_output: '',
+            },
+          ],
+        }),
+      }),
+    )
+
+    const report = await getSubmissionReport('submission-1')
+    expect(report.results[0].verdict).toBe('RULE_VIOLATION')
+    expect(report.results[0].errorMessage).toBe('Baris 3: perulangan `for` dilarang pada assignment ini.')
+  })
+
   it('rejects unknown verdicts and surfaces failed requests', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }))
 

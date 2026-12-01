@@ -17,6 +17,7 @@ class Verdict(str, Enum):
     RUNTIME_ERROR = "RUNTIME_ERROR"
     SYNTAX_ERROR = "SYNTAX_ERROR"
     SECURITY_VIOLATION = "SECURITY_VIOLATION"
+    RULE_VIOLATION = "RULE_VIOLATION"
 
 
 class InternalError(Exception):

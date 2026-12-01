@@ -38,6 +38,7 @@ describe('getAssignments', () => {
         description: 'Deskripsi',
         deadlineAt: '2026-10-12T16:59:00Z',
         lateUntilAt: '2026-10-13T16:59:00Z',
+        codeRules: { constructs: [], names: [] },
       },
     ])
     expect(fetchMock).toHaveBeenCalledWith(
@@ -94,6 +95,7 @@ describe('getAssignment', () => {
       description: '# Soal',
       deadlineAt: '2026-10-12T16:59:00Z',
       lateUntilAt: '2026-10-13T16:59:00Z',
+      codeRules: { constructs: [], names: [] },
     })
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/assignments/7')
   })
