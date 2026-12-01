@@ -157,6 +157,16 @@ real data, with the administrator of that database. `infra/qa/clean.sql` removes
 database it removed 38 test users with their Courses, submissions and audit rows and left the 11 UAT
 users and their submission untouched.
 
+## Change: `io_uring_setup` refused with ENOSYS (1 Dec 2026)
+
+Node.js (libuv 1.52) calls `io_uring_setup` every time it starts an event loop and uses epoll when the call
+fails. With the call on the kill path every Node program ended as `SECURITY_VIOLATION` within 20 ms, so
+`io_uring_setup` moved to the `ENOSYS` list of `sandbox/src/filter.c`, next to `clone3` and `openat2`. A program
+cannot create a ring either way, so the kernel surface stays closed; `io_uring_enter` and `io_uring_register`
+need a ring and stay denied. The audit below counted 77 violations on 12 Nov; the call `io_uring_setup` is no
+longer one of them, and `io_uring_enter` and `io_uring_register` were added to `test_more_dangerous_syscalls`.
+`test_soft_denied_io_uring_setup_fails_with_enosys` checks that the call returns -1 with `ENOSYS` and no violation.
+
 ## Audit of the syscall allowlist (12 Nov 2026)
 
 Scope: the allowlist in `sandbox/src/filter.c`, build of `develop` at `eeaa8eb`, x86-64, kernel 6.18 on
