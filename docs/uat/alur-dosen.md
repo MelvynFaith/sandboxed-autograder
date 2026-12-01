@@ -11,7 +11,9 @@ mengakses halaman pengelolaan dosen.
 1. Masuk sebagai dosen melalui aplikasi. Dari **Course**, buat Course baru
    dengan nama, kode, dan term yang belum digunakan.
 2. Daftarkan sedikitnya 10 akun mahasiswa UAT melalui halaman Register. Kembali
-   ke Course yang dibuat dan enroll seluruh mahasiswa melalui form enrollment.
+   ke Course yang dibuat dan enroll seluruh mahasiswa melalui form enrollment,
+   atau sekaligus lewat **Impor mahasiswa dari CSV** (berkas dengan kolom
+   `email`; alamat tanpa akun dilaporkan dan dilewati).
 3. Di bagian enrollment Course itu, gunakan tautan **Assignment & test case**,
    lalu **Buat assignment**. Isikan deskripsi soal (periksa tampilannya lewat
    **Pratinjau**), deadline, batas akhir keterlambatan, serta keenam batas

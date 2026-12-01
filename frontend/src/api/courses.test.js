@@ -7,6 +7,7 @@ import {
   getCourseEnrollmentsPage,
   getCourses,
   getCoursesPage,
+  importEnrollmentsCsv,
 } from './courses.js'
 
 beforeEach(() => {
@@ -227,5 +228,51 @@ describe('course API adapters', () => {
       term: '2026',
       lecturerEmail: 'mahasiswa@example.test',
     }, 'admin')).rejects.toThrow('Pengguna yang dipilih bukan dosen dengan peran LECTURER.')
+  })
+})
+
+describe('importEnrollmentsCsv', () => {
+  it('posts the file as text/csv and maps the answer', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        enrolled: 2,
+        already_enrolled: 1,
+        not_found: ['a@example.test'],
+        not_student: [],
+        invalid: [{ line: 4, value: 'x' }],
+      }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(importEnrollmentsCsv('3', 'email\na@example.test\n')).resolves.toEqual({
+      enrolled: 2,
+      alreadyEnrolled: 1,
+      notFound: ['a@example.test'],
+      notStudent: [],
+      invalid: [{ line: 4, value: 'x' }],
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/courses/3/enrollments/import')
+    expect(init.method).toBe('POST')
+    expect(init.headers.get('Content-Type')).toBe('text/csv')
+    expect(init.body).toBe('email\na@example.test\n')
+  })
+
+  it('rejects an empty file, an API error and a malformed answer', async () => {
+    await expect(importEnrollmentsCsv('3', '  \n')).rejects.toThrow('Berkas CSV tidak boleh kosong.')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { code: 'invalid_csv', message: 'Baris pertama harus memuat kolom email.' } }),
+      }),
+    )
+    await expect(importEnrollmentsCsv('3', 'nim\n1\n')).rejects.toThrow('Baris pertama harus memuat kolom email.')
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ enrolled: 'two' }) }))
+    await expect(importEnrollmentsCsv('3', 'email\na@example.test\n')).rejects.toThrow('tidak sesuai format')
   })
 })

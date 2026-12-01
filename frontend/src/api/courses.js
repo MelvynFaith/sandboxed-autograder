@@ -316,6 +316,57 @@ export async function createEnrollment(courseId, { email }) {
   return true
 }
 
+// FR-18: enrolls the students listed in a CSV file (a column named email). Accounts are not created:
+// the answer lists the addresses without an account, the accounts that are not students, and the
+// cells that are not an address.
+export async function importEnrollmentsCsv(courseId, document) {
+  if (typeof document !== 'string' || !document.trim()) {
+    throw new Error('Berkas CSV tidak boleh kosong.')
+  }
+
+  if (import.meta.env.VITE_USE_MOCK === 'true') {
+    const emails = document.split(/\r?\n/).slice(1).map((line) => line.trim()).filter(Boolean)
+    return {
+      enrolled: emails.filter((email) => email === 'mahasiswa@example.test').length,
+      alreadyEnrolled: 0,
+      notFound: emails.filter((email) => email !== 'mahasiswa@example.test'),
+      notStudent: [],
+      invalid: [],
+    }
+  }
+
+  const response = await apiRequest(`/courses/${encodeURIComponent(courseId)}/enrollments/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/csv' },
+    body: document,
+  })
+  if (!response.ok) {
+    await throwApiError(response, `Gagal mengimpor CSV (${response.status}).`, {
+      404: 'Course tidak ditemukan.',
+    })
+  }
+
+  const payload = await response.json()
+  const isList = (value) => Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+  if (
+    !Number.isInteger(payload?.enrolled) ||
+    !Number.isInteger(payload?.already_enrolled) ||
+    !isList(payload.not_found) ||
+    !isList(payload.not_student) ||
+    !Array.isArray(payload.invalid) ||
+    !payload.invalid.every((row) => Number.isInteger(row?.line) && typeof row?.value === 'string')
+  ) {
+    throw new Error('Respons impor CSV tidak sesuai format yang diharapkan.')
+  }
+  return {
+    enrolled: payload.enrolled,
+    alreadyEnrolled: payload.already_enrolled,
+    notFound: payload.not_found,
+    notStudent: payload.not_student,
+    invalid: payload.invalid,
+  }
+}
+
 export async function deleteEnrollment(courseId, userId) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     const collection = mockEnrollments[courseId] ?? []

@@ -7,6 +7,7 @@ import {
   getCourseEnrollmentsPage,
   getCoursesPage,
 } from '../api/courses.js'
+import EnrollmentImport from '../components/EnrollmentImport.jsx'
 import FormFeedback from '../components/FormFeedback.jsx'
 import { useAuth } from '../context/useAuth.js'
 
@@ -383,6 +384,12 @@ function CoursesPage() {
               Tambah enrollment
             </button>
           </form>
+          <EnrollmentImport
+            courseId={activeCourseId}
+            key={activeCourseId}
+            onImported={refreshEnrollments}
+            setError={setError}
+          />
           {enrollmentsPage.items.length === 0 ? (
             <p className="mt-4 text-muted">Belum ada mahasiswa yang terdaftar pada Course ini.</p>
           ) : (

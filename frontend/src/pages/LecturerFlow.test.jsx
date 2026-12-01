@@ -20,6 +20,7 @@ vi.mock('../api/courses.js', () => ({
   getCourseEnrollmentsPage: vi.fn(),
   getCourses: vi.fn(),
   getCoursesPage: vi.fn(),
+  importEnrollmentsCsv: vi.fn(),
 }))
 
 vi.mock('../api/assignments.js', () => ({
