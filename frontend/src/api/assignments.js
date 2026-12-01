@@ -33,6 +33,16 @@ const mockAssignments = [
     code_rules: { constructs: [], names: [] },
     language: 'javascript',
   },
+  {
+    id: 'assignment-4',
+    course_id: 'course-1',
+    title: 'Hitung Kata (TypeScript)',
+    description: 'Buat program TypeScript yang menghitung kata dari stdin.',
+    deadline_at: '2026-11-02T23:59:00+07:00',
+    late_until_at: '2026-11-03T23:59:00+07:00',
+    code_rules: { constructs: [], names: [] },
+    language: 'typescript',
+  },
 ]
 
 function readAssignmentsResponse(payload) {

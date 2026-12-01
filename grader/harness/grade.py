@@ -1,13 +1,15 @@
 """Grade one submission: run every test case and build the report (SRS Appendix C)."""
 
 import json
+import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from harness.compare import MatchMode
 from harness import languages
+from harness.compare import MatchMode
+from harness.compile import compile_code
 from harness.rules import CONSTRUCTS, CodeRules, check_code
 from harness.runner import Limits, SandboxConfig, TestCaseResult, run_test_case
 from harness.verdict import InternalError, Verdict
@@ -176,13 +178,13 @@ def _check_rules(definition: Definition, code_path: str) -> str | None:
     return violation.message if violation is not None else None
 
 
-def _rule_violation_report(definition: Definition, message: str) -> dict[str, Any]:
-    """Report every test case as RULE_VIOLATION, score 0, without running any of them."""
+def _rejected_report(definition: Definition, verdict: Verdict, message: str) -> dict[str, Any]:
+    """Report every test case with the same verdict and message, score 0, without running any."""
     results = [
         {
             "testcase_id": case.id,
             "external_id": case.external_id,
-            "status": Verdict.RULE_VIOLATION.value,
+            "status": verdict.value,
             "score": 0,
             "actual_output": "",
             "is_truncated": False,
@@ -214,12 +216,28 @@ def grade(
     is given, it is called with 1, 2, ... just before each test case runs (FR-08).
 
     If the assignment has code rules and the code breaks one, no test case runs: every one is
-    reported as RULE_VIOLATION with score 0.
+    reported as RULE_VIOLATION with score 0. A language with a compile phase compiles once first;
+    if the code does not compile, every test case is reported as COMPILE_ERROR with score 0.
     """
     violation = _check_rules(definition, code_path)
     if violation is not None:
-        return _rule_violation_report(definition, violation)
+        return _rejected_report(definition, Verdict.RULE_VIOLATION, violation)
 
+    if definition.language.compiler is None:
+        return _run_cases(definition, code_path, config, progress)
+    with tempfile.TemporaryDirectory(prefix="harness-") as workdir:
+        compiled = compile_code(config, code_path, definition.language, Path(workdir))
+        if compiled.program is None:
+            return _rejected_report(definition, Verdict.COMPILE_ERROR, compiled.error or "")
+        return _run_cases(definition, str(compiled.program), config, progress)
+
+
+def _run_cases(
+    definition: Definition,
+    code_path: str,
+    config: SandboxConfig,
+    progress: Callable[[int], None] | None,
+) -> dict[str, Any]:
     results = []
     for number, case in enumerate(definition.test_cases, start=1):
         if progress is not None:

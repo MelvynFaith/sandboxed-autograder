@@ -267,6 +267,38 @@ describe('getSubmissionReport', () => {
     expect(report.results[0].errorMessage).toBe('Baris 3: perulangan `for` dilarang pada assignment ini.')
   })
 
+  it('accepts COMPILE_ERROR and keeps the line message of a visible result', async () => {
+    const message = "Baris 2: TS2322: Type 'string' is not assignable to type 'number'."
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          submission_id: 'submission-1',
+          total_score: 0,
+          max_score: 10,
+          results: [
+            {
+              testcase_id: 'testcase-1',
+              external_id: 'tc_01',
+              status: 'COMPILE_ERROR',
+              score: 0,
+              exec_time_ms: 0,
+              memory_kb: 0,
+              error_message: message,
+              is_hidden: false,
+              actual_output: '',
+            },
+          ],
+        }),
+      }),
+    )
+
+    const report = await getSubmissionReport('submission-1')
+    expect(report.results[0].verdict).toBe('COMPILE_ERROR')
+    expect(report.results[0].errorMessage).toBe(message)
+  })
+
   it('rejects unknown verdicts and surfaces failed requests', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }))
 

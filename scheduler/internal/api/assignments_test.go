@@ -959,3 +959,56 @@ func TestAssignmentLanguage(t *testing.T) {
 		t.Fatalf("stored language = %q, %v after the refused change", stored, err)
 	}
 }
+
+func TestTypeScriptAssignment(t *testing.T) {
+	env := newTestEnvironment(t)
+	fixture := newSubmissionFixture(t, env)
+	disableSubmissionRateLimits(t, env)
+
+	payload := map[string]any{
+		"title": "Words", "description": "Count words.", "language": "typescript",
+		"deadline_at":   time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339Nano),
+		"late_until_at": time.Now().Add(4 * time.Hour).UTC().Format(time.RFC3339Nano),
+		"resource_limit": map[string]int{
+			"cpu_time_ms": 1000, "memory_mb": 128, "max_processes": 16,
+			"timeout_s": 5, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
+		},
+	}
+	created, got := env.request(t, http.MethodPost, fixture.coursePath+"/assignments", payload, fixture.lecturerAccess)
+	if created.StatusCode != http.StatusCreated || got["language"] != "typescript" {
+		t.Fatalf("create typescript = %d, %#v", created.StatusCode, got)
+	}
+	id := int64Field(t, got, "id")
+
+	// Code rules read Python syntax only.
+	withRules := map[string]any{"constructs": []string{"for"}, "names": []string{}}
+	payload["code_rules"] = withRules
+	if r, p := env.request(t, http.MethodPost, fixture.coursePath+"/assignments", payload, fixture.lecturerAccess); r.StatusCode != http.StatusBadRequest {
+		t.Errorf("code rules for typescript = %d, %#v; want 400", r.StatusCode, p)
+	} else {
+		assertError(t, p, "invalid_code_rules")
+	}
+
+	// Only .ts is accepted, and a student is told so.
+	for _, name := range []string{"solution.js", "solution.py", "solution.tsx"} {
+		r, p := env.upload(t, id, name, []byte("console.log(1)"), fixture.studentAccess)
+		if r.StatusCode != http.StatusBadRequest {
+			t.Fatalf("%s for a typescript assignment = %d, %#v; want 400", name, r.StatusCode, p)
+		}
+		assertError(t, p, "invalid_file")
+		if message := errorMessage(t, p); !strings.Contains(message, ".ts") {
+			t.Errorf("the message %q does not name .ts", message)
+		}
+	}
+	accepted, acceptedPayload := env.upload(t, id, "solution.TS", []byte("const n: number = 1"), fixture.studentAccess)
+	if accepted.StatusCode != http.StatusAccepted {
+		t.Fatalf("a .ts file = %d, %#v; want 202", accepted.StatusCode, acceptedPayload)
+	}
+	var codePath string
+	if err := env.pool.QueryRow(t.Context(), `SELECT code_path FROM submissions WHERE id = $1`, int64Field(t, acceptedPayload, "id")).Scan(&codePath); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(codePath, ".ts") {
+		t.Errorf("stored name %q does not end in .ts", codePath)
+	}
+}

@@ -677,7 +677,7 @@ paths:
         Students may submit only to an assignment in a Course in which they are enrolled.
         The original filename is retained as metadata; the server generates the stored filename.
         The file must have the extension of the assignment's language (.py for python, .js for
-        javascript); another extension returns 400 invalid_file and the message names the right one.
+        javascript, .ts for typescript); another extension returns 400 invalid_file and the message names the right one.
         If a lecturer changes the language while the upload is in flight the answer is 409 language_changed.
         A submission after deadline_at and at or before late_until_at is accepted with is_late=true.
         A request from a non-student role or for an assignment the caller cannot submit to returns
@@ -1989,6 +1989,7 @@ components:
             - SYNTAX_ERROR
             - SECURITY_VIOLATION
             - RULE_VIOLATION
+            - COMPILE_ERROR
         score:
           type: integer
         actual_output:
@@ -2013,11 +2014,13 @@ components:
           description: Omitted for hidden cases when the viewer is not authorized to see their content.
     Language:
       type: string
-      enum: [python, javascript]
+      enum: [python, javascript, typescript]
       description: |
         The programming language of an assignment. A submission must be a file with its extension
-        (.py, .js). Python runs under python3 with the standard library only; JavaScript runs under
-        Node.js with its built-in modules only (no npm). Code rules (CodeRules) exist for python only.
+        (.py, .js, .ts). Python runs under python3 with the standard library only; JavaScript runs under
+        Node.js with its built-in modules only (no npm). TypeScript is type-checked and compiled once, then runs
+        as JavaScript; a type or syntax error gives every test case the status COMPILE_ERROR with score 0 and the
+        first problem with its line as the message (the submission is still COMPLETED). Code rules (CodeRules) exist for python only.
     CodeRules:
       type: object
       additionalProperties: false

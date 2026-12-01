@@ -20,6 +20,16 @@ export const languages = {
     editorFilename: 'main.js',
     sample: 'Berkas JavaScript',
   },
+  typescript: {
+    value: 'typescript',
+    label: 'TypeScript (Node.js)',
+    description:
+      'TypeScript 5 (tipe diperiksa lebih dulu, lalu dijalankan di Node.js 24), hanya modul bawaan Node.js',
+    extension: '.ts',
+    mime: 'text/x-typescript',
+    editorFilename: 'main.ts',
+    sample: 'Berkas TypeScript',
+  },
 }
 
 export const languageOptions = Object.values(languages)

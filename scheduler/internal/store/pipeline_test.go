@@ -283,6 +283,7 @@ func TestCompleteStoresResultsTotalsAndAuditEvents(t *testing.T) {
 		{"memory limit", []string{harness.StatusMemoryLimitExceeded, harness.StatusPassed}, store.EventResourceLimitExceeded, false},
 		{"ordinary failures are not audited", []string{harness.StatusFailed, harness.StatusRuntimeError}, "", false},
 		{"a rule violation is not audited", []string{harness.StatusRuleViolation, harness.StatusRuleViolation}, "", false},
+		{"a compile error is not audited", []string{harness.StatusCompileError, harness.StatusCompileError}, "", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

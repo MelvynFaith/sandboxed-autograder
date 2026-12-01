@@ -15,11 +15,12 @@ status mapping, scoring) and WBS 4.2 (integration with the sandbox).
   worker passes in.
 - Run test cases sequentially. Never run student code outside `sandbox-exec`.
 - Run the student's file in the assignment's language: `python` (`/usr/bin/python3`, standard library only)
-  or `javascript` (`/usr/local/bin/node`, built-in modules only), chosen by the `language` field of the
-  definition (absent means `python`).
+  `javascript` (`/usr/local/bin/node`, built-in modules only), or `typescript` (type-checked and compiled
+  to JavaScript first, then run like `javascript`), chosen by the `language` field of the definition
+  (absent means `python`).
 - Compare output with `EXACT` or `WHITESPACE_INSENSITIVE` matching.
 - Map sandbox outcomes to verdicts: `PASSED`, `FAILED`, `TIMEOUT`, `MEMORY_LIMIT_EXCEEDED`,
-  `RUNTIME_ERROR`, `SYNTAX_ERROR`, `SECURITY_VIOLATION`, `RULE_VIOLATION`.
+  `RUNTIME_ERROR`, `SYNTAX_ERROR`, `SECURITY_VIOLATION`, `RULE_VIOLATION`, `COMPILE_ERROR`.
 - Check the code against the assignment's code rules (forbidden constructs and names) before any test
   case runs, by reading its syntax tree with `ast`; the code is never executed for this.
 - Compute weighted per-test scores and the total score.
@@ -30,7 +31,9 @@ status mapping, scoring) and WBS 4.2 (integration with the sandbox).
 |---|---|
 | `harness/compare.py` | `MatchMode` and `outputs_match()` |
 | `harness/verdict.py` | `Verdict`, `classify()` (sandbox report to verdict), `InternalError` |
-| `harness/languages.py` | `Language` table (`python`, `javascript`): command, syntax and memory error detection, error line |
+| `harness/languages.py` | `Language` table (`python`, `javascript`, `typescript`): command, syntax and memory error detection, error line, compile step |
+| `harness/compile.py` | The compile phase: one sandbox run per submission, with its own limits, then the program for every test case |
+| `harness/tscompile.js` | The script that type-checks and compiles `main.ts` with the TypeScript package; copied into the sandbox, not student code |
 | `harness/rules.py` | `CodeRules`, `check_code()` (forbidden constructs and names, FR-07) |
 | `harness/runner.py` | Builds the `sandbox-exec` command and runs one test case |
 | `harness/grade.py` | Reads the definition file, runs every test case, builds the report |
@@ -100,6 +103,17 @@ If the assignment has code rules and the code breaks one, no test case runs: eve
 reads names, attribute names and imported module names, so it is a teaching rule and not a security
 boundary: a call hidden with `getattr`, `eval` or `map` passes unless the lecturer forbids those names too.
 Code that does not parse is not a violation; it fails as `SYNTAX_ERROR` when it runs.
+
+A TypeScript submission is compiled once before any test case. The compiler (`tsc`, driven by
+`harness/tscompile.js`) runs in `sandbox-exec` with fixed limits of its own (512 MB, 16 processes, 30 s) and
+never runs the student's code; the only thing that leaves the sandbox is its stdout, the emitted JavaScript,
+which the Harness keeps in a private temporary directory and passes to every test case, and which is deleted
+when grading ends. If the code has a type or syntax error, no test case runs: every one is reported
+`COMPILE_ERROR` with score 0 and `error_message` "Baris N: TSnnnn: ..." for the first problem (and a count
+of the others). A compile that runs out of time or memory is also a `COMPILE_ERROR`; a compiler that is
+missing, crashes or is killed by the sandbox is an internal error, so the submission fails as a pipeline
+failure and not as the student's mistake. The compiler can only read the TypeScript package, the Node.js
+type declarations and the student's file.
 
 A test case scores its full weight when it is `PASSED` and 0 otherwise. A truncated output never
 passes, even if its prefix matches the expected output.

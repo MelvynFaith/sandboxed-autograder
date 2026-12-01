@@ -114,6 +114,24 @@ Ubuntu 24.04 (the campus server).
    `ENOSYS`, because libuv calls it when it starts and a Node program is otherwise killed as a
    `SECURITY_VIOLATION` (`sandbox/README.md`). Without Node on the host a JavaScript assignment
    still saves, but every submission to it ends as `RUNTIME_ERROR`.
+
+   **TypeScript compiler (needed only for TypeScript assignments).** The Harness type-checks a
+   TypeScript submission with the real `tsc` before it runs any test case, so the TypeScript package
+   and the Node.js type declarations must sit next to Node under `/usr/local`, where the sandbox can
+   read them. Install the versions the project tested, without running any package script:
+
+   ```sh
+   sudo /usr/local/bin/npm install -g --prefix /usr/local --ignore-scripts typescript@5.9.3 @types/node@24.19.4
+   ls /usr/local/lib/node_modules/typescript/package.json /usr/local/lib/node_modules/@types/node/package.json
+   ```
+
+   The compile step runs inside `sandbox-exec` with its own limits (512 MB, 16 processes, 30 s
+   wall-clock): `tsc` needs about 230 MB and two seconds for a small program. It reads only those two
+   packages and the student's file, and it never runs the student's code. A type or syntax error
+   gives every test case `COMPILE_ERROR` with score 0. Without these packages every TypeScript
+   submission ends as `FAILED` (the pipeline, not the student, is at fault), and the Harness logs
+   that the compiler failed. To upgrade them, install the new versions and grade a known good and a known
+   bad TypeScript file before opening the assignment to students.
 8. **Unit and environment.** The environment file is owned by root with mode `0600`: systemd reads
    it before the service starts, so the service user needs no access. It never goes into the
    repository. The JWT secret is generated on the host and never leaves it. The variables are listed

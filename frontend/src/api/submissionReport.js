@@ -9,6 +9,7 @@ const verdicts = new Set([
   'SYNTAX_ERROR',
   'SECURITY_VIOLATION',
   'RULE_VIOLATION',
+  'COMPILE_ERROR',
 ])
 
 // Mirrors the student view: a hidden result carries no testcase_id and only status, score, time

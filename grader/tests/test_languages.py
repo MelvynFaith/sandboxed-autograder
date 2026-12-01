@@ -70,7 +70,7 @@ def exited(code, stderr, stdout=""):
 
 def test_the_languages_are_the_ones_the_scheduler_knows():
     # scheduler/internal/language/language.go and migration 000006 list the same names.
-    assert set(languages.LANGUAGES) == {"python", "javascript"}
+    assert set(languages.LANGUAGES) == {"python", "javascript", "typescript"}
     assert languages.DEFAULT is languages.PYTHON
     for name, language in languages.LANGUAGES.items():
         assert language.name == name
@@ -79,7 +79,8 @@ def test_the_languages_are_the_ones_the_scheduler_knows():
 
 def test_get_returns_a_language_or_raises():
     assert languages.get("javascript") is languages.JAVASCRIPT
-    for bad in ("", "Python", "typescript", None, 3, ["python"]):
+    assert languages.get("typescript") is languages.TYPESCRIPT
+    for bad in ("", "Python", "TypeScript", "go", None, 3, ["python"]):
         with pytest.raises(ValueError):
             languages.get(bad)
 

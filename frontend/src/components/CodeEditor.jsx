@@ -64,7 +64,15 @@ const frameCss = `
   .hint { margin: 0.25rem 0 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 `
 
-// A code editor (CodeMirror 6) for Python or JavaScript.
+// The CodeMirror language support of an assignment language (the names of the API).
+function editorLanguage(language) {
+  if (language === 'typescript') {
+    return javascript({ typescript: true })
+  }
+  return language === 'javascript' ? javascript() : python()
+}
+
+// A code editor (CodeMirror 6) for Python, JavaScript or TypeScript.
 //
 // It lives in a shadow root. CodeMirror injects its styles at run time: into a document it adds
 // <style> elements, which the Content-Security-Policy of the site blocks (default-src 'self', no
@@ -118,7 +126,7 @@ function CodeEditor({ label, language = 'python', onChange, value }) {
           bracketMatching(),
           indentUnit.of('    '),
           EditorState.tabSize.of(4),
-          language === 'javascript' ? javascript() : python(),
+          editorLanguage(language),
           syntaxHighlighting(highlight, { fallback: true }),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.contentAttributes.of({

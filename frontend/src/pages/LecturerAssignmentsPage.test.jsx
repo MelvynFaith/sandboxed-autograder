@@ -269,6 +269,21 @@ describe('lecturer assignment pages', () => {
     expect(payload.code_rules).toEqual({ constructs: [], names: [] })
   }, 15_000)
 
+  it('lets the lecturer pick TypeScript, and sends no code rules for it', async () => {
+    setUser()
+    render(<App />)
+    await fillAssignmentForm()
+    fireEvent.change(screen.getByLabelText('Bahasa pemrograman'), { target: { value: 'typescript' } })
+    expect(screen.getByText(/berkas \.ts untuk soal ini/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Konstruksi yang dilarang' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+
+    await screen.findByRole('heading', { name: 'Tambah test case' })
+    const payload = createLecturerAssignment.mock.calls[0][1]
+    expect(payload.language).toBe('typescript')
+    expect(payload.code_rules).toEqual({ constructs: [], names: [] })
+  }, 15_000)
+
   it('shows the language of an existing assignment in the form', async () => {
     setUser()
     const javascript = {

@@ -1,7 +1,7 @@
 // Package language lists the programming languages an assignment can ask for (SRS 2.6) and what the
 // scheduler needs to know about each: the name stored in assignments.language and the file extension
 // a submission must have. How a language is run is the Harness's business (grader/harness/languages.py);
-// the names here must stay identical to the ones there and to the CHECK of migration 000006.
+// the names here must stay identical to the ones there and to the CHECK of migrations 000006 and 000007.
 package language
 
 import (
@@ -16,10 +16,11 @@ const Default = "python"
 var extensions = map[string]string{
 	"python":     ".py",
 	"javascript": ".js",
+	"typescript": ".ts",
 }
 
 // Names returns every language, in the order the dashboard offers them.
-func Names() []string { return []string{"python", "javascript"} }
+func Names() []string { return []string{"python", "javascript", "typescript"} }
 
 // Valid reports whether name is a language an assignment can ask for.
 func Valid(name string) bool {
