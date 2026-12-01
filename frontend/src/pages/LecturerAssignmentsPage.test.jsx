@@ -377,7 +377,7 @@ describe('lecturer assignment pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
     await screen.findByRole('heading', { name: 'Tambah test case' })
     expect(screen.getByLabelText('Mode pencocokan output')).toHaveValue('WHITESPACE_INSENSITIVE')
-    expect(screen.getByText(/EXACT membandingkan seluruh keluaran, termasuk spasi dan baris baru/))
+    expect(screen.getByText(/EXACT membandingkan keluaran apa adanya/))
       .toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Input'), { target: { value: '1' } })
@@ -495,9 +495,9 @@ describe('lecturer assignment pages', () => {
     })
     fireEvent.change(screen.getByLabelText('Bobot'), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tambah test case' }))
-    await screen.findByRole('heading', { name: 'tc_01' })
+    await screen.findByRole('rowheader', { name: 'tc_01' })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ubah', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah tc_01' }))
     fireEvent.change(screen.getByLabelText('Input'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Keluaran yang diharapkan'), {
       target: { value: '2' },
@@ -517,14 +517,13 @@ describe('lecturer assignment pages', () => {
       match_mode: 'WHITESPACE_INSENSITIVE',
     }))
 
-    const testCaseCard = screen.getByRole('heading', { name: 'tc_01' }).closest('li')
-    fireEvent.click(within(testCaseCard).getByRole('button', { name: 'Hapus', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus tc_01' }))
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByRole('button', { name: 'Batal' })).toHaveFocus()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
     expect(await screen.findByText('Test case berhasil dihapus.')).toBeInTheDocument()
     expect(deleteTestCase).toHaveBeenCalledWith('testcase-1')
-    expect(screen.queryByRole('heading', { name: 'tc_01' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('rowheader', { name: 'tc_01' })).not.toBeInTheDocument()
   })
 
   it('confirms assignment deletion and supports Escape to dismiss the dialog', async () => {

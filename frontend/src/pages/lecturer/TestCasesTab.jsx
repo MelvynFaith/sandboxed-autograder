@@ -39,6 +39,9 @@ function TestCasesTab() {
   const [isExportingYaml, setIsExportingYaml] = useState(false)
   const yamlFileInput = useRef(null)
   const deleteTrigger = useRef(null)
+  const formHeading = useRef(null)
+  const totalWeight = testCases.reduce((sum, testCase) => sum + testCase.weight, 0)
+  const hiddenCount = testCases.filter((testCase) => testCase.hidden).length
 
   useEffect(() => {
     let isCurrent = true
@@ -70,10 +73,11 @@ function TestCasesTab() {
       const savedTestCase = editingTestCaseId
         ? await updateTestCase(editingTestCaseId, payload)
         : await createTestCase(assignment.id, payload)
-      setTestCases((current) => {
-        const remaining = current.filter((entry) => entry.id !== savedTestCase.id)
-        return [...remaining, savedTestCase]
-      })
+      setTestCases((current) =>
+        current.some((entry) => entry.id === savedTestCase.id)
+          ? current.map((entry) => (entry.id === savedTestCase.id ? savedTestCase : entry))
+          : [...current, savedTestCase],
+      )
       setEditingTestCaseId(null)
       setTestCaseForm(emptyTestCase)
       setSuccess(editingTestCaseId ? 'Test case berhasil diperbarui.' : 'Test case berhasil ditambahkan.')
@@ -167,182 +171,242 @@ function TestCasesTab() {
       is_hidden: testCase.hidden,
       match_mode: testCase.matchMode,
     })
+    formHeading.current?.focus()
   }
 
+  const tableCell = 'px-4 py-3'
 
   return (
-    <>
+    <div className="space-y-6">
       <FormFeedback announcementKey={revision} error={error} success={success} />
-        <section aria-labelledby="testcases-title" className="space-y-5">
-          <h2 className="text-xl font-semibold" id="testcases-title">
-            Test case — {assignment.title}
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            <button
-              className="rounded-md border border-line-strong px-4 py-2 font-medium disabled:opacity-60"
-              disabled={isExportingYaml}
-              onClick={exportTestCases}
-              type="button"
-            >
-              {isExportingYaml ? 'Mengekspor YAML...' : 'Ekspor YAML'}
-            </button>
+      <section aria-labelledby="testcases-title" className="space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold" id="testcases-title">
+              Test case — {assignment.title}
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              {testCases.length} test case, {hiddenCount} tersembunyi. Nilai maksimum{' '}
+              {totalWeight}.
+            </p>
           </div>
-          <form
-            className="space-y-3 rounded-lg border border-line bg-surface p-5"
-            onSubmit={importTestCases}
+          <button
+            className="rounded-md border border-line-strong px-4 py-2 font-medium hover:bg-raised disabled:opacity-60"
+            disabled={isExportingYaml}
+            onClick={exportTestCases}
+            type="button"
           >
-            <h3 className="text-lg font-semibold">Impor test case dari YAML</h3>
-            <label className="block">
-              <span className="mb-1 block font-medium">Berkas YAML (maksimal 1 MiB)</span>
-              <input
-                accept=".yaml,.yml,application/yaml,text/yaml"
-                className="block w-full min-w-0 rounded-md border border-line-strong p-2"
-                onChange={(event) => {
-                  const selectedFile = event.target.files?.[0] ?? null
-                  setError('')
-                  setSuccess('')
-                  if (selectedFile && selectedFile.size > MAX_YAML_SIZE) {
-                    event.target.value = ''
-                    setYamlFile(null)
-                    setError('Berkas YAML maksimal 1 MiB.')
-                    return
-                  }
-                  setYamlFile(selectedFile)
-                }}
-                ref={yamlFileInput}
-                type="file"
-              />
-            </label>
-            {yamlFile && (
-              <p className="text-sm text-muted">Dipilih: {yamlFile.name}</p>
-            )}
-            <button
-              className="rounded-md bg-accent px-4 py-2 font-medium text-white disabled:opacity-60"
-              disabled={!yamlFile || isImportingYaml}
-              type="submit"
-            >
-              {isImportingYaml ? 'Mengimpor YAML...' : 'Impor YAML'}
-            </button>
-          </form>
-          <ul className="space-y-3">
-            {testCases.map((testCase) => (
-              <li className="rounded-lg border border-line bg-surface p-4" key={testCase.id}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold">{testCase.externalId}</h3>
-                    <p className="text-sm">Bobot: {testCase.weight}; mode: {testCase.matchMode}</p>
-                    <p className="text-sm">{testCase.hidden ? 'Tersembunyi' : 'Terlihat'}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      className="rounded-md border border-line-strong px-3 py-2"
-                      onClick={() => editTestCase(testCase)}
-                      type="button"
-                    >
-                      Ubah
-                    </button>
-                    <button
-                      className="rounded-md border border-danger/50 px-3 py-2 text-danger"
-                      onClick={(event) => requestDelete(testCase.id, event)}
-                      type="button"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <form className="space-y-4 rounded-lg border border-line bg-surface p-5" onSubmit={saveTestCase}>
-            <h3 className="text-lg font-semibold">
-              {editingTestCaseId ? 'Ubah test case' : 'Tambah test case'}
-            </h3>
+            {isExportingYaml ? 'Mengekspor YAML...' : 'Ekspor YAML'}
+          </button>
+        </div>
+        {testCases.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-muted">
+            Belum ada test case. Tambahkan lewat form di bawah atau impor berkas YAML, agar
+            submission dapat dinilai.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+            <table className="w-full border-collapse text-left text-sm">
+              <caption className="sr-only">Test case assignment ini</caption>
+              <thead>
+                <tr className="border-b border-line-strong">
+                  <th className={tableCell} scope="col">ID</th>
+                  <th className={`${tableCell} text-right`} scope="col">Bobot</th>
+                  <th className={tableCell} scope="col">Mode pencocokan</th>
+                  <th className={tableCell} scope="col">Visibilitas</th>
+                  <th className={tableCell} scope="col">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {testCases.map((testCase) => (
+                  <tr
+                    className={editingTestCaseId === testCase.id ? 'bg-accent-tint' : undefined}
+                    key={testCase.id}
+                  >
+                    <th className={`${tableCell} font-mono font-medium`} scope="row">
+                      {testCase.externalId}
+                    </th>
+                    <td className={`${tableCell} text-right tabular-nums`}>{testCase.weight}</td>
+                    <td className={`${tableCell} font-mono text-xs`}>{testCase.matchMode}</td>
+                    <td className={tableCell}>
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                          testCase.hidden ? 'bg-inset text-muted' : 'bg-accent-tint text-link'
+                        }`}
+                      >
+                        {testCase.hidden ? 'Tersembunyi' : 'Terlihat'}
+                      </span>
+                    </td>
+                    <td className={tableCell}>
+                      <div className="flex gap-2">
+                        <button
+                          aria-label={`Ubah ${testCase.externalId}`}
+                          className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised"
+                          onClick={() => editTestCase(testCase)}
+                          type="button"
+                        >
+                          Ubah
+                        </button>
+                        <button
+                          aria-label={`Hapus ${testCase.externalId}`}
+                          className="rounded-md border border-danger/50 px-3 py-1.5 font-medium text-danger"
+                          onClick={(event) => requestDelete(testCase.id, event)}
+                          type="button"
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-line-strong">
+                  <th className={tableCell} scope="row">Total bobot</th>
+                  <td className={`${tableCell} text-right font-semibold tabular-nums`}>
+                    {totalWeight}
+                  </td>
+                  <td className={tableCell} colSpan="3" />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+        <form className="space-y-4 rounded-lg border border-line bg-surface p-5" onSubmit={saveTestCase}>
+          <h3 className="text-lg font-semibold outline-none" ref={formHeading} tabIndex="-1">
+            {editingTestCaseId ? 'Ubah test case' : 'Tambah test case'}
+          </h3>
+          <div className="grid gap-4 sm:grid-cols-2">
             {[
               { name: 'external_id', label: 'ID eksternal (opsional)' },
-              { name: 'input', label: 'Input', multiline: true },
-              { name: 'expected_output', label: 'Keluaran yang diharapkan', multiline: true },
               { name: 'weight', label: 'Bobot', type: 'number' },
-            ].map(({ name, label, multiline, type }) => (
+            ].map(({ name, label, type }) => (
               <label className="block" key={name}>
                 <span className="mb-1 block font-medium">{label}</span>
-                {multiline ? (
-                  <textarea
-                    className="w-full rounded-md border border-line-strong p-2"
-                    name={name}
-                    onChange={(event) =>
-                      setTestCaseForm((current) => ({ ...current, [name]: event.target.value }))
-                    }
-                    rows="3"
-                    value={testCaseForm[name]}
-                  />
-                ) : (
-                  <input
-                    className="w-full rounded-md border border-line-strong p-2"
-                    min={type === 'number' ? '1' : undefined}
-                    name={name}
-                    onChange={(event) =>
-                      setTestCaseForm((current) => ({ ...current, [name]: event.target.value }))
-                    }
-                    required={name === 'weight'}
-                    step={type === 'number' ? '1' : undefined}
-                    type={type ?? 'text'}
-                    value={testCaseForm[name]}
-                  />
-                )}
+                <input
+                  className="w-full rounded-md border border-line-strong p-2"
+                  min={type === 'number' ? '1' : undefined}
+                  name={name}
+                  onChange={(event) =>
+                    setTestCaseForm((current) => ({ ...current, [name]: event.target.value }))
+                  }
+                  required={name === 'weight'}
+                  step={type === 'number' ? '1' : undefined}
+                  type={type ?? 'text'}
+                  value={testCaseForm[name]}
+                />
               </label>
             ))}
-            <div>
-              <label className="mb-1 block font-medium" htmlFor="test-case-match-mode">
-                Mode pencocokan output
+            {[
+              { name: 'input', label: 'Input' },
+              { name: 'expected_output', label: 'Keluaran yang diharapkan' },
+            ].map(({ name, label }) => (
+              <label className="block" key={name}>
+                <span className="mb-1 block font-medium">{label}</span>
+                <textarea
+                  className="w-full rounded-md border border-line-strong p-2 font-mono text-sm"
+                  name={name}
+                  onChange={(event) =>
+                    setTestCaseForm((current) => ({ ...current, [name]: event.target.value }))
+                  }
+                  rows="5"
+                  spellCheck="false"
+                  value={testCaseForm[name]}
+                />
               </label>
-              <select
-                aria-describedby="match-mode-help"
-                className="w-full rounded-md border border-line-strong p-2"
-                id="test-case-match-mode"
-                onChange={(event) =>
-                  setTestCaseForm((current) => ({ ...current, match_mode: event.target.value }))
-                }
-                value={testCaseForm.match_mode}
-              >
-                {matchModes.map((mode) => <option key={mode}>{mode}</option>)}
-              </select>
-              <p className="mt-1 text-sm text-muted" id="match-mode-help">
-                WHITESPACE_INSENSITIVE (bawaan) mengabaikan perbedaan spasi, tab, dan baris
-                baru, sehingga baris baru di akhir keluaran print() tidak menggagalkan jawaban
-                yang benar. EXACT membandingkan seluruh keluaran, termasuk spasi dan baris
-                baru; pilih EXACT bila keduanya harus ikut dinilai, dan sertakan baris baru di
-                keluaran yang diharapkan.
-              </p>
-            </div>
-            <label className="flex items-center gap-2">
-              <input
-                checked={testCaseForm.is_hidden}
-                onChange={(event) =>
-                  setTestCaseForm((current) => ({ ...current, is_hidden: event.target.checked }))
-                }
-                type="checkbox"
-              />
-              Test case tersembunyi
+            ))}
+          </div>
+          <div>
+            <label className="mb-1 block font-medium" htmlFor="test-case-match-mode">
+              Mode pencocokan output
             </label>
-            <div className="flex flex-wrap gap-3">
-              <button className="rounded-md bg-accent px-4 py-2 font-medium text-white" type="submit">
-                {editingTestCaseId ? 'Simpan test case' : 'Tambah test case'}
+            <select
+              aria-describedby="match-mode-help"
+              className="w-full rounded-md border border-line-strong p-2 sm:w-auto"
+              id="test-case-match-mode"
+              onChange={(event) =>
+                setTestCaseForm((current) => ({ ...current, match_mode: event.target.value }))
+              }
+              value={testCaseForm.match_mode}
+            >
+              {matchModes.map((mode) => <option key={mode}>{mode}</option>)}
+            </select>
+            <p className="mt-1 text-sm text-muted" id="match-mode-help">
+              WHITESPACE_INSENSITIVE (bawaan) mengabaikan perbedaan spasi, tab, dan baris baru,
+              termasuk baris baru di akhir keluaran print(). EXACT membandingkan keluaran apa
+              adanya; bila memilih EXACT, sertakan baris baru di akhir keluaran yang diharapkan.
+            </p>
+          </div>
+          <label className="flex items-center gap-2">
+            <input
+              checked={testCaseForm.is_hidden}
+              onChange={(event) =>
+                setTestCaseForm((current) => ({ ...current, is_hidden: event.target.checked }))
+              }
+              type="checkbox"
+            />
+            Test case tersembunyi
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <button
+              className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover"
+              type="submit"
+            >
+              {editingTestCaseId ? 'Simpan test case' : 'Tambah test case'}
+            </button>
+            {editingTestCaseId && (
+              <button
+                className="rounded-md border border-line-strong px-4 py-2 hover:bg-raised"
+                onClick={() => {
+                  setEditingTestCaseId(null)
+                  setTestCaseForm(emptyTestCase)
+                }}
+                type="button"
+              >
+                Batal ubah
               </button>
-              {editingTestCaseId && (
-                <button
-                  className="rounded-md border border-line-strong px-4 py-2"
-                  onClick={() => {
-                    setEditingTestCaseId(null)
-                    setTestCaseForm(emptyTestCase)
-                  }}
-                  type="button"
-                >
-                  Batal ubah
-                </button>
-              )}
-            </div>
-          </form>
-        </section>
+            )}
+          </div>
+        </form>
+        <form
+          className="space-y-3 rounded-lg border border-line bg-surface p-5"
+          onSubmit={importTestCases}
+        >
+          <h3 className="text-lg font-semibold">Impor test case dari YAML</h3>
+          <p className="text-sm text-muted">
+            Test case dengan ID eksternal yang sudah ada diperbarui; yang lain ditambahkan.
+          </p>
+          <label className="block">
+            <span className="mb-1 block font-medium">Berkas YAML (maksimal 1 MiB)</span>
+            <input
+              accept=".yaml,.yml,application/yaml,text/yaml"
+              className="block w-full min-w-0 rounded-md border border-line-strong p-2 file:mr-3 file:rounded-md file:border-0 file:bg-inset file:px-3 file:py-1 file:font-medium file:text-ink"
+              onChange={(event) => {
+                const selectedFile = event.target.files?.[0] ?? null
+                setError('')
+                setSuccess('')
+                if (selectedFile && selectedFile.size > MAX_YAML_SIZE) {
+                  event.target.value = ''
+                  setYamlFile(null)
+                  setError('Berkas YAML maksimal 1 MiB.')
+                  return
+                }
+                setYamlFile(selectedFile)
+              }}
+              ref={yamlFileInput}
+              type="file"
+            />
+          </label>
+          {yamlFile && <p className="text-sm text-muted">Dipilih: {yamlFile.name}</p>}
+          <button
+            className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+            disabled={!yamlFile || isImportingYaml}
+            type="submit"
+          >
+            {isImportingYaml ? 'Mengimpor YAML...' : 'Impor YAML'}
+          </button>
+        </form>
+      </section>
       {pendingDelete && (
         <ConfirmDeleteDialog
           onConfirm={confirmDeleteTestCase}
@@ -350,7 +414,7 @@ function TestCasesTab() {
           returnFocusRef={deleteTrigger}
         />
       )}
-    </>
+    </div>
   )
 }
 
