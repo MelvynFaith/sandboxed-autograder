@@ -90,6 +90,13 @@ static const char *const allowed[] = {
 static const char *const enosys[] = {
 	"clone3",	/* flags are behind a pointer and cannot be checked; glibc retries clone */
 	"openat2",
+	/*
+	 * libuv (Node.js) tries to set up an io_uring on every event loop and uses epoll when it fails.
+	 * The ring is never created, so the kernel attack surface stays closed; killing the program
+	 * here would make every Node program a SECURITY_VIOLATION. The other io_uring calls need a
+	 * ring file descriptor and stay on the kill path.
+	 */
+	"io_uring_setup",
 };
 
 /*
