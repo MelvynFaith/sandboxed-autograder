@@ -562,7 +562,8 @@ class Syscalls(unittest.TestCase):
     def test_more_dangerous_syscalls(self):
         # Kernel attack surface and ways to leave or weaken the sandbox that are not on the allowlist.
         cases = {
-            "io_uring_setup": 425,
+            "io_uring_enter": 426,
+            "io_uring_register": 427,
             "keyctl": 250,
             "add_key": 248,
             "open_by_handle_at": 304,
@@ -658,6 +659,19 @@ class Syscalls(unittest.TestCase):
             f"import ctypes\nctypes.CDLL(None).syscall(56, {CLONE_UNTRACED | SIGCHLD}, 0, 0, 0, 0)",
             nr=56,
         )
+
+    @unittest.skipUnless(X86_64, "syscall numbers below are x86-64")
+    def test_soft_denied_io_uring_setup_fails_with_enosys(self):
+        # libuv (Node.js) tries io_uring_setup when it starts an event loop and falls back to epoll when
+        # the call fails. The ring is never created, so no io_uring surface opens; the other io_uring
+        # calls need a ring and stay on the kill path (test_more_dangerous_syscalls).
+        r = sandbox(
+            "import ctypes, errno\n"
+            "libc = ctypes.CDLL(None, use_errno=True)\n"
+            "print(libc.syscall(425, 1, 0), ctypes.get_errno() == errno.ENOSYS)"
+        )
+        self.assertEqual(r["stdout"], "-1 True\n")
+        self.assertIsNone(r["violation"])
 
     def test_soft_denied_clone3_does_not_break_threads(self):
         r = sandbox("import threading\nt = threading.Thread(target=print, args=('ok',)); t.start(); t.join()")

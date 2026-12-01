@@ -124,6 +124,12 @@ number in the report. To see everything a program needs, run it outside the sand
 `strace -f -c python3 -s -P -B prog.py`. Adding a syscall is a security-sensitive change: say in the
 review what it exposes.
 
+Some calls are refused with `ENOSYS` instead of ending the run (`clone3`, `openat2`, `io_uring_setup`): a
+runtime probes for them and falls back to an older call when they fail. `io_uring_setup` is on that list
+because libuv, which Node.js uses, calls it at every start and uses epoll when it fails. No ring is created,
+so the kernel surface of io_uring stays closed, and `io_uring_enter` and `io_uring_register`, which need a
+ring, are still a `SECURITY_VIOLATION`.
+
 ## Without seccomp user notification
 
 `sandbox-exec` prefers `SCMP_ACT_NOTIFY`. If the kernel (before 5.0, or a runtime that blocks the
