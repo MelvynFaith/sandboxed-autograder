@@ -95,6 +95,7 @@ func (a *API) routes() {
 	a.mux.HandleFunc("POST /api/v1/courses", a.requireAuth(a.createCourse))
 	a.mux.HandleFunc("GET /api/v1/courses/{id}/enrollments", a.requireAuth(a.listEnrollments))
 	a.mux.HandleFunc("POST /api/v1/courses/{id}/enrollments", a.requireAuth(a.createEnrollment))
+	a.mux.HandleFunc("POST /api/v1/courses/{id}/enrollments/import", a.requireAuth(a.importEnrollments))
 	a.mux.HandleFunc("DELETE /api/v1/courses/{id}/enrollments/{user_id}", a.requireAuth(a.deleteEnrollment))
 	a.mux.HandleFunc("GET /api/v1/courses/{id}/assignments", a.requireAuth(a.listCourseAssignments))
 	a.mux.HandleFunc("POST /api/v1/courses/{id}/assignments", a.requireAuth(a.createAssignment))
