@@ -167,7 +167,8 @@ describe('lecturer assignment pages', () => {
       },
     )
     expect(updateResourceLimit).not.toHaveBeenCalled()
-    expect(await screen.findByRole('status')).toHaveFocus()
+    const status = await screen.findByRole('status')
+    await waitFor(() => expect(status).toHaveFocus())
     expect(window.location.pathname).toBe('/lecturer/assignments/assignment-1/testcases')
 
     fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
@@ -296,7 +297,7 @@ describe('lecturer assignment pages', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Ukuran tmpfs ditambah 16 MB tidak boleh melebihi batas memori.',
     )
-    expect(screen.getByRole('alert')).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus())
     screen.getByRole('button', { name: 'Buat assignment' }).focus()
     fireEvent.submit(screen.getByRole('heading', { name: 'Buat assignment' }).closest('form'))
     expect(screen.getByRole('alert')).toHaveFocus()
@@ -459,7 +460,7 @@ describe('lecturer assignment pages', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'ID eksternal test case sudah digunakan pada assignment ini.',
     )
-    expect(screen.getByRole('alert')).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus())
   })
 
   it('updates and deletes a test case with confirmation', async () => {
