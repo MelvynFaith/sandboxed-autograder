@@ -156,6 +156,7 @@ describe('lecturer assignment pages', () => {
         description: 'Latihan dasar',
         deadline_at: deadlineAt,
         late_until_at: lateUntilAt,
+        code_rules: { constructs: [], names: [] },
       },
       {
         cpu_time_ms: 1000,
@@ -177,6 +178,73 @@ describe('lecturer assignment pages', () => {
       expect(screen.getByLabelText('Judul')).toHaveValue('Latihan Algoritma')
       expect(screen.getByLabelText('Ukuran tmpfs (MB)')).toHaveValue(32)
     })
+  }, 15_000)
+
+  it('sends the code rules chosen in the form', async () => {
+    setUser()
+    render(<App />)
+    await fillAssignmentForm()
+    expect(screen.getByRole('group', { name: 'Konstruksi yang dilarang' })).toBeInTheDocument()
+    for (const name of [/^Perulangan for/, /^Perulangan while/, /^import/]) {
+      expect(screen.getByRole('checkbox', { name })).not.toBeChecked()
+    }
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Perulangan for/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^import/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^import/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Comprehension/ }))
+    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), {
+      target: { value: 'sorted, sum  sorted' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+
+    await screen.findByRole('heading', { name: 'Tambah test case' })
+    expect(createLecturerAssignment.mock.calls[0][1].code_rules).toEqual({
+      constructs: ['for', 'comprehension'],
+      names: ['sorted', 'sum'],
+    })
+  }, 15_000)
+
+  it('refuses a forbidden name that is not a Python identifier', async () => {
+    setUser()
+    render(<App />)
+    await fillAssignmentForm()
+    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: 'os.path' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('"os.path" bukan nama pengenal Python')
+    expect(createLecturerAssignment).not.toHaveBeenCalled()
+  })
+
+  it('fills the code rules of an existing assignment back into the form and can clear them', async () => {
+    setUser()
+    const withRules = {
+      id: 'assignment-1',
+      courseId: 'course-1',
+      title: 'Latihan Algoritma',
+      description: 'Latihan dasar',
+      deadlineAt,
+      lateUntilAt,
+      codeRules: { constructs: ['while'], names: ['eval', 'map'] },
+    }
+    getAssignment.mockResolvedValue(withRules)
+    updateLecturerAssignment.mockResolvedValue(withRules)
+    render(<App />)
+    await fillAssignmentForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+    await screen.findByRole('heading', { name: 'Tambah test case' })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
+    await screen.findByRole('heading', { name: 'Ubah assignment' })
+    expect(screen.getByRole('checkbox', { name: /^Perulangan while/ })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^Perulangan for/ })).not.toBeChecked()
+    expect(screen.getByLabelText('Nama yang dilarang')).toHaveValue('eval, map')
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Perulangan while/ }))
+    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan perubahan' }))
+
+    await screen.findByText('Assignment berhasil diperbarui.')
+    expect(updateLecturerAssignment.mock.lastCall[1].code_rules).toEqual({ constructs: [], names: [] })
   }, 15_000)
 
   it('rejects non-positive resource limits', async () => {
@@ -273,6 +341,7 @@ describe('lecturer assignment pages', () => {
       description: 'Latihan dasar',
       deadline_at: deadlineAt,
       late_until_at: lateUntilAt,
+      code_rules: { constructs: [], names: [] },
     })
     expect(updateResourceLimit).toHaveBeenCalledTimes(2)
     expect(updateResourceLimit).toHaveBeenLastCalledWith('assignment-1', {

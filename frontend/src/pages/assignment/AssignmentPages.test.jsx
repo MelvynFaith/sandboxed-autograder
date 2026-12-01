@@ -127,6 +127,21 @@ describe('problem page', () => {
     ).toHaveAttribute('href', '/assignments')
   })
 
+  it('lists the code rules of an assignment that has them, and none otherwise', async () => {
+    open('/assignments/assignment-2')
+
+    const rules = await screen.findByRole('region', { name: 'Aturan kode' })
+    expect(within(rules).getByText('Perulangan for tidak boleh dipakai.')).toBeInTheDocument()
+    expect(within(rules).getByText('Perulangan while tidak boleh dipakai.')).toBeInTheDocument()
+    expect(within(rules).getByText('Nama ini tidak boleh muncul di kode: sorted.')).toBeInTheDocument()
+    expect(within(rules).getByText(/RULE_VIOLATION/)).toBeInTheDocument()
+
+    cleanup()
+    open('/assignments/assignment-1')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dasar Algoritma' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Aturan kode' })).not.toBeInTheDocument()
+  })
+
   it('marks the current view in the assignment navigation', async () => {
     open('/assignments/assignment-1')
 

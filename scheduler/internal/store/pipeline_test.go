@@ -159,6 +159,37 @@ func TestClaimMovesToRunningAndReadsTheDefinition(t *testing.T) {
 	}
 }
 
+func TestClaimSendsTheCodeRulesOnlyWhenThereAreSome(t *testing.T) {
+	e := setup(t)
+	_, c := e.claimed(t)
+	if c.Definition.CodeRules != nil {
+		t.Errorf("code rules = %+v, want none", c.Definition.CodeRules)
+	}
+	raw, err := json.Marshal(c.Definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "code_rules") {
+		t.Errorf("definition = %s, want no code_rules", raw)
+	}
+
+	e.exec(t, `UPDATE assignments SET forbidden_constructs = ARRAY['for', 'while'], forbidden_names = ARRAY['sorted']
+		WHERE id = $1`, e.assignment)
+	e.exec(t, `UPDATE submissions SET status = 'QUEUED'`)
+	_, c = e.claimed(t)
+	want := harness.CodeRules{Constructs: []string{"for", "while"}, Names: []string{"sorted"}}
+	if got := c.Definition.CodeRules; got == nil || !slices.Equal(got.Constructs, want.Constructs) || !slices.Equal(got.Names, want.Names) {
+		t.Errorf("code rules = %+v, want %+v", got, want)
+	}
+	raw, err = json.Marshal(c.Definition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"code_rules":{"constructs":["for","while"],"names":["sorted"]}`) {
+		t.Errorf("definition = %s", raw)
+	}
+}
+
 func TestClaimSendsAnEmptyListWhenNoTestCaseIsLeft(t *testing.T) {
 	e := setup(t)
 	e.exec(t, `UPDATE test_cases SET is_deleted = true WHERE assignment_id = $1`, e.assignment)
@@ -229,6 +260,7 @@ func TestCompleteStoresResultsTotalsAndAuditEvents(t *testing.T) {
 		{"time limit", []string{harness.StatusPassed, harness.StatusTimeout}, store.EventResourceLimitExceeded, false},
 		{"memory limit", []string{harness.StatusMemoryLimitExceeded, harness.StatusPassed}, store.EventResourceLimitExceeded, false},
 		{"ordinary failures are not audited", []string{harness.StatusFailed, harness.StatusRuntimeError}, "", false},
+		{"a rule violation is not audited", []string{harness.StatusRuleViolation, harness.StatusRuleViolation}, "", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

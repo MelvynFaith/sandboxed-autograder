@@ -125,6 +125,17 @@ func (p *Pipeline) definition(ctx context.Context, c *Claim) (*harness.Definitio
 		return nil, fmt.Errorf("store: read limits of assignment %d: %w", c.AssignmentID, err)
 	}
 
+	var rules harness.CodeRules
+	err = tx.QueryRow(ctx, `
+		SELECT forbidden_constructs, forbidden_names FROM assignments WHERE id = $1`, c.AssignmentID,
+	).Scan(&rules.Constructs, &rules.Names)
+	if err != nil {
+		return nil, fmt.Errorf("store: read code rules of assignment %d: %w", c.AssignmentID, err)
+	}
+	if len(rules.Constructs) > 0 || len(rules.Names) > 0 {
+		def.CodeRules = &rules
+	}
+
 	rows, err := tx.Query(ctx, `
 		SELECT id, external_id, input, expected_output, weight, match_mode
 		FROM test_cases WHERE assignment_id = $1 AND NOT is_deleted ORDER BY id`, c.AssignmentID)

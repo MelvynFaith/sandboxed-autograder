@@ -29,9 +29,13 @@ func (a *API) createAssignment(w http.ResponseWriter, r *http.Request, user auth
 		writeError(w, http.StatusBadRequest, "invalid_request", "resource_limit wajib diisi dengan batas sumber daya yang valid.")
 		return
 	}
+	rules := courses.CodeRules{Constructs: []string{}, Names: []string{}}
+	if request.CodeRules != nil {
+		rules = *request.CodeRules
+	}
 	assignment, err := a.courses.CreateAssignment(
 		r.Context(), courseID, request.Title, request.Description, request.DeadlineAt, request.LateUntilAt,
-		courses.ResourceLimit{
+		rules, courses.ResourceLimit{
 			CPUTimeMS: request.ResourceLimit.CPUTimeMS, MemoryMB: request.ResourceLimit.MemoryMB,
 			MaxProcesses: request.ResourceLimit.MaxProcesses,
 			TimeoutS:     request.ResourceLimit.TimeoutS, MaxOutputBytes: request.ResourceLimit.MaxOutputBytes,
@@ -95,6 +99,7 @@ func (a *API) updateAssignment(w http.ResponseWriter, r *http.Request, user auth
 	}
 	updated, err := a.courses.UpdateAssignment(
 		r.Context(), assignmentID, request.Title, request.Description, request.DeadlineAt, request.LateUntilAt,
+		request.CodeRules,
 	)
 	if err != nil {
 		internalError(w, "update assignment", err)
@@ -311,6 +316,8 @@ type assignmentRequest struct {
 	DeadlineAt    time.Time
 	LateUntilAt   time.Time
 	ResourceLimit *resourceLimitRequest
+	// CodeRules is nil when the request does not mention them, which an update reads as "keep".
+	CodeRules *courses.CodeRules
 }
 
 func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignmentRequest, bool) {
@@ -320,6 +327,7 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 		DeadlineAt    string                `json:"deadline_at"`
 		LateUntilAt   string                `json:"late_until_at"`
 		ResourceLimit *resourceLimitRequest `json:"resource_limit"`
+		CodeRules     *courses.CodeRules    `json:"code_rules"`
 	}
 	if !decodeJSON(w, r, &payload) {
 		return assignmentRequest{}, false
@@ -333,11 +341,24 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 		writeError(w, http.StatusBadRequest, "invalid_assignment", "Judul wajib diisi; deadline harus berupa waktu RFC3339 dan late_until_at harus sama dengan atau setelah deadline_at.")
 		return assignmentRequest{}, false
 	}
+	var rules *courses.CodeRules
+	if payload.CodeRules != nil {
+		normalized, err := courses.NormalizeCodeRules(*payload.CodeRules)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesMessage)
+			return assignmentRequest{}, false
+		}
+		rules = &normalized
+	}
 	return assignmentRequest{
 		Title: payload.Title, Description: payload.Description,
 		DeadlineAt: deadlineAt, LateUntilAt: lateUntilAt, ResourceLimit: payload.ResourceLimit,
+		CodeRules: rules,
 	}, true
 }
+
+// codeRulesMessage states the rules that courses.NormalizeCodeRules enforces.
+const codeRulesMessage = "code_rules.constructs hanya boleh berisi for, while, comprehension, import; code_rules.names maksimal 20 nama pengenal Python (huruf, angka, garis bawah; maksimal 64 karakter)."
 
 // resourceLimitRulesMessage states the rules that resourceLimitRequest.valid enforces.
 const resourceLimitRulesMessage = "Semua batas harus bilangan bulat positif; tmpfs_size_mb + 16 harus <= memory_mb dan 2 * max_output_bytes harus < tmpfs_size_mb * 2^20."

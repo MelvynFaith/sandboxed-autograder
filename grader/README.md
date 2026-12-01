@@ -16,7 +16,9 @@ status mapping, scoring) and WBS 4.2 (integration with the sandbox).
 - Run test cases sequentially. Never run student code outside `sandbox-exec`.
 - Compare output with `EXACT` or `WHITESPACE_INSENSITIVE` matching.
 - Map sandbox outcomes to verdicts: `PASSED`, `FAILED`, `TIMEOUT`, `MEMORY_LIMIT_EXCEEDED`,
-  `RUNTIME_ERROR`, `SYNTAX_ERROR`, `SECURITY_VIOLATION`.
+  `RUNTIME_ERROR`, `SYNTAX_ERROR`, `SECURITY_VIOLATION`, `RULE_VIOLATION`.
+- Check the code against the assignment's code rules (forbidden constructs and names) before any test
+  case runs, by reading its syntax tree with `ast`; the code is never executed for this.
 - Compute weighted per-test scores and the total score.
 
 ## Layout
@@ -25,6 +27,7 @@ status mapping, scoring) and WBS 4.2 (integration with the sandbox).
 |---|---|
 | `harness/compare.py` | `MatchMode` and `outputs_match()` |
 | `harness/verdict.py` | `Verdict`, `classify()` (sandbox report to verdict), `InternalError` |
+| `harness/rules.py` | `CodeRules`, `check_code()` (forbidden constructs and names, FR-07) |
 | `harness/runner.py` | Builds the `sandbox-exec` command and runs one test case |
 | `harness/grade.py` | Reads the definition file, runs every test case, builds the report |
 | `harness/progress.py` | Progress lines for the dashboard |
@@ -49,7 +52,9 @@ The worker starts the Harness like this:
 
 - `--definition` is a JSON file with the assignment definition (`schema_version` 1, `submission_id`,
   `resource_limit`, and `test_cases` with `id`, `external_id`, `input`, `expected_output`, `weight`,
-  `match_mode`). The exact schema is in `scheduler/internal/harness/harness.go`.
+  `match_mode`), and optionally `code_rules` (`constructs`, a subset of `for`, `while`, `comprehension`,
+  `import`, and `names`, up to 20 Python identifiers). The exact schema is in
+  `scheduler/internal/harness/harness.go`.
 - `--code` is the student's source file.
 
 The environment of the Harness is exactly what the worker sets. Two variables are required:
@@ -85,6 +90,12 @@ to `sandbox-exec`.
 | `OUTPUT_LIMIT` | `FAILED` (`is_truncated` is true) |
 | `SECURITY_VIOLATION` | `SECURITY_VIOLATION` (with the denied syscall number) |
 | `INTERNAL_ERROR`, unknown reason, or a malformed report | not a verdict: the Harness stops without a report |
+
+If the assignment has code rules and the code breaks one, no test case runs: every test case is reported
+`RULE_VIOLATION` with score 0 and `error_message` "Baris N: ..." naming the first violation. The check
+reads names, attribute names and imported module names, so it is a teaching rule and not a security
+boundary: a call hidden with `getattr`, `eval` or `map` passes unless the lecturer forbids those names too.
+Code that does not parse is not a violation; it fails as `SYNTAX_ERROR` when it runs.
 
 A test case scores its full weight when it is `PASSED` and 0 otherwise. A truncated output never
 passes, even if its prefix matches the expected output.

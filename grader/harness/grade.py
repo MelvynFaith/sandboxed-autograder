@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.compare import MatchMode
+from harness.rules import CONSTRUCTS, CodeRules, check_code
 from harness.runner import Limits, SandboxConfig, TestCaseResult, run_test_case
 from harness.verdict import InternalError, Verdict
 
@@ -32,6 +33,7 @@ class Definition:
     submission_id: int
     limits: Limits
     test_cases: tuple[CaseDefinition, ...]
+    code_rules: CodeRules = CodeRules()
 
 
 def _require_int(data: Mapping[str, Any], key: str, minimum: int, where: str) -> int:
@@ -66,6 +68,35 @@ def _parse_case(data: Any, index: int) -> CaseDefinition:
     )
 
 
+MAX_RULE_NAMES = 20
+MAX_RULE_NAME_LENGTH = 64
+
+
+def _is_rule_name(value: Any) -> bool:
+    return (
+        isinstance(value, str) and value.isidentifier() and len(value) <= MAX_RULE_NAME_LENGTH
+    )
+
+
+def _parse_rules(data: Any) -> CodeRules:
+    """Read the optional code_rules object. Absent or null means no rules."""
+    if data is None:
+        return CodeRules()
+    if not isinstance(data, dict):
+        raise InternalError("definition.code_rules must be an object")
+    constructs = data.get("constructs") or []
+    names = data.get("names") or []
+    if not isinstance(constructs, list) or not all(c in CONSTRUCTS for c in constructs):
+        raise InternalError("definition.code_rules.constructs holds an unknown construct")
+    if (
+        not isinstance(names, list)
+        or len(names) > MAX_RULE_NAMES
+        or not all(_is_rule_name(n) for n in names)
+    ):
+        raise InternalError("definition.code_rules.names must be a short list of identifiers")
+    return CodeRules(frozenset(constructs), frozenset(names))
+
+
 def parse_definition(data: Any) -> Definition:
     """Validate the decoded definition file and return it. Raises InternalError if invalid."""
     if not isinstance(data, dict):
@@ -83,7 +114,8 @@ def parse_definition(data: Any) -> Definition:
     cases = tuple(_parse_case(raw, i) for i, raw in enumerate(raw_cases))
     if len({case.id for case in cases}) != len(cases):
         raise InternalError("definition lists the same test case id twice")
-    return Definition(submission_id, Limits.from_dict(limits), cases)
+    rules = _parse_rules(data.get("code_rules"))
+    return Definition(submission_id, Limits.from_dict(limits), cases, rules)
 
 
 def load_definition(path: str) -> Definition:
@@ -117,6 +149,43 @@ def _result_dict(case: CaseDefinition, result: TestCaseResult) -> dict[str, Any]
     return item
 
 
+def _check_rules(definition: Definition, code_path: str) -> str | None:
+    """Return the message of the rule the code breaks, or None. An unreadable file is internal."""
+    if not definition.code_rules:
+        return None
+    try:
+        source = Path(code_path).read_bytes()
+    except OSError as exc:
+        raise InternalError(f"cannot read the code file: {exc}") from exc
+    violation = check_code(source, definition.code_rules)
+    return violation.message if violation is not None else None
+
+
+def _rule_violation_report(definition: Definition, message: str) -> dict[str, Any]:
+    """Report every test case as RULE_VIOLATION, score 0, without running any of them."""
+    results = [
+        {
+            "testcase_id": case.id,
+            "external_id": case.external_id,
+            "status": Verdict.RULE_VIOLATION.value,
+            "score": 0,
+            "actual_output": "",
+            "is_truncated": False,
+            "exec_time_ms": 0,
+            "memory_kb": 0,
+            "memory_source": "RUSAGE",
+            "error_message": message,
+        }
+        for case in definition.test_cases
+    ]
+    return {
+        "submission_id": definition.submission_id,
+        "total_score": 0,
+        "max_score": sum(case.weight for case in definition.test_cases),
+        "results": results,
+    }
+
+
 def grade(
     definition: Definition,
     code_path: str,
@@ -128,7 +197,14 @@ def grade(
     Test cases run sequentially so resource measurements do not interfere. An InternalError
     from any test case stops the run: the submission is then not graded at all. If progress
     is given, it is called with 1, 2, ... just before each test case runs (FR-08).
+
+    If the assignment has code rules and the code breaks one, no test case runs: every one is
+    reported as RULE_VIOLATION with score 0.
     """
+    violation = _check_rules(definition, code_path)
+    if violation is not None:
+        return _rule_violation_report(definition, violation)
+
     results = []
     for number, case in enumerate(definition.test_cases, start=1):
         if progress is not None:

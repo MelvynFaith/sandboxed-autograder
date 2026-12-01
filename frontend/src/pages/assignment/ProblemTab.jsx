@@ -3,6 +3,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { getTestCases } from '../../api/testcases.js'
 import AssignmentDescription from '../../components/AssignmentDescription.jsx'
 import CopyButton from '../../components/CopyButton.jsx'
+import { describeCodeRules, hasCodeRules } from '../../api/codeRules.js'
 import { describeLimits } from './assignmentInfo.js'
 
 const matchModeNotes = {
@@ -68,6 +69,23 @@ function ProblemTab() {
           stdout.
         </p>
       </section>
+
+      {hasCodeRules(assignment.codeRules) && (
+        <section aria-labelledby="rules-heading" className="rounded-lg border border-line bg-surface p-4">
+          <h2 className="text-base font-semibold" id="rules-heading">
+            Aturan kode
+          </h2>
+          <ul className="mt-2 list-disc space-y-1 pl-6 text-sm">
+            {describeCodeRules(assignment.codeRules).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-muted">
+            Kode yang melanggar aturan tidak dijalankan: setiap test case berstatus RULE_VIOLATION
+            dengan nilai 0, dan laporan menyebut baris pertama yang melanggar.
+          </p>
+        </section>
+      )}
 
       <section aria-labelledby="statement-heading">
         <h2 className="text-xl font-semibold" id="statement-heading">

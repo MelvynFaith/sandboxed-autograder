@@ -40,6 +40,7 @@ def test_verdict_names_match_the_srs_enum():
         "RUNTIME_ERROR",
         "SYNTAX_ERROR",
         "SECURITY_VIOLATION",
+        "RULE_VIOLATION",
     }
 
 

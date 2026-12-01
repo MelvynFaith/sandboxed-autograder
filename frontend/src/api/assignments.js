@@ -1,3 +1,4 @@
+import { readCodeRules } from './codeRules.js'
 import { apiRequest, throwApiError } from './client.js'
 
 const mockAssignments = [
@@ -8,6 +9,7 @@ const mockAssignments = [
     description: 'Buat program Python untuk menyelesaikan soal algoritma dasar.',
     deadline_at: '2026-10-12T23:59:00+07:00',
     late_until_at: '2026-10-13T23:59:00+07:00',
+    code_rules: { constructs: [], names: [] },
   },
   {
     id: 'assignment-2',
@@ -16,6 +18,7 @@ const mockAssignments = [
     description: 'Implementasikan struktur data yang diminta menggunakan Python.',
     deadline_at: '2026-10-19T23:59:00+07:00',
     late_until_at: '2026-10-20T23:59:00+07:00',
+    code_rules: { constructs: ['for', 'while'], names: ['sorted'] },
   },
 ]
 
@@ -48,6 +51,7 @@ function readAssignmentsResponse(payload) {
     description: assignment.description,
     deadlineAt: assignment.deadline_at,
     lateUntilAt: assignment.late_until_at,
+    codeRules: readCodeRules(assignment.code_rules),
   }))
 }
 

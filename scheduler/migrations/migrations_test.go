@@ -282,7 +282,16 @@ func TestConstraints(t *testing.T) {
 		{"total_score and max_score are set together",
 			`UPDATE submissions SET total_score = 20 WHERE id = 1`,
 			checkViolation},
-		{"result status is one of the seven",
+		{"an assignment cannot forbid an unknown construct",
+			`UPDATE assignments SET forbidden_constructs = ARRAY['for', 'goto'] WHERE id = 1`,
+			checkViolation},
+		{"an assignment forbids at most 20 names",
+			`UPDATE assignments SET forbidden_names = ARRAY(SELECT 'n' || g FROM generate_series(1, 21) g) WHERE id = 1`,
+			checkViolation},
+		{"the code rules are never NULL",
+			`UPDATE assignments SET forbidden_names = NULL WHERE id = 1`,
+			notNullViolation},
+		{"result status is one of the eight",
 			`UPDATE results SET status = 'OK' WHERE id = 1`,
 			checkViolation},
 		{"memory_source is one of the three",
@@ -322,6 +331,36 @@ func TestConstraints(t *testing.T) {
 				t.Fatalf("got SQLSTATE %s (%s), want %s", pgErr.Code, pgErr.Message, tc.code)
 			}
 		})
+	}
+}
+
+// TestCodeRulesDown checks that a result with the status RULE_VIOLATION is valid, and that going back
+// before migration 000005 rewrites it as FAILED instead of failing on the narrower CHECK.
+func TestCodeRulesDown(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Up(); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+
+	if _, err := conn.Exec(ctx, `UPDATE assignments SET forbidden_constructs = ARRAY['for', 'while'],
+		forbidden_names = ARRAY['sorted'] WHERE id = 1`); err != nil {
+		t.Fatalf("set the code rules: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE results SET status = 'RULE_VIOLATION', score = 0 WHERE id = 1`); err != nil {
+		t.Fatalf("RULE_VIOLATION is rejected: %v", err)
+	}
+
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down one step: %v", err)
+	}
+	var status string
+	if err := conn.QueryRow(ctx, `SELECT status FROM results WHERE id = 1`).Scan(&status); err != nil || status != "FAILED" {
+		t.Fatalf("status after down: %q, %v; want FAILED", status, err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT forbidden_names FROM assignments`); err == nil {
+		t.Fatal("the code rule columns survive the down migration")
 	}
 }
 

@@ -104,7 +104,7 @@ func (r *Report) Check(def *Definition) error {
 func validStatus(s string) bool {
 	switch s {
 	case StatusPassed, StatusFailed, StatusTimeout, StatusMemoryLimitExceeded,
-		StatusRuntimeError, StatusSyntaxError, StatusSecurityViolation:
+		StatusRuntimeError, StatusSyntaxError, StatusSecurityViolation, StatusRuleViolation:
 		return true
 	}
 	return false

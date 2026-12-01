@@ -53,6 +53,7 @@ const (
 	StatusRuntimeError        = "RUNTIME_ERROR"
 	StatusSyntaxError         = "SYNTAX_ERROR"
 	StatusSecurityViolation   = "SECURITY_VIOLATION"
+	StatusRuleViolation       = "RULE_VIOLATION"
 )
 
 // Result.memory_source values: where memory_kb came from (SRS 3.2.1.3).
@@ -78,6 +79,17 @@ type Definition struct {
 	SubmissionID  int64         `json:"submission_id"`
 	ResourceLimit ResourceLimit `json:"resource_limit"`
 	TestCases     []TestCase    `json:"test_cases"`
+	// CodeRules is absent when the assignment has no rule. The field is optional, so the schema
+	// version stays 1.
+	CodeRules *CodeRules `json:"code_rules,omitempty"`
+}
+
+// CodeRules are the constructs ("for", "while", "comprehension", "import") and names the student's code
+// may not use (FR-07). If the code breaks one, the Harness runs no test case and reports every one as
+// RULE_VIOLATION with score 0.
+type CodeRules struct {
+	Constructs []string `json:"constructs"`
+	Names      []string `json:"names"`
 }
 
 // ResourceLimit is the assignment's ResourceLimit row, without its keys.
@@ -120,7 +132,8 @@ type Result struct {
 	ExecTimeMS   int    `json:"exec_time_ms"`
 	MemoryKB     int    `json:"memory_kb"`
 	MemorySource string `json:"memory_source"`
-	// ErrorMessage is a displayable cause of failure, absent when there is none (SRS 7.1).
+	// ErrorMessage is a displayable cause of failure, absent when there is none (SRS 7.1). For
+	// RULE_VIOLATION it names the line and the rule that the code breaks.
 	ErrorMessage *string `json:"error_message,omitempty"`
 	// Violation is present for SECURITY_VIOLATION and carries the denied syscall for the audit log (FR-12).
 	Violation *Violation `json:"violation,omitempty"`
