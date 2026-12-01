@@ -16,6 +16,11 @@ import FocusTrapDialog from '../components/FocusTrapDialog.jsx'
 import ScoreMeter from '../components/ScoreMeter.jsx'
 
 const regradableStatuses = new Set(['COMPLETED', 'FAILED'])
+
+// The submission that counts for a student: the best graded one, or the newest while none is graded.
+function countedSubmission(row) {
+  return row.bestSubmission ?? row.latestSubmission
+}
 const POLL_INTERVAL_MS = 2000
 
 function RegradeAllConfirmation({ isBusy, onConfirm, onDismiss, returnFocusRef }) {
@@ -78,7 +83,7 @@ function RecapPage() {
   const loadKey = `${assignmentId}:${page}:${reloadKey}`
   const rows = recap?.items ?? []
   const submittedCount = rows.filter((row) => row.latestSubmission).length
-  const staleCount = rows.filter((row) => row.latestSubmission?.staleGrade).length
+  const staleCount = rows.filter((row) => countedSubmission(row)?.staleGrade).length
 
   useEffect(() => {
     let isCurrent = true
@@ -113,8 +118,10 @@ function RecapPage() {
   useEffect(() => {
     if (!isPollingRegrades || loadedKey !== loadKey || !recap) return undefined
 
-    const hasPendingGrades = recap.items.some((row) =>
-      ['QUEUED', 'RUNNING'].includes(row.latestSubmission?.status),
+    const hasPendingGrades = recap.items.some(
+      (row) =>
+        ['QUEUED', 'RUNNING'].includes(row.latestSubmission?.status) ||
+        ['QUEUED', 'RUNNING'].includes(row.bestSubmission?.status),
     )
     const mustRefreshAfterRegrade = awaitingRegradeRefresh.current === pollingScope
     if (!hasPendingGrades && !mustRefreshAfterRegrade) return undefined
@@ -141,7 +148,7 @@ function RecapPage() {
   }
 
   async function regradeOne(row) {
-    const submissionId = row.latestSubmission.id
+    const submissionId = countedSubmission(row).id
     setBusyRegradeId(submissionId)
     setNotice(null)
     try {
@@ -268,14 +275,15 @@ function RecapPage() {
                 <th className="px-4 py-2" scope="col">Mahasiswa</th>
                 <th className="px-4 py-2 text-right" scope="col">Jumlah submission</th>
                 <th className="px-4 py-2" scope="col">Status</th>
-                <th className="px-4 py-2" scope="col">Skor</th>
+                <th className="px-4 py-2" scope="col">Nilai tertinggi</th>
                 <th className="px-4 py-2" scope="col">Dikumpulkan</th>
                 <th className="px-4 py-2" scope="col">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {recap.items.map((row) => {
-                const latest = row.latestSubmission
+                const latest = countedSubmission(row)
+                const newest = row.latestSubmission
                 return (
                   <tr className="align-top" key={row.userId}>
                     <th className="px-4 py-3 font-normal" scope="row">
@@ -291,6 +299,11 @@ function RecapPage() {
                           >
                             {statusLabels[latest.status]}
                           </span>
+                          {newest.id !== latest.id && (
+                            <span className="mt-1 block text-xs text-muted">
+                              Terbaru: {statusLabels[newest.status]}
+                            </span>
+                          )}
                           <span className="mt-1 flex flex-wrap gap-2">
                             {latest.isLate && (
                               <span className="rounded-md bg-attention-tint px-2 py-0.5 text-xs font-medium text-attention">

@@ -597,6 +597,55 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+  /courses/{id}/enrollments/import:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    post:
+      tags: [Enrollments]
+      operationId: importCourseEnrollments
+      summary: Enroll students listed in a CSV file
+      description: |
+        Only the current Course owner or ADMIN may import; other users receive 404. The body is a
+        CSV file (UTF-8, optional byte order mark, comma or semicolon separated) whose first row has
+        a column named email in any letter case; other columns are ignored. At most 500 data rows
+        and 1 MiB. Accounts are never created: an address without an account, or whose account is
+        not a STUDENT, is reported and skipped, and the others are enrolled in one transaction.
+        Uploading the same file again enrolls nobody new.
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: What happened to each address in the file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentImportResult'
+        '400':
+          description: The file is empty, has no email column, cannot be parsed, or has too many rows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Course is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /courses/{id}/enrollments/{user_id}:
     parameters:
       - $ref: '#/components/parameters/CourseId'
@@ -1160,7 +1209,7 @@ paths:
       description: Only the current Course owner or ADMIN may export the full class recap; visible students receive 403 and invisible users receive 404.
       responses:
         '200':
-          description: RFC 4180 CSV with header `name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at`; cells are protected against spreadsheet formula evaluation.
+          description: RFC 4180 CSV with header `name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at,latest_status`. The submission columns describe the best graded submission of the student (the newest one while none is graded), and latest_status is the status of the newest one. Cells are protected against spreadsheet formula evaluation.
           headers:
             Content-Disposition:
               schema:
@@ -2204,7 +2253,7 @@ components:
           type: boolean
     AssignmentResult:
       type: object
-      required: [user_id, name, email, submission_count, latest_submission]
+      required: [user_id, name, email, submission_count, latest_submission, best_submission]
       properties:
         user_id:
           type: integer
@@ -2216,10 +2265,18 @@ components:
         submission_count:
           type: integer
         latest_submission:
+          description: The newest submission that is not cancelled, or null when there is none.
           oneOf:
-            - $ref: '#/components/schemas/LatestSubmission'
+            - $ref: '#/components/schemas/RecapSubmission'
             - type: 'null'
-    LatestSubmission:
+        best_submission:
+          description: >-
+            The COMPLETED submission with the highest total_score (the newer one on a tie), which is
+            the one that counts for the grade. Null while no submission is graded.
+          oneOf:
+            - $ref: '#/components/schemas/RecapSubmission'
+            - type: 'null'
+    RecapSubmission:
       type: object
       required: [id, status, is_late, stale_grade, submitted_at]
       properties:
@@ -2240,6 +2297,37 @@ components:
         submitted_at:
           type: string
           format: date-time
+    EnrollmentImportResult:
+      type: object
+      required: [enrolled, already_enrolled, not_found, not_student, invalid]
+      properties:
+        enrolled:
+          type: integer
+          description: Students enrolled by this import.
+        already_enrolled:
+          type: integer
+          description: Students in the file who were enrolled before.
+        not_found:
+          type: array
+          items:
+            type: string
+          description: Addresses without an account.
+        not_student:
+          type: array
+          items:
+            type: string
+          description: Addresses of accounts that are not STUDENT.
+        invalid:
+          type: array
+          description: Cells that are not an email address (a value is cut to 100 characters).
+          items:
+            type: object
+            required: [line, value]
+            properties:
+              line:
+                type: integer
+              value:
+                type: string
     AssignmentRegradeResult:
       type: object
       required: [assignment_id, queued, skipped]
