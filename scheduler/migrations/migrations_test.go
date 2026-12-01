@@ -282,6 +282,12 @@ func TestConstraints(t *testing.T) {
 		{"total_score and max_score are set together",
 			`UPDATE submissions SET total_score = 20 WHERE id = 1`,
 			checkViolation},
+		{"an assignment has a known language",
+			`UPDATE assignments SET language = 'cobol' WHERE id = 1`,
+			checkViolation},
+		{"an assignment has a language",
+			`UPDATE assignments SET language = NULL WHERE id = 1`,
+			notNullViolation},
 		{"an assignment cannot forbid an unknown construct",
 			`UPDATE assignments SET forbidden_constructs = ARRAY['for', 'goto'] WHERE id = 1`,
 			checkViolation},
@@ -352,8 +358,8 @@ func TestCodeRulesDown(t *testing.T) {
 		t.Fatalf("RULE_VIOLATION is rejected: %v", err)
 	}
 
-	if err := m.Steps(-1); err != nil {
-		t.Fatalf("down one step: %v", err)
+	if err := m.Steps(-2); err != nil { // 000006, then 000005
+		t.Fatalf("down two steps: %v", err)
 	}
 	var status string
 	if err := conn.QueryRow(ctx, `SELECT status FROM results WHERE id = 1`).Scan(&status); err != nil || status != "FAILED" {
@@ -361,6 +367,52 @@ func TestCodeRulesDown(t *testing.T) {
 	}
 	if _, err := conn.Exec(ctx, `SELECT forbidden_names FROM assignments`); err == nil {
 		t.Fatal("the code rule columns survive the down migration")
+	}
+}
+
+// TestLanguageDown checks that going back before migration 000006 stops while an assignment is not Python,
+// rather than deleting it or relabelling it, and works once only Python ones are left.
+func TestLanguageDown(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Up(); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+
+	var lang string
+	if err := conn.QueryRow(ctx, `SELECT language FROM assignments WHERE id = 1`).Scan(&lang); err != nil || lang != "python" {
+		t.Fatalf("default language = %q, %v; want python", lang, err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'javascript' WHERE id = 1`); err != nil {
+		t.Fatalf("javascript is rejected: %v", err)
+	}
+
+	// golang-migrate reports the server's message as text, not as a *pgconn.PgError.
+	err := m.Steps(-1)
+	if err == nil || !strings.Contains(err.Error(), "assignment(s) are not Python") {
+		t.Fatalf("down with a javascript assignment: %v, want the refusal", err)
+	}
+	var n int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM assignments WHERE language = 'javascript'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the assignment must survive a refused down: %d, %v", n, err)
+	}
+
+	// golang-migrate marks the version dirty after a failed step; repair it the way an operator would.
+	if v, dirty, err := m.Version(); err != nil || !dirty {
+		t.Fatalf("version %d dirty %t, %v; want dirty", v, dirty, err)
+	}
+	if err := m.Force(6); err != nil {
+		t.Fatalf("force: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'python' WHERE id = 1`); err != nil {
+		t.Fatalf("back to python: %v", err)
+	}
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down once only Python is left: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT language FROM assignments`); err == nil {
+		t.Fatal("the language column survives the down migration")
 	}
 }
 

@@ -127,10 +127,10 @@ func (p *Pipeline) definition(ctx context.Context, c *Claim) (*harness.Definitio
 
 	var rules harness.CodeRules
 	err = tx.QueryRow(ctx, `
-		SELECT forbidden_constructs, forbidden_names FROM assignments WHERE id = $1`, c.AssignmentID,
-	).Scan(&rules.Constructs, &rules.Names)
+		SELECT forbidden_constructs, forbidden_names, language FROM assignments WHERE id = $1`, c.AssignmentID,
+	).Scan(&rules.Constructs, &rules.Names, &def.Language)
 	if err != nil {
-		return nil, fmt.Errorf("store: read code rules of assignment %d: %w", c.AssignmentID, err)
+		return nil, fmt.Errorf("store: read code rules and language of assignment %d: %w", c.AssignmentID, err)
 	}
 	if len(rules.Constructs) > 0 || len(rules.Names) > 0 {
 		def.CodeRules = &rules

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/language"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/ratelimit"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,6 +15,11 @@ import (
 var (
 	ErrNotFound       = errors.New("submission: not found")
 	ErrDeadlinePassed = errors.New("submission: deadline passed")
+
+	// ErrLanguageMismatch means the file does not have the extension of the assignment's language. The
+	// handler checks it before it stores the file; this is the same check made again under a lock, in case
+	// the language changed in between.
+	ErrLanguageMismatch = errors.New("submission: the file is not in the language of the assignment")
 )
 
 type Store struct {
@@ -105,20 +111,26 @@ func (s *Store) create(
 	}
 	defer tx.Rollback(ctx)
 
-	var title string
+	var title, lang string
 	var deadlineAt, lateUntilAt time.Time
+	// FOR SHARE: a lecturer changing the language takes the row for update, so the language read here
+	// is the one the submission is stored under (courses.Store.UpdateAssignment).
 	err = tx.QueryRow(ctx, `
-		SELECT a.title, a.deadline_at, a.late_until_at
+		SELECT a.title, a.deadline_at, a.late_until_at, a.language
 		FROM assignments a
 		WHERE a.id = $1 AND EXISTS (
 			SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.user_id = $2
 		)
-	`, assignmentID, userID).Scan(&title, &deadlineAt, &lateUntilAt)
+		FOR SHARE OF a
+	`, assignmentID, userID).Scan(&title, &deadlineAt, &lateUntilAt, &lang)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Submission{}, ErrNotFound
 	}
 	if err != nil {
 		return Submission{}, fmt.Errorf("submission: check assignment access: %w", err)
+	}
+	if !language.Matches(lang, filename) {
+		return Submission{}, ErrLanguageMismatch
 	}
 	useProvidedTime := !submittedAt.IsZero()
 	if !useProvidedTime {
@@ -158,6 +170,24 @@ func (s *Store) create(
 		return Submission{}, fmt.Errorf("submission: commit create: %w", err)
 	}
 	return submission, nil
+}
+
+// Language returns the language of an assignment the student is enrolled in, or ErrNotFound.
+func (s *Store) Language(ctx context.Context, userID, assignmentID int64) (string, error) {
+	var lang string
+	err := s.pool.QueryRow(ctx, `
+		SELECT a.language FROM assignments a
+		WHERE a.id = $1 AND EXISTS (
+			SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.user_id = $2
+		)
+	`, assignmentID, userID).Scan(&lang)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("submission: read assignment language: %w", err)
+	}
+	return lang, nil
 }
 
 func (s *Store) DeleteQueued(ctx context.Context, submissionID int64) (bool, error) {

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.compare import MatchMode
+from harness import languages
 from harness.rules import CONSTRUCTS, CodeRules, check_code
 from harness.runner import Limits, SandboxConfig, TestCaseResult, run_test_case
 from harness.verdict import InternalError, Verdict
@@ -34,6 +35,7 @@ class Definition:
     limits: Limits
     test_cases: tuple[CaseDefinition, ...]
     code_rules: CodeRules = CodeRules()
+    language: languages.Language = languages.DEFAULT
 
 
 def _require_int(data: Mapping[str, Any], key: str, minimum: int, where: str) -> int:
@@ -97,6 +99,16 @@ def _parse_rules(data: Any) -> CodeRules:
     return CodeRules(frozenset(constructs), frozenset(names))
 
 
+def _parse_language(value: Any) -> languages.Language:
+    """Read the optional language. Absent or null means python, as before migration 000006."""
+    if value is None:
+        return languages.DEFAULT
+    try:
+        return languages.get(value)
+    except ValueError as exc:
+        raise InternalError(f"definition.language: {exc}") from exc
+
+
 def parse_definition(data: Any) -> Definition:
     """Validate the decoded definition file and return it. Raises InternalError if invalid."""
     if not isinstance(data, dict):
@@ -115,7 +127,10 @@ def parse_definition(data: Any) -> Definition:
     if len({case.id for case in cases}) != len(cases):
         raise InternalError("definition lists the same test case id twice")
     rules = _parse_rules(data.get("code_rules"))
-    return Definition(submission_id, Limits.from_dict(limits), cases, rules)
+    language = _parse_language(data.get("language"))
+    if rules and language is not languages.PYTHON:
+        raise InternalError("definition.code_rules are only supported for python")
+    return Definition(submission_id, Limits.from_dict(limits), cases, rules, language)
 
 
 def load_definition(path: str) -> Definition:
@@ -216,6 +231,7 @@ def grade(
             case.input,
             case.expected_output,
             case.match_mode,
+            definition.language,
         )
         results.append(_result_dict(case, outcome))
     return {

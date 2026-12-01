@@ -1,4 +1,5 @@
 import { readCodeRules } from './codeRules.js'
+import { readLanguage } from './languages.js'
 import { apiRequest, throwApiError } from './client.js'
 
 const resourceLimitFields = [
@@ -38,6 +39,7 @@ function readAssignment(payload) {
     deadlineAt: payload.deadline_at,
     lateUntilAt: payload.late_until_at,
     codeRules: readCodeRules(payload.code_rules),
+    language: readLanguage(payload.language),
   }
 }
 

@@ -93,6 +93,27 @@ Ubuntu 24.04 (the campus server).
 
    The last command must print the usage line: it runs the Harness the way the backend does, as
    `grader` with an empty environment.
+
+   **JavaScript runtime (needed only for JavaScript assignments).** Node.js 24 LTS, from the
+   official tarball with its checksum, installed under `/usr/local` because `sandbox-exec` binds only
+   `/usr` into the sandbox and the Harness runs `/usr/local/bin/node`. Ubuntu 24.04's own `nodejs`
+   package is version 18, which has reached end of life. Use the release the project tested (the
+   version below is the one from 1 December 2026; look up the current Node 24 LTS on nodejs.org
+   when you install, and the command checks the download against `SHASUMS256.txt`):
+
+   ```sh
+   V=v24.23.0
+   curl -fsSLO https://nodejs.org/dist/$V/node-$V-linux-x64.tar.xz
+   curl -fsSLO https://nodejs.org/dist/$V/SHASUMS256.txt
+   grep " node-$V-linux-x64.tar.xz\$" SHASUMS256.txt | sha256sum -c -
+   sudo tar -xJf node-$V-linux-x64.tar.xz -C /usr/local --strip-components=1 --no-same-owner
+   /usr/local/bin/node -v
+   ```
+
+   This needs the `sandbox-exec` of step 4 built from a release that refuses `io_uring_setup` with
+   `ENOSYS`, because libuv calls it when it starts and a Node program is otherwise killed as a
+   `SECURITY_VIOLATION` (`sandbox/README.md`). Without Node on the host a JavaScript assignment
+   still saves, but every submission to it ends as `RUNTIME_ERROR`.
 8. **Unit and environment.** The environment file is owned by root with mode `0600`: systemd reads
    it before the service starts, so the service user needs no access. It never goes into the
    repository. The JWT secret is generated on the host and never leaves it. The variables are listed

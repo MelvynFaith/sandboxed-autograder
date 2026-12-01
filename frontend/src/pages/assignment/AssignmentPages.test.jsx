@@ -127,6 +127,13 @@ describe('problem page', () => {
     ).toHaveAttribute('href', '/assignments')
   })
 
+  it('names the language of the assignment on its problem page', async () => {
+    open('/assignments/assignment-3')
+
+    expect(await screen.findByRole('heading', { level: 1, name: /JavaScript/ })).toBeInTheDocument()
+    expect(screen.getByText(/Bahasa: JavaScript \(Node\.js 24\)/)).toBeInTheDocument()
+  })
+
   it('lists the code rules of an assignment that has them, and none otherwise', async () => {
     open('/assignments/assignment-2')
 
@@ -196,7 +203,9 @@ describe('submit view', () => {
   it('sends code typed in the editor as main.py', async () => {
     open('/assignments/assignment-1/submit')
 
-    expect(await screen.findByLabelText('Bahasa')).toHaveDisplayValue('Python 3 (standard library)')
+    expect(await screen.findByText(/Python 3, hanya standard library/)).toBeInTheDocument()
+    expect(screen.getByText(/ditetapkan dosen/)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
     await typeCode('n = int(input())\nprint(n * n)\n')
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
 
@@ -214,7 +223,7 @@ describe('submit view', () => {
     await screen.findByTestId('code-editor')
 
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Tulis kode Python sebelum mengirim.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Tulis kode Python 3 sebelum mengirim.')
 
     // 128 Ki two-byte characters: under 256 Ki characters, over 256 KiB as UTF-8.
     await typeCode('é'.repeat(131073))
@@ -226,7 +235,7 @@ describe('submit view', () => {
   it('sends a chosen .py file and refuses other files', async () => {
     open('/assignments/assignment-1/submit')
     fireEvent.click(await screen.findByRole('radio', { name: 'Unggah berkas .py' }))
-    const input = screen.getByLabelText('Berkas kode Python')
+    const input = screen.getByLabelText('Berkas kode Python 3')
 
     fireEvent.change(input, { target: { files: [new File(['x'], 'notes.txt')] } })
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
@@ -240,12 +249,47 @@ describe('submit view', () => {
     expect(submitSubmission).toHaveBeenCalledWith('assignment-1', file)
   })
 
+  it('sends code for a JavaScript assignment as main.js', async () => {
+    open('/assignments/assignment-3/submit')
+
+    expect(await screen.findByText(/JavaScript \(Node\.js 24\), hanya modul bawaan Node\.js/)).toBeInTheDocument()
+    expect(await screen.findByTestId('code-editor')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Tulis kode JavaScript (Node.js) sebelum mengirim.')
+
+    await typeCode('console.log(1)\n')
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
+    const [assignmentId, upload] = submitSubmission.mock.calls[0]
+    expect(assignmentId).toBe('assignment-3')
+    expect(upload.name).toBe('main.js')
+    expect(await upload.text()).toBe('console.log(1)\n')
+  })
+
+  it('accepts only .js files for a JavaScript assignment', async () => {
+    open('/assignments/assignment-3/submit')
+    fireEvent.click(await screen.findByRole('radio', { name: 'Unggah berkas .js' }))
+    const input = screen.getByLabelText('Berkas kode JavaScript (Node.js)')
+    expect(input).toHaveAttribute('accept', '.js')
+
+    fireEvent.change(input, { target: { files: [new File(['print(1)'], 'solusi.py')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Pilih berkas dengan ekstensi .js.')
+    expect(submitSubmission).not.toHaveBeenCalled()
+
+    const file = new File(['console.log(9)'], 'solusi.JS')
+    fireEvent.change(input, { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
+    expect(submitSubmission).toHaveBeenCalledWith('assignment-3', file)
+  })
+
   it('counts down after a rate-limit refusal', async () => {
     const refusal = new Error('Tunggu setidaknya 30 detik sebelum mengirim submission berikutnya.')
     refusal.retryAfter = 30
     submitSubmission.mockRejectedValueOnce(refusal)
     open('/assignments/assignment-1/submit')
-    await screen.findByLabelText('Bahasa')
+    await screen.findByTestId('code-editor')
 
     await typeCode('print(1)\n')
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))

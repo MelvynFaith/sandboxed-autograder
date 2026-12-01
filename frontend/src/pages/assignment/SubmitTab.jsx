@@ -1,21 +1,20 @@
 import { lazy, Suspense, useEffect, useId, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { MAX_FILE_SIZE, submitSubmission } from '../../api/submissions.js'
+import { languageOf } from '../../api/languages.js'
 import SubmissionStatus from '../../components/SubmissionStatus.jsx'
 
 // CodeMirror is the largest part of the bundle; it loads only when this view is opened.
 const CodeEditor = lazy(() => import('../../components/CodeEditor.jsx'))
-
-const EDITOR_FILENAME = 'main.py'
 
 // Size in bytes as the server counts it: the UTF-8 encoding of the text.
 function utf8Size(text) {
   return new TextEncoder().encode(text).length
 }
 
-function checkCode(code) {
+function checkCode(code, language) {
   if (!code.trim()) {
-    return 'Tulis kode Python sebelum mengirim.'
+    return `Tulis kode ${language.label} sebelum mengirim.`
   }
   if (utf8Size(code) > MAX_FILE_SIZE) {
     return 'Ukuran kode maksimal 256 KB.'
@@ -23,12 +22,12 @@ function checkCode(code) {
   return ''
 }
 
-function checkFile(file) {
+function checkFile(file, language) {
   if (!file) {
-    return 'Pilih berkas Python sebelum mengirim.'
+    return `Pilih berkas ${language.label} sebelum mengirim.`
   }
-  if (!file.name.toLowerCase().endsWith('.py')) {
-    return 'Pilih berkas dengan ekstensi .py.'
+  if (!file.name.toLowerCase().endsWith(language.extension)) {
+    return `Pilih berkas dengan ekstensi ${language.extension}.`
   }
   if (file.size > MAX_FILE_SIZE) {
     return 'Ukuran berkas maksimal 256 KB.'
@@ -49,11 +48,12 @@ function useCountdown(until) {
   return Math.max(0, Math.ceil((until - now) / 1000))
 }
 
-// Send code for this assignment, typed in the editor or chosen as a .py file. Both reach the API as
-// a .py file upload (FR-04), so the server applies the same size, deadline and rate-limit checks.
+// Send code for this assignment, typed in the editor or chosen as a file of the assignment's language.
+// Both reach the API as a file upload (FR-04), so the server applies the same size, deadline and
+// rate-limit checks. The language is the lecturer's choice; the student does not pick it.
 function SubmitTab() {
   const { assignment, windowState } = useOutletContext()
-  const languageId = useId()
+  const language = languageOf(assignment.language)
   const fileInputId = useId()
   const [source, setSource] = useState('editor')
   const [code, setCode] = useState('')
@@ -74,14 +74,14 @@ function SubmitTab() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    const problem = source === 'editor' ? checkCode(code) : checkFile(file)
+    const problem = source === 'editor' ? checkCode(code, language) : checkFile(file, language)
     if (problem) {
       setMessage({ type: 'failure', text: problem })
       return
     }
 
     const upload = source === 'editor'
-      ? new File([code], EDITOR_FILENAME, { type: 'text/x-python' })
+      ? new File([code], language.editorFilename, { type: language.mime })
       : file
     setIsSubmitting(true)
     setMessage(null)
@@ -119,18 +119,11 @@ function SubmitTab() {
           Deadline sudah lewat. Kode yang dikirim sekarang tetap dinilai, tetapi ditandai terlambat.
         </p>
       )}
-      <div>
-        <label className="mb-1 block font-medium" htmlFor={languageId}>
-          Bahasa
-        </label>
-        <select
-          className="w-full max-w-xs rounded-md border border-line-strong bg-surface p-2"
-          defaultValue="python3"
-          id={languageId}
-        >
-          <option value="python3">Python 3 (standard library)</option>
-        </select>
-      </div>
+      <p>
+        <span className="font-medium">Bahasa: </span>
+        {language.description}
+        <span className="text-muted"> (ditetapkan dosen)</span>
+      </p>
 
       <fieldset>
         <legend className="mb-1 font-medium">Sumber kode</legend>
@@ -153,22 +146,28 @@ function SubmitTab() {
               type="radio"
               value="file"
             />
-            Unggah berkas .py
+            Unggah berkas {language.extension}
           </label>
         </div>
       </fieldset>
 
       {source === 'editor' ? (
         <Suspense fallback={<p className="text-muted">Memuat editor...</p>}>
-          <CodeEditor label="Kode Python" onChange={setCode} value={code} />
+          <CodeEditor
+            key={language.value}
+            label={`Kode ${language.label}`}
+            language={language.value}
+            onChange={setCode}
+            value={code}
+          />
         </Suspense>
       ) : (
         <div>
           <label className="mb-1 block font-medium" htmlFor={fileInputId}>
-            Berkas kode Python
+            Berkas kode {language.label}
           </label>
           <input
-            accept=".py"
+            accept={language.extension}
             className="block w-full min-w-0 rounded-md border border-line-strong bg-surface p-2"
             id={fileInputId}
             onChange={(event) => {
@@ -177,7 +176,9 @@ function SubmitTab() {
             }}
             type="file"
           />
-          <p className="mt-1 text-sm text-muted">Berkas .py, maksimal 256 KB.</p>
+          <p className="mt-1 text-sm text-muted">
+            Berkas {language.extension}, maksimal 256 KB.
+          </p>
         </div>
       )}
 

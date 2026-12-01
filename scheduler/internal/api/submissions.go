@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/language"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/queue"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/ratelimit"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/submissions"
@@ -79,9 +80,19 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 	}
 	fileHeader := fileHeaders[0]
 	filename := filepath.Base(strings.ReplaceAll(fileHeader.Filename, "\\", "/"))
+	lang, err := a.submissions.Language(r.Context(), user.ID, assignmentID)
+	if errors.Is(err, submissions.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
+		return
+	}
+	if err != nil {
+		internalError(w, "read assignment language", err)
+		return
+	}
+	ext, _ := language.Extension(lang)
 	if filename == "." || filename == "" || strings.ContainsRune(filename, '\x00') ||
-		!utf8.ValidString(filename) || !strings.EqualFold(filepath.Ext(filename), ".py") {
-		writeError(w, http.StatusBadRequest, "invalid_file", "Berkas submission harus memiliki ekstensi .py.")
+		!utf8.ValidString(filename) || !language.Matches(lang, filename) {
+		writeError(w, http.StatusBadRequest, "invalid_file", "Berkas submission harus memiliki ekstensi "+ext+" untuk assignment ini.")
 		return
 	}
 
@@ -105,7 +116,7 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 		return
 	}
 
-	uploaded, err := os.CreateTemp(a.codeDir, "submission-*.py")
+	uploaded, err := os.CreateTemp(a.codeDir, "submission-*"+ext)
 	if err != nil {
 		internalError(w, "create submission file", err)
 		return
@@ -162,6 +173,10 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 		}
 		if errors.Is(err, submissions.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
+			return
+		}
+		if errors.Is(err, submissions.ErrLanguageMismatch) {
+			writeError(w, http.StatusConflict, "language_changed", "Bahasa assignment berubah saat berkas diunggah; unggah ulang berkas dengan ekstensi yang sesuai.")
 			return
 		}
 		if errors.Is(err, submissions.ErrDeadlinePassed) {

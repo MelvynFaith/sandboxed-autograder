@@ -157,6 +157,7 @@ describe('lecturer assignment pages', () => {
         deadline_at: deadlineAt,
         late_until_at: lateUntilAt,
         code_rules: { constructs: [], names: [] },
+        language: 'python',
       },
       {
         cpu_time_ms: 1000,
@@ -245,6 +246,52 @@ describe('lecturer assignment pages', () => {
 
     await screen.findByText('Assignment berhasil diperbarui.')
     expect(updateLecturerAssignment.mock.lastCall[1].code_rules).toEqual({ constructs: [], names: [] })
+  }, 15_000)
+
+  it('lets the lecturer pick the language, and sends no code rules for JavaScript', async () => {
+    setUser()
+    render(<App />)
+    await fillAssignmentForm()
+    const select = screen.getByLabelText('Bahasa pemrograman')
+    expect(select).toHaveValue('python')
+    expect(screen.getByRole('group', { name: 'Konstruksi yang dilarang' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Perulangan for/ }))
+
+    fireEvent.change(select, { target: { value: 'javascript' } })
+    expect(screen.getByText(/berkas \.js untuk soal ini/)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Konstruksi yang dilarang' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Nama yang dilarang')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+
+    await screen.findByRole('heading', { name: 'Tambah test case' })
+    const payload = createLecturerAssignment.mock.calls[0][1]
+    expect(payload.language).toBe('javascript')
+    expect(payload.code_rules).toEqual({ constructs: [], names: [] })
+  }, 15_000)
+
+  it('shows the language of an existing assignment in the form', async () => {
+    setUser()
+    const javascript = {
+      id: 'assignment-1',
+      courseId: 'course-1',
+      title: 'Latihan Algoritma',
+      description: 'Latihan dasar',
+      deadlineAt,
+      lateUntilAt,
+      codeRules: { constructs: [], names: [] },
+      language: 'javascript',
+    }
+    getAssignment.mockResolvedValue(javascript)
+    updateLecturerAssignment.mockResolvedValue(javascript)
+    render(<App />)
+    await fillAssignmentForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+    await screen.findByRole('heading', { name: 'Tambah test case' })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
+    await screen.findByRole('heading', { name: 'Ubah assignment' })
+    expect(screen.getByLabelText('Bahasa pemrograman')).toHaveValue('javascript')
+    expect(screen.queryByRole('group', { name: 'Konstruksi yang dilarang' })).not.toBeInTheDocument()
   }, 15_000)
 
   it('rejects non-positive resource limits', async () => {
@@ -342,6 +389,7 @@ describe('lecturer assignment pages', () => {
       deadline_at: deadlineAt,
       late_until_at: lateUntilAt,
       code_rules: { constructs: [], names: [] },
+      language: 'python',
     })
     expect(updateResourceLimit).toHaveBeenCalledTimes(2)
     expect(updateResourceLimit).toHaveBeenLastCalledWith('assignment-1', {

@@ -14,6 +14,9 @@ status mapping, scoring) and WBS 4.2 (integration with the sandbox).
 - Read the assignment definition (test cases, resource limits, match modes) from the file path the
   worker passes in.
 - Run test cases sequentially. Never run student code outside `sandbox-exec`.
+- Run the student's file in the assignment's language: `python` (`/usr/bin/python3`, standard library only)
+  or `javascript` (`/usr/local/bin/node`, built-in modules only), chosen by the `language` field of the
+  definition (absent means `python`).
 - Compare output with `EXACT` or `WHITESPACE_INSENSITIVE` matching.
 - Map sandbox outcomes to verdicts: `PASSED`, `FAILED`, `TIMEOUT`, `MEMORY_LIMIT_EXCEEDED`,
   `RUNTIME_ERROR`, `SYNTAX_ERROR`, `SECURITY_VIOLATION`, `RULE_VIOLATION`.
@@ -27,6 +30,7 @@ status mapping, scoring) and WBS 4.2 (integration with the sandbox).
 |---|---|
 | `harness/compare.py` | `MatchMode` and `outputs_match()` |
 | `harness/verdict.py` | `Verdict`, `classify()` (sandbox report to verdict), `InternalError` |
+| `harness/languages.py` | `Language` table (`python`, `javascript`): command, syntax and memory error detection, error line |
 | `harness/rules.py` | `CodeRules`, `check_code()` (forbidden constructs and names, FR-07) |
 | `harness/runner.py` | Builds the `sandbox-exec` command and runs one test case |
 | `harness/grade.py` | Reads the definition file, runs every test case, builds the report |

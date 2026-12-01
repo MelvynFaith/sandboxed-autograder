@@ -4,6 +4,7 @@ import { getTestCases } from '../../api/testcases.js'
 import AssignmentDescription from '../../components/AssignmentDescription.jsx'
 import CopyButton from '../../components/CopyButton.jsx'
 import { describeCodeRules, hasCodeRules } from '../../api/codeRules.js'
+import { languageOf } from '../../api/languages.js'
 import { describeLimits } from './assignmentInfo.js'
 
 const matchModeNotes = {
@@ -65,8 +66,8 @@ function ProblemTab() {
           ))}
         </dl>
         <p className="mt-2 text-sm text-muted">
-          Bahasa: Python 3, hanya standard library. Input dibaca dari stdin, keluaran ditulis ke
-          stdout.
+          Bahasa: {languageOf(assignment.language).description}. Input dibaca dari stdin, keluaran
+          ditulis ke stdout.
         </p>
       </section>
 
