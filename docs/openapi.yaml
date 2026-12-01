@@ -1209,7 +1209,7 @@ paths:
       description: Only the current Course owner or ADMIN may export the full class recap; visible students receive 403 and invisible users receive 404.
       responses:
         '200':
-          description: RFC 4180 CSV with header `name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at`; cells are protected against spreadsheet formula evaluation.
+          description: RFC 4180 CSV with header `name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at,latest_status`. The submission columns describe the best graded submission of the student (the newest one while none is graded), and latest_status is the status of the newest one. Cells are protected against spreadsheet formula evaluation.
           headers:
             Content-Disposition:
               schema:
@@ -2219,7 +2219,7 @@ components:
           type: boolean
     AssignmentResult:
       type: object
-      required: [user_id, name, email, submission_count, latest_submission]
+      required: [user_id, name, email, submission_count, latest_submission, best_submission]
       properties:
         user_id:
           type: integer
@@ -2231,10 +2231,18 @@ components:
         submission_count:
           type: integer
         latest_submission:
+          description: The newest submission that is not cancelled, or null when there is none.
           oneOf:
-            - $ref: '#/components/schemas/LatestSubmission'
+            - $ref: '#/components/schemas/RecapSubmission'
             - type: 'null'
-    LatestSubmission:
+        best_submission:
+          description: >-
+            The COMPLETED submission with the highest total_score (the newer one on a tie), which is
+            the one that counts for the grade. Null while no submission is graded.
+          oneOf:
+            - $ref: '#/components/schemas/RecapSubmission'
+            - type: 'null'
+    RecapSubmission:
       type: object
       required: [id, status, is_late, stale_grade, submitted_at]
       properties:

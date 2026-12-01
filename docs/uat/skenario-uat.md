@@ -137,7 +137,11 @@ hentikan UAT backend tanpa menjalankan migrasi/server dan tandai bukti sebagai
    jangan mengganti test case/database dengan SQL atau curl.
 7. **Rekap dan CSV:** buka rekap dari navigasi UI dan unduh CSV menggunakan
    tombol **Unduh CSV**. Periksa nama berkas, header, 10 baris mahasiswa, dan
-   skor akhir; cocokkan isinya dengan rekap.
+   skor akhir; cocokkan isinya dengan rekap. Rekap dan CSV menghitung skor
+   tertinggi dari submission seorang mahasiswa (submission yang lebih baru
+   menang bila skornya sama); kolom `latest_status` menyebut status submission
+   terbarunya. Karena tiap mahasiswa UAT mengirim satu berkas, kolom itu sama
+   dengan `status`.
    - Bukti: simpan CSV hasil unduhan sebagai artefak lokal UAT dan catat hash
      serta jumlah baris. Jangan menambahkan token ke URL.
 

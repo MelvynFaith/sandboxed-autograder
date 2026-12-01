@@ -104,6 +104,58 @@ afterEach(() => {
 })
 
 describe('RecapPage', () => {
+  it('counts the best graded submission and names what the newest one is doing', async () => {
+    getAssignmentRecap.mockResolvedValue({
+      ...recap,
+      items: [
+        {
+          userId: '1',
+          name: 'Ayu Lestari',
+          email: 'ayu@example.test',
+          submissionCount: 3,
+          latestSubmission: {
+            id: '31',
+            status: 'QUEUED',
+            totalScore: null,
+            maxScore: null,
+            isLate: false,
+            staleGrade: false,
+            submittedAt: '2026-10-06T03:30:00Z',
+          },
+          bestSubmission: {
+            id: '29',
+            status: 'COMPLETED',
+            totalScore: 90,
+            maxScore: 100,
+            isLate: true,
+            staleGrade: false,
+            submittedAt: '2026-10-04T03:30:00Z',
+          },
+        },
+      ],
+    })
+    setUser()
+    render(<App />)
+
+    expect(await screen.findByRole('columnheader', { name: 'Nilai tertinggi' })).toBeInTheDocument()
+    const row = within(rowOf('Ayu Lestari'))
+    expect(row.getByText('90 / 100')).toBeInTheDocument()
+    expect(row.getByText('Selesai')).toBeInTheDocument()
+    expect(row.getByText('Terlambat')).toBeInTheDocument()
+    expect(row.getByText('Terbaru: Antre')).toBeInTheDocument()
+    expect(row.getByRole('link', { name: 'Laporan Ayu Lestari' })).toHaveAttribute(
+      'href',
+      '/submissions/29/report',
+    )
+    expect(row.getByRole('link', { name: 'Kode Ayu Lestari' })).toHaveAttribute(
+      'href',
+      '/submissions/29/code',
+    )
+
+    fireEvent.click(row.getByRole('button', { name: 'Nilai ulang Ayu Lestari' }))
+    await waitFor(() => expect(regradeSubmission).toHaveBeenCalledWith('29'))
+  })
+
   it('sums up the page and explains stale grades', async () => {
     setUser()
     render(<App />)

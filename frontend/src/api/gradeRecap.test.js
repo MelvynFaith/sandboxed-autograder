@@ -41,6 +41,15 @@ const recapPayload = {
         stale_grade: true,
         submitted_at: '2026-10-04T03:30:00Z',
       },
+      best_submission: {
+        id: 9,
+        status: 'COMPLETED',
+        total_score: 95,
+        max_score: 100,
+        is_late: false,
+        stale_grade: false,
+        submitted_at: '2026-10-03T03:30:00Z',
+      },
     },
     {
       user_id: 2,
@@ -48,6 +57,7 @@ const recapPayload = {
       email: 'budi@example.test',
       submission_count: 0,
       latest_submission: null,
+      best_submission: null,
     },
   ],
   page: 2,
@@ -83,8 +93,28 @@ describe('getAssignmentRecap', () => {
         staleGrade: true,
         submittedAt: '2026-10-04T03:30:00Z',
       },
+      bestSubmission: {
+        id: '9',
+        status: 'COMPLETED',
+        totalScore: 95,
+        maxScore: 100,
+        isLate: false,
+        staleGrade: false,
+        submittedAt: '2026-10-03T03:30:00Z',
+      },
     })
     expect(result.items[1].latestSubmission).toBeNull()
+    expect(result.items[1].bestSubmission).toBeNull()
+  })
+
+  it('treats a missing best_submission as none and rejects a malformed one', async () => {
+    const { best_submission: _omitted, ...withoutBest } = recapPayload.items[0]
+    stubFetch({ ok: true, json: async () => ({ ...recapPayload, items: [withoutBest] }) })
+    expect((await getAssignmentRecap('4', { page: 2, pageSize: 10 })).items[0].bestSubmission).toBeNull()
+
+    const malformed = { ...recapPayload.items[0], best_submission: { id: 9, status: 'DONE' } }
+    stubFetch({ ok: true, json: async () => ({ ...recapPayload, items: [malformed] }) })
+    await expect(getAssignmentRecap('4')).rejects.toThrow('tidak sesuai format')
   })
 
   it('accepts a latest submission that has no scores yet', async () => {
