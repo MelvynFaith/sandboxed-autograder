@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- HTTPS for the Nginx site (`infra/nginx/autograder-tls.conf`): TLS 1.2 and 1.3 on port 443, port 80 redirects and answers certificate renewals, and a loopback listener keeps the smoke test working on the host. `infra/README.md` has the steps, the checks and the way back; the plain HTTP file stays the starting point of a new install.
 - Repository scaffolding: README, MIT license, contribution guide, security policy, and component
   directories.
 - GitHub Actions CI. Each component's jobs activate once that component contains code.
