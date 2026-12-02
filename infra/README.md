@@ -11,7 +11,7 @@ the same scripts and differ only in their `.env` file, database, and domain.
 **Status:** the AppArmor profile, the systemd unit, the install steps, a smoke test, a daily
 database backup, the expiry of old submission files and the Nginx site that serves the dashboard
 exist, and the backend runs on the campus server from these steps. The Nginx site is plain HTTP
-only; HTTPS waits for a DNS name. On 12 Nov 2026 it was installed on the campus server (Ubuntu's
+only until the steps under [HTTPS](#https) are done. On 12 Nov 2026 it was installed on the campus server (Ubuntu's
 Nginx 1.24) from step 11, where the site answered as the checks of that step expect and the smoke
 test passed through it. The same day, from a phone on mobile data (outside the campus network, SRS
 risk R10), the login page and `/healthz` answered over HTTP. Everything under
@@ -230,9 +230,9 @@ Ubuntu 24.04 (the campus server).
     ```
 
     Open the host's address in a browser from another network to prove the site is reachable from
-    outside the campus (SRS risk R10, Bagian 13.2 step 11). The site is plain HTTP until there is a
-    DNS name: passwords and tokens cross the network unencrypted, so use only test or throwaway
-    passwords until [HTTPS](#https) is in place. To publish a new dashboard build, repeat the
+    outside the campus (SRS risk R10, Bagian 13.2 step 11). The site is plain HTTP until
+    [HTTPS](#https) is in place: passwords and tokens cross the network unencrypted, so use only test
+    or throwaway passwords until then. To publish a new dashboard build, repeat the
     `scp` and the `rm`/`cp` lines; no reload is needed.
 
 ### Backend environment
@@ -577,21 +577,57 @@ or `make -C sandbox SANITIZE=1 BUILD_DIR=build/asan BIN=sandbox-exec-asan`.
 
 ## HTTPS
 
-Not done: it needs a DNS name for the host, and there is none yet. When there is one (`NAME` below),
-issue a certificate with the webroot challenge the site already answers, then switch the site over
-by following the lines marked `TLS` in `infra/nginx/autograder.conf`:
+Needs the DNS name of the host (`NAME` below) to resolve to the host's public address, and port 80
+to be reachable from the internet, because Let's Encrypt checks the name over HTTP. Check both before
+anything else:
 
 ```sh
-sudo apt install certbot
-sudo install -d /var/www/letsencrypt
-sudo certbot certonly --webroot -w /var/www/letsencrypt -d NAME --deploy-hook 'systemctl reload nginx'
+getent hosts NAME
+curl -s -o /dev/null -w '%{http_code}
+' http://NAME/healthz    # 200
 ```
 
-Edit `/etc/nginx/sites-available/autograder` (the `listen` and `server_name` lines, the certificate
-paths, and the second server that redirects port 80), run `sudo nginx -t && sudo systemctl reload
-nginx`, and allow port 443 in the firewall. `certbot renew --dry-run` checks the renewal. If the
-campus network administrators issue a certificate instead, point `ssl_certificate` and
-`ssl_certificate_key` at theirs.
+If the campus network blocks port 80 from outside, ask the network administrators to open it, or to
+issue a certificate themselves (then skip the certbot lines and point `ssl_certificate` and
+`ssl_certificate_key` in the file below at theirs).
+
+1. Install certbot and issue the certificate with the webroot challenge that the site already
+   answers. certbot asks for an e-mail address for expiry notices and for the terms:
+
+   ```sh
+   sudo apt install certbot
+   sudo install -d /var/www/letsencrypt
+   sudo certbot certonly --webroot -w /var/www/letsencrypt -d NAME --deploy-hook 'systemctl reload nginx'
+   ```
+
+2. Switch the site to `infra/nginx/autograder-tls.conf`, which has `NAME` in several places. `sed`
+   puts the name in, so the repository never holds it, and `nginx -t` checks the result before the
+   reload. Keep the old site file until the test passes:
+
+   ```sh
+   sudo cp /etc/nginx/sites-available/autograder /etc/nginx/sites-available/autograder.plain
+   sed 's/NAME/the-real-name/g' infra/nginx/autograder-tls.conf | sudo tee /etc/nginx/sites-available/autograder >/dev/null
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo ufw allow 443/tcp
+   ```
+
+3. Check it from the host and from another network:
+
+   ```sh
+   curl -sI https://NAME/healthz | head -3                       # HTTP/2 200 or HTTP/1.1 200
+   curl -sI http://NAME/ | grep -i '^location'                  # https://NAME/
+   curl -s http://127.0.0.1/healthz                             # still answers for the smoke test
+   sudo certbot renew --dry-run
+   ```
+
+   Then run the smoke test through the loopback listener as before
+   (`API=http://127.0.0.1 infra/smoke-test.sh`, then `clean`), and log in from a browser.
+
+To go back, copy `autograder.plain` over `/etc/nginx/sites-available/autograder`, run
+`sudo nginx -t && sudo systemctl reload nginx`, and keep the certificate for the next try. A browser
+that has seen the Strict-Transport-Security header keeps using HTTPS for its `max-age`, one day to
+begin with. Raise the header to a year (`31536000`) in both Nginx files once the site has worked
+for a week.
 
 ## Not started
 
