@@ -7,7 +7,7 @@ import AssignmentForm from './AssignmentForm.jsx'
 import { useFeedback } from './useFeedback.js'
 
 function SettingsTab() {
-  const { assignment, limits, onSaved } = useOutletContext()
+  const { assignment, onSaved } = useOutletContext()
   const navigate = useNavigate()
   const { error, success, revision, setError, setSuccess } = useFeedback()
   const [isConfirming, setIsConfirming] = useState(false)
@@ -30,9 +30,8 @@ function SettingsTab() {
       <FormFeedback announcementKey={revision} error={error} success={success} />
       <AssignmentForm
         assignment={assignment}
-        limits={limits}
-        onSaved={(saved, savedLimits) => {
-          onSaved(saved, savedLimits)
+        onSaved={(saved) => {
+          onSaved(saved)
           setSuccess('Assignment berhasil diperbarui.')
         }}
         setError={setError}

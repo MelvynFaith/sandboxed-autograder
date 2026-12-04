@@ -22,6 +22,7 @@ describe('getAssignments', () => {
         description: 'Deskripsi',
         deadline_at: '2026-10-12T16:59:00Z',
         late_until_at: '2026-10-13T16:59:00Z',
+        question_count: 2,
       },
     ]
     const fetchMock = vi.fn().mockResolvedValue({
@@ -40,8 +41,7 @@ describe('getAssignments', () => {
         lateUntilAt: '2026-10-13T16:59:00Z',
         kind: 'GRADED',
         maxAttempts: null,
-        codeRules: { constructs: [], names: [] },
-        language: 'python',
+        questionCount: 2,
       },
     ])
     expect(fetchMock).toHaveBeenCalledWith(
@@ -100,8 +100,7 @@ describe('getAssignment', () => {
       lateUntilAt: '2026-10-13T16:59:00Z',
       kind: 'GRADED',
       maxAttempts: null,
-      codeRules: { constructs: [], names: [] },
-      language: 'python',
+      questionCount: 0,
     })
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/assignments/7')
   })

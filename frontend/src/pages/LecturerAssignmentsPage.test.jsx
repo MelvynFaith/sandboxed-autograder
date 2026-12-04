@@ -6,10 +6,14 @@ import { getAssignment } from '../api/assignments.js'
 import {
   createLecturerAssignment,
   deleteLecturerAssignment,
-  getResourceLimit,
   updateLecturerAssignment,
-  updateResourceLimit,
 } from '../api/lecturerAssignments.js'
+import {
+  getQuestionResourceLimit,
+  getQuestions,
+  updateQuestion,
+  updateQuestionResourceLimit,
+} from '../api/questions.js'
 import {
   createTestCase,
   deleteTestCase,
@@ -30,10 +34,28 @@ vi.mock('../api/assignments.js', async (importOriginal) => ({
 vi.mock('../api/lecturerAssignments.js', () => ({
   createLecturerAssignment: vi.fn(),
   deleteLecturerAssignment: vi.fn(),
-  getResourceLimit: vi.fn(),
   updateLecturerAssignment: vi.fn(),
-  updateResourceLimit: vi.fn(),
 }))
+
+vi.mock('../api/questions.js', () => ({
+  createQuestion: vi.fn(),
+  deleteQuestion: vi.fn(),
+  getQuestionResourceLimit: vi.fn(),
+  getQuestions: vi.fn(),
+  updateQuestion: vi.fn(),
+  updateQuestionResourceLimit: vi.fn(),
+}))
+
+// The one question of the assignment that the tests open; its id is the one the test-case calls use.
+const question = {
+  id: 'question-1',
+  questionId: 'question-1',
+  position: 1,
+  title: 'Latihan Algoritma',
+  description: 'Latihan dasar',
+  language: 'python',
+  codeRules: { constructs: [], names: [] },
+}
 
 vi.mock('../api/testcases.js', () => ({
   createTestCase: vi.fn(),
@@ -110,13 +132,14 @@ beforeEach(() => {
     deadlineAt,
     lateUntilAt,
   })
-  createTestCase.mockResolvedValue({ id: 'testcase-1', assignmentId: 'assignment-1' })
+  createTestCase.mockResolvedValue({ id: 'testcase-1', questionId: 'question-1' })
+  getQuestions.mockResolvedValue([question])
   exportTestCasesYaml.mockResolvedValue({
     blob: new Blob(['schema_version: 1\n']),
-    filename: 'testcases-assignment-1.yaml',
+    filename: 'testcases-question-1.yaml',
   })
   getTestCases.mockResolvedValue([])
-  getResourceLimit.mockResolvedValue({
+  getQuestionResourceLimit.mockResolvedValue({
     cpu_time_ms: 1000,
     memory_mb: 64,
     max_processes: 4,
@@ -125,7 +148,8 @@ beforeEach(() => {
     tmpfs_size_mb: 32,
   })
   importTestCasesYaml.mockResolvedValue({ created: 2, updated: 1 })
-  updateResourceLimit.mockResolvedValue({})
+  updateQuestionResourceLimit.mockResolvedValue({})
+  updateQuestion.mockResolvedValue(question)
   updateLecturerAssignment.mockResolvedValue({
     id: 'assignment-1',
     courseId: 'course-1',
@@ -212,16 +236,16 @@ describe('lecturer assignment pages', () => {
         tmpfs_size_mb: 32,
       },
     )
-    expect(updateResourceLimit).not.toHaveBeenCalled()
+    expect(updateQuestionResourceLimit).not.toHaveBeenCalled()
     const status = await screen.findByRole('status')
     await waitFor(() => expect(status).toHaveFocus())
     expect(window.location.pathname).toBe('/lecturer/assignments/assignment-1/testcases')
 
-    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Pengaturan' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Ubah assignment' })).toBeInTheDocument()
       expect(screen.getByLabelText('Judul')).toHaveValue('Latihan Algoritma')
-      expect(screen.getByLabelText('Ukuran tmpfs (MB)')).toHaveValue(32)
+      expect(screen.queryByLabelText('Ukuran tmpfs (MB)')).not.toBeInTheDocument()
     })
   }, 15_000)
 
@@ -260,36 +284,24 @@ describe('lecturer assignment pages', () => {
     expect(createLecturerAssignment).not.toHaveBeenCalled()
   })
 
-  it('fills the code rules of an existing assignment back into the form and can clear them', async () => {
+  it('fills the code rules of a question back into its form and can clear them', async () => {
     setUser()
-    const withRules = {
-      id: 'assignment-1',
-      courseId: 'course-1',
-      title: 'Latihan Algoritma',
-      description: 'Latihan dasar',
-      deadlineAt,
-      lateUntilAt,
-      codeRules: { constructs: ['while'], names: ['eval', 'map'] },
-    }
-    getAssignment.mockResolvedValue(withRules)
-    updateLecturerAssignment.mockResolvedValue(withRules)
+    getQuestions.mockResolvedValue([{ ...question, codeRules: { constructs: ['while'], names: ['eval', 'map'] } }])
+    window.history.pushState({}, '', '/lecturer/assignments/assignment-1/questions?courseId=course-1')
     render(<App />)
-    await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Tambah test case' })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
-    await screen.findByRole('heading', { name: 'Ubah assignment' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Ubah soal 1' }))
+    await screen.findByRole('button', { name: 'Simpan soal' })
     expect(screen.getByRole('checkbox', { name: /^Perulangan while/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Perulangan for/ })).not.toBeChecked()
     expect(screen.getByLabelText('Nama yang dilarang')).toHaveValue('eval, map')
 
     fireEvent.click(screen.getByRole('checkbox', { name: /^Perulangan while/ }))
     fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Simpan perubahan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan soal' }))
 
-    await screen.findByText('Assignment berhasil diperbarui.')
-    expect(updateLecturerAssignment.mock.lastCall[1].code_rules).toEqual({ constructs: [], names: [] })
+    await screen.findByText('Soal berhasil diperbarui.')
+    expect(updateQuestion.mock.lastCall[1].code_rules).toEqual({ constructs: [], names: [] })
   }, 15_000)
 
   it('lets the lecturer pick the language, and sends no code rules for JavaScript', async () => {
@@ -328,29 +340,15 @@ describe('lecturer assignment pages', () => {
     expect(payload.code_rules).toEqual({ constructs: [], names: [] })
   }, 15_000)
 
-  it('shows the language of an existing assignment in the form', async () => {
+  it('shows the language of an existing question in its form', async () => {
     setUser()
-    const javascript = {
-      id: 'assignment-1',
-      courseId: 'course-1',
-      title: 'Latihan Algoritma',
-      description: 'Latihan dasar',
-      deadlineAt,
-      lateUntilAt,
-      codeRules: { constructs: [], names: [] },
-      language: 'javascript',
-    }
-    getAssignment.mockResolvedValue(javascript)
-    updateLecturerAssignment.mockResolvedValue(javascript)
+    getQuestions.mockResolvedValue([{ ...question, language: 'javascript' }])
+    window.history.pushState({}, '', '/lecturer/assignments/assignment-1/questions?courseId=course-1')
     render(<App />)
-    await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Tambah test case' })
 
-    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
-    await screen.findByRole('heading', { name: 'Ubah assignment' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Ubah soal 1' }))
+    await screen.findByRole('button', { name: 'Simpan soal' })
     expect(screen.getByLabelText('Bahasa pemrograman')).toHaveValue('javascript')
-    expect(screen.queryByRole('group', { name: 'Konstruksi yang dilarang' })).not.toBeInTheDocument()
   }, 15_000)
 
   it('warns about the memory and process limits Node.js needs, only for a Node.js language', async () => {
@@ -368,29 +366,17 @@ describe('lecturer assignment pages', () => {
 
   it('puts the saved language back in the select after the server refuses a change', async () => {
     setUser()
-    const javascript = {
-      id: 'assignment-1',
-      courseId: 'course-1',
-      title: 'Latihan Algoritma',
-      description: 'Latihan dasar',
-      deadlineAt,
-      lateUntilAt,
-      codeRules: { constructs: [], names: [] },
-      language: 'javascript',
-    }
-    getAssignment.mockResolvedValue(javascript)
-    updateLecturerAssignment.mockRejectedValue(
+    getQuestions.mockResolvedValue([{ ...question, language: 'javascript' }])
+    updateQuestion.mockRejectedValue(
       Object.assign(new Error('Bahasa tidak dapat diubah setelah ada submission.'), { status: 409 }),
     )
+    window.history.pushState({}, '', '/lecturer/assignments/assignment-1/questions?courseId=course-1')
     render(<App />)
-    await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Tambah test case' })
-    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
-    await screen.findByRole('heading', { name: 'Ubah assignment' })
 
+    fireEvent.click(await screen.findByRole('button', { name: 'Ubah soal 1' }))
+    await screen.findByRole('button', { name: 'Simpan soal' })
     fireEvent.change(screen.getByLabelText('Bahasa pemrograman'), { target: { value: 'typescript' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Simpan perubahan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan soal' }))
 
     await screen.findByText('Bahasa tidak dapat diubah setelah ada submission.')
     expect(screen.getByLabelText('Bahasa pemrograman')).toHaveValue('javascript')
@@ -461,49 +447,38 @@ describe('lecturer assignment pages', () => {
     expect(updateLecturerAssignment).not.toHaveBeenCalled()
   })
 
-  it('edits an assignment and then its resource limits, retrying a failed limit save', async () => {
+  it('edits the assignment settings, then a question limit, retrying a failed limit save', async () => {
     setUser()
-    updateResourceLimit
-      .mockRejectedValueOnce(new Error('Resource limit gagal disimpan.'))
-      .mockResolvedValueOnce({})
+    window.history.pushState({}, '', '/lecturer/assignments/assignment-1?courseId=course-1')
     render(<App />)
-    await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByText('Assignment berhasil dibuat.')
 
-    fireEvent.click(screen.getByRole('link', { name: 'Soal dan pengaturan' }))
-    await screen.findByRole('heading', { name: 'Ubah assignment' })
-    fireEvent.change(screen.getByLabelText('Batas waktu CPU (ms)'), {
-      target: { value: '2000' },
-    })
+    fireEvent.change(await screen.findByLabelText('Judul'), { target: { value: 'Latihan Lanjutan' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan perubahan' }))
+    await screen.findByText('Assignment berhasil diperbarui.')
+    expect(updateLecturerAssignment).toHaveBeenLastCalledWith(
+      'assignment-1',
+      expect.objectContaining({ title: 'Latihan Lanjutan' }),
+    )
+    // Questions own their language and code rules: the assignment payload carries neither.
+    expect(updateLecturerAssignment.mock.lastCall[1]).not.toHaveProperty('code_rules')
+    expect(updateLecturerAssignment.mock.lastCall[1]).not.toHaveProperty('language')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Resource limit gagal disimpan.')
-    expect(screen.getByRole('heading', { name: 'Ubah assignment' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Simpan perubahan' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Soal' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ubah soal 1' }))
+    await screen.findByRole('button', { name: 'Simpan soal' })
+    fireEvent.change(screen.getByLabelText('Batas waktu CPU (ms)'), { target: { value: '2000' } })
+    updateQuestionResourceLimit.mockRejectedValueOnce(new Error('Batas sumber daya gagal disimpan.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan soal' }))
+    await screen.findByText('Batas sumber daya gagal disimpan.')
 
-    expect(await screen.findByText('Assignment berhasil diperbarui.')).toBeInTheDocument()
-    expect(createLecturerAssignment).toHaveBeenCalledTimes(1)
-    expect(updateLecturerAssignment).toHaveBeenCalledTimes(2)
-    expect(updateLecturerAssignment).toHaveBeenLastCalledWith('assignment-1', {
-      title: 'Latihan Algoritma',
-      description: 'Latihan dasar',
-      deadline_at: deadlineAt,
-      kind: 'GRADED',
-      late_until_at: lateUntilAt,
-      code_rules: { constructs: [], names: [] },
-      language: 'python',
-    })
-    expect(updateResourceLimit).toHaveBeenCalledTimes(2)
-    expect(updateResourceLimit).toHaveBeenLastCalledWith('assignment-1', {
-      cpu_time_ms: 2000,
-      memory_mb: 64,
-      max_processes: 4,
-      timeout_s: 5,
-      max_output_bytes: 1048576,
-      tmpfs_size_mb: 32,
-    })
-  })
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan soal' }))
+    await screen.findByText('Soal berhasil diperbarui.')
+    expect(updateQuestionResourceLimit).toHaveBeenCalledTimes(2)
+    expect(updateQuestionResourceLimit).toHaveBeenLastCalledWith(
+      'question-1',
+      expect.objectContaining({ cpu_time_ms: 2000 }),
+    )
+  }, 15_000)
 
   it('rejects tmpfs limits that exceed the memory constraint', async () => {
     setUser()
@@ -570,7 +545,7 @@ describe('lecturer assignment pages', () => {
       'role',
       'status',
     )
-    expect(createTestCase).toHaveBeenCalledWith('assignment-1', {
+    expect(createTestCase).toHaveBeenCalledWith('question-1', {
       external_id: 'tc_01',
       input: '2 3',
       expected_output: '5',
@@ -584,7 +559,7 @@ describe('lecturer assignment pages', () => {
     setUser()
     createTestCase.mockResolvedValue({
       id: 'testcase-1',
-      assignmentId: 'assignment-1',
+      questionId: 'question-1',
       externalId: 'tc_01',
       input: '1',
       expectedOutput: '1',
@@ -608,7 +583,7 @@ describe('lecturer assignment pages', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tambah test case' }))
 
     expect(await screen.findByText('Test case berhasil ditambahkan.')).toBeInTheDocument()
-    expect(createTestCase).toHaveBeenCalledWith('assignment-1', expect.objectContaining({
+    expect(createTestCase).toHaveBeenCalledWith('question-1', expect.objectContaining({
       external_id: '',
       weight: 1,
     }))
@@ -620,7 +595,7 @@ describe('lecturer assignment pages', () => {
     setUser()
     createTestCase.mockResolvedValue({
       id: 'testcase-1',
-      assignmentId: 'assignment-1',
+      questionId: 'question-1',
       externalId: 'tc_01',
       input: '3',
       expectedOutput: '9',
@@ -638,7 +613,7 @@ describe('lecturer assignment pages', () => {
     fireEvent.change(screen.getByLabelText('Bobot'), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tambah test case' }))
     await screen.findByText('Test case berhasil ditambahkan.')
-    expect(createTestCase).toHaveBeenLastCalledWith('assignment-1', expect.objectContaining({
+    expect(createTestCase).toHaveBeenLastCalledWith('question-1', expect.objectContaining({
       expected_output: '9',
       match_mode: 'WHITESPACE_INSENSITIVE',
     }))
@@ -652,7 +627,7 @@ describe('lecturer assignment pages', () => {
     fireEvent.change(screen.getByLabelText('Mode pencocokan output'), { target: { value: 'EXACT' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tambah test case' }))
     await waitFor(() => expect(createTestCase).toHaveBeenCalledTimes(2))
-    expect(createTestCase).toHaveBeenLastCalledWith('assignment-1', expect.objectContaining({
+    expect(createTestCase).toHaveBeenLastCalledWith('question-1', expect.objectContaining({
       expected_output: '9\n',
       match_mode: 'EXACT',
     }))
@@ -687,7 +662,7 @@ describe('lecturer assignment pages', () => {
     setUser()
     createTestCase.mockResolvedValue({
       id: 'testcase-1',
-      assignmentId: 'assignment-1',
+      questionId: 'question-1',
       externalId: 'tc_01',
       input: '1',
       expectedOutput: '1',
@@ -697,7 +672,7 @@ describe('lecturer assignment pages', () => {
     })
     updateTestCase.mockResolvedValue({
       id: 'testcase-1',
-      assignmentId: 'assignment-1',
+      questionId: 'question-1',
       externalId: 'tc_01',
       input: '2',
       expectedOutput: '2',
@@ -746,14 +721,14 @@ describe('lecturer assignment pages', () => {
     expect(screen.queryByRole('rowheader', { name: 'tc_01' })).not.toBeInTheDocument()
   })
 
-  it('shows the language of each assignment in the list', async () => {
+  it('shows the question count of each assignment in the list', async () => {
     setUser()
     window.history.pushState({}, '', '/lecturer/assignments')
     render(<App />)
 
     const table = await screen.findByRole('table', { name: 'Assignment pada Course yang dipilih' })
-    expect(within(table).getByRole('columnheader', { name: 'Bahasa' })).toBeInTheDocument()
-    expect(within(table).getAllByText('Python 3').length).toBeGreaterThan(0)
+    expect(within(table).getByRole('columnheader', { name: 'Soal' })).toBeInTheDocument()
+    expect(within(table).getByText('2 soal')).toBeInTheDocument()
   })
 
   it('confirms assignment deletion and supports Escape to dismiss the dialog', async () => {
@@ -790,7 +765,7 @@ describe('lecturer assignment pages', () => {
     render(<App />)
     await fillAssignmentForm()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Test case — Latihan Algoritma' })
+    await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan Algoritma' })
 
     const document = 'schema_version: 1\ntest_cases: []\n'
     const file = new File([document], 'testcases.yaml', { type: 'application/yaml' })
@@ -803,7 +778,7 @@ describe('lecturer assignment pages', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Impor YAML selesai: 2 dibuat, 1 diperbarui.',
     )
-    expect(importTestCasesYaml).toHaveBeenCalledWith('assignment-1', document)
+    expect(importTestCasesYaml).toHaveBeenCalledWith('question-1', document)
 
     importTestCasesYaml.mockRejectedValueOnce(
       new Error('test_cases[0].weight harus berupa bilangan positif.'),
@@ -827,7 +802,7 @@ describe('lecturer assignment pages', () => {
     render(<App />)
     await fillAssignmentForm()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Test case — Latihan Algoritma' })
+    await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan Algoritma' })
 
     const createObjectURL = vi.fn(() => 'blob:yaml-export')
     const revokeObjectURL = vi.fn()
@@ -841,7 +816,7 @@ describe('lecturer assignment pages', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Test case berhasil diekspor sebagai YAML.',
     )
-    expect(exportTestCasesYaml).toHaveBeenCalledWith('assignment-1')
+    expect(exportTestCasesYaml).toHaveBeenCalledWith('question-1')
     expect(anchorClick).toHaveBeenCalledOnce()
     expect(createObjectURL).toHaveBeenCalledOnce()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:yaml-export')
@@ -852,7 +827,7 @@ describe('lecturer assignment pages', () => {
     render(<App />)
     await fillAssignmentForm()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Test case — Latihan Algoritma' })
+    await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan Algoritma' })
 
     const file = new File([new Uint8Array(1024 * 1024 + 1)], 'too-large.yaml')
     fireEvent.change(screen.getByLabelText('Berkas YAML (maksimal 1 MiB)'), {

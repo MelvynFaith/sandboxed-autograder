@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { getAssignment } from '../../api/assignments.js'
-import { getResourceLimit } from '../../api/lecturerAssignments.js'
+import { getQuestions } from '../../api/questions.js'
 import DeadlineTime from '../../components/DeadlineTime.jsx'
 import KindBadge from '../../components/KindBadge.jsx'
 import { dateFormatter } from '../../components/submissionLabels.js'
@@ -33,9 +33,9 @@ function AssignmentLayout() {
 
   useEffect(() => {
     let isCurrent = true
-    Promise.all([getAssignment(assignmentId), getResourceLimit(assignmentId)])
-      .then(([assignment, limits]) => {
-        if (isCurrent) setLoaded({ id: assignmentId, assignment, limits })
+    Promise.all([getAssignment(assignmentId), getQuestions(assignmentId)])
+      .then(([assignment, questions]) => {
+        if (isCurrent) setLoaded({ id: assignmentId, assignment, questions })
       })
       .catch((error) => {
         if (isCurrent) setLoaded({ id: assignmentId, error: error.message })
@@ -46,7 +46,7 @@ function AssignmentLayout() {
   }, [assignmentId])
 
   const current = loaded.id === assignmentId ? loaded : {}
-  const { assignment = null, limits = null } = current
+  const { assignment = null, questions = [] } = current
   const loadError = current.error ?? ''
 
   const windowState = assignment ? submissionWindow(assignment, now) : null
@@ -112,7 +112,7 @@ function AssignmentLayout() {
             ))}
           </nav>
           <Suspense fallback={<p className="mt-6 text-muted">Memuat...</p>}>
-            <Outlet context={{ assignment, limits, windowState }} />
+            <Outlet context={{ assignment, questions, windowState }} />
           </Suspense>
         </>
       )}

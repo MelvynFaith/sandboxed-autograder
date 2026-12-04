@@ -9,7 +9,8 @@ import {
   getCoursesPage,
 } from '../api/courses.js'
 import { getAssignment, getAssignments } from '../api/assignments.js'
-import { createLecturerAssignment, getResourceLimit } from '../api/lecturerAssignments.js'
+import { createLecturerAssignment } from '../api/lecturerAssignments.js'
+import { getQuestions } from '../api/questions.js'
 import { createTestCase, getTestCases } from '../api/testcases.js'
 import { downloadRecapCsv, getAssignmentRecap } from '../api/gradeRecap.js'
 
@@ -31,9 +32,16 @@ vi.mock('../api/assignments.js', () => ({
 vi.mock('../api/lecturerAssignments.js', () => ({
   createLecturerAssignment: vi.fn(),
   deleteLecturerAssignment: vi.fn(),
-  getResourceLimit: vi.fn(),
   updateLecturerAssignment: vi.fn(),
-  updateResourceLimit: vi.fn(),
+}))
+
+vi.mock('../api/questions.js', () => ({
+  createQuestion: vi.fn(),
+  deleteQuestion: vi.fn(),
+  getQuestionResourceLimit: vi.fn(),
+  getQuestions: vi.fn(),
+  updateQuestion: vi.fn(),
+  updateQuestionResourceLimit: vi.fn(),
 }))
 
 vi.mock('../api/testcases.js', () => ({
@@ -126,7 +134,15 @@ beforeEach(() => {
     deadlineAt: '2026-10-12T16:59:00.000Z',
     lateUntilAt: '2026-10-13T16:59:00.000Z',
   })
-  getResourceLimit.mockResolvedValue({})
+  getQuestions.mockResolvedValue([{
+    id: 'question-1',
+    assignmentId: 'assignment-1',
+    position: 1,
+    title: 'Latihan UAT',
+    description: 'Latihan alur dosen',
+    language: 'python',
+    codeRules: { constructs: [], names: [] },
+  }])
   getTestCases.mockResolvedValue([])
   createLecturerAssignment.mockResolvedValue({
     id: 'assignment-1',
@@ -138,7 +154,7 @@ beforeEach(() => {
   })
   createTestCase.mockResolvedValue({
     id: 'testcase-1',
-    assignmentId: 'assignment-1',
+    questionId: 'question-1',
     externalId: 'tc_01',
     input: '1',
     expectedOutput: '2',
@@ -192,11 +208,11 @@ describe('lecturer workflow navigation', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Buat assignment' }))
     await fillAssignmentForm()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    expect(await screen.findByRole('heading', { name: 'Test case — Latihan UAT' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan UAT' })).toBeInTheDocument()
 
-    createTestCase.mockImplementation(async (_assignmentId, payload) => ({
+    createTestCase.mockImplementation(async (_questionId, payload) => ({
       id: `testcase-${payload.external_id}`,
-      assignmentId: 'assignment-1',
+      questionId: 'question-1',
       externalId: payload.external_id,
       input: payload.input,
       expectedOutput: payload.expected_output,
@@ -220,7 +236,7 @@ describe('lecturer workflow navigation', () => {
       await waitFor(() => expect(screen.getByLabelText('Input')).toHaveValue(''))
     }
     expect(screen.getByRole('rowheader', { name: 'tc_05' })).toBeInTheDocument()
-    expect(createTestCase).toHaveBeenCalledWith('assignment-1', expect.objectContaining({
+    expect(createTestCase).toHaveBeenCalledWith('question-1', expect.objectContaining({
       input: '1\n',
       expected_output: '2\n',
       weight: 1,
@@ -276,11 +292,11 @@ describe('lecturer workflow navigation', () => {
     fireEvent.click(await screen.findByRole('link', { name: 'Buat assignment' }))
     await fillAssignmentForm()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Test case — Latihan UAT' })
+    await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan UAT' })
 
-    createTestCase.mockImplementation(async (_assignmentId, payload) => ({
+    createTestCase.mockImplementation(async (_questionId, payload) => ({
       id: `testcase-${payload.external_id}`,
-      assignmentId: 'assignment-1',
+      questionId: 'question-1',
       externalId: payload.external_id,
       input: payload.input,
       expectedOutput: payload.expected_output,

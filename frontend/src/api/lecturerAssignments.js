@@ -1,16 +1,5 @@
 import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
-import { readCodeRules } from './codeRules.js'
-import { readLanguage } from './languages.js'
 import { apiRequest, throwApiError } from './client.js'
-
-const resourceLimitFields = [
-  'cpu_time_ms',
-  'memory_mb',
-  'max_processes',
-  'timeout_s',
-  'max_output_bytes',
-  'tmpfs_size_mb',
-]
 
 function isIdentifier(value) {
   return typeof value === 'string' || typeof value === 'number'
@@ -35,13 +24,13 @@ function readAssignment(payload) {
     title: payload.title,
     description: payload.description,
     ...readSchedule(payload),
-    codeRules: readCodeRules(payload.code_rules),
-    language: readLanguage(payload.language),
+    questionCount: Number.isInteger(payload.question_count) ? payload.question_count : 0,
   }
 }
 
-// An assignment always has exactly one ResourceLimit (SRS 7.1): the API creates both in one
-// transaction and rejects a body without `resource_limit`.
+// The body carries the assignment fields and the first question's language, code rules and
+// resource limits: the API creates both in one transaction (SRS 7.1) and rejects a body without
+// `resource_limit`. Later questions are added through questions.js.
 export async function createLecturerAssignment(courseId, assignment, resourceLimit) {
   let payload
 
@@ -69,8 +58,8 @@ export async function createLecturerAssignment(courseId, assignment, resourceLim
   return readAssignment(payload)
 }
 
-// The body holds only the assignment fields; the API rejects unknown fields such as `course_id`.
-// Resource limits change through updateResourceLimit.
+// The body holds only the assignment fields. The API rejects language and code_rules here (they
+// belong to a question) and rejects unknown fields such as `course_id`.
 export async function updateLecturerAssignment(assignmentId, assignment) {
   let payload
   if (import.meta.env.VITE_USE_MOCK === 'true') {
@@ -99,48 +88,4 @@ export async function deleteLecturerAssignment(assignmentId) {
   if (!response.ok) {
     await throwApiError(response, `Gagal menghapus assignment (${response.status}).`)
   }
-}
-
-export async function updateResourceLimit(assignmentId, resourceLimit) {
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return resourceLimit
-  }
-  const response = await apiRequest(
-    `/assignments/${encodeURIComponent(assignmentId)}/resource-limit`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(resourceLimit),
-    },
-  )
-  if (!response.ok) {
-    await throwApiError(response, `Gagal memperbarui batas sumber daya (${response.status}).`)
-  }
-  return response.json()
-}
-
-export async function getResourceLimit(assignmentId) {
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return {
-      cpu_time_ms: 1000,
-      memory_mb: 128,
-      max_processes: 4,
-      timeout_s: 5,
-      max_output_bytes: 65536,
-      tmpfs_size_mb: 64,
-    }
-  }
-  const response = await apiRequest(
-    `/assignments/${encodeURIComponent(assignmentId)}/resource-limit`,
-  )
-  if (!response.ok) {
-    await throwApiError(response, `Gagal memuat batas sumber daya (${response.status}).`)
-  }
-  const limits = await response.json()
-  if (
-    resourceLimitFields.some((name) => !Number.isFinite(limits?.[name]) || limits[name] <= 0)
-  ) {
-    throw new Error('Respons batas sumber daya tidak sesuai format yang diharapkan.')
-  }
-  return limits
 }

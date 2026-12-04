@@ -4,12 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App.jsx'
 import { getAssignment, getAssignments } from '../../api/assignments.js'
 import { getCourses } from '../../api/courses.js'
-import { getResourceLimit } from '../../api/lecturerAssignments.js'
+import { getQuestions } from '../../api/questions.js'
 import { getTestCases } from '../../api/testcases.js'
 
 vi.mock('../../api/assignments.js', () => ({ getAssignment: vi.fn(), getAssignments: vi.fn() }))
 vi.mock('../../api/courses.js', () => ({ getCourses: vi.fn() }))
-vi.mock('../../api/lecturerAssignments.js', () => ({ getResourceLimit: vi.fn() }))
+vi.mock('../../api/questions.js', () => ({ getQuestions: vi.fn() }))
 vi.mock('../../api/testcases.js', () => ({ getTestCases: vi.fn() }))
 
 const assignment = {
@@ -35,14 +35,15 @@ beforeEach(() => {
   getAssignment.mockResolvedValue(assignment)
   getAssignments.mockResolvedValue([assignment])
   getCourses.mockResolvedValue([{ id: '3', code: 'CS101', name: 'Algoritma', term: '2026' }])
-  getResourceLimit.mockResolvedValue({
-    cpu_time_ms: 1000,
-    memory_mb: 64,
-    max_processes: 4,
-    timeout_s: 5,
-    max_output_bytes: 1048576,
-    tmpfs_size_mb: 32,
-  })
+  getQuestions.mockResolvedValue([{
+    id: '21',
+    assignmentId: '7',
+    position: 1,
+    title: 'Deret Fibonacci',
+    description: 'Hitung deret.',
+    language: 'python',
+    codeRules: { constructs: [], names: [] },
+  }])
   getTestCases.mockResolvedValue([])
 })
 
@@ -52,14 +53,18 @@ afterEach(() => {
 })
 
 describe('lecturer assignment layout', () => {
-  it('shows the title, the deadlines and three tabs that keep the course in the address', async () => {
+  it('shows the title, the deadlines and four tabs that keep the course in the address', async () => {
     setUser('dosen')
     window.history.pushState({}, '', '/lecturer/assignments/7?courseId=3')
     render(<App />)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Deret Fibonacci' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('navigation', { name: 'Bagian assignment' }))
-    expect(tabs.getByRole('link', { name: 'Soal dan pengaturan' })).toHaveAttribute('aria-current', 'page')
+    expect(tabs.getByRole('link', { name: 'Pengaturan' })).toHaveAttribute('aria-current', 'page')
+    expect(tabs.getByRole('link', { name: 'Soal' })).toHaveAttribute(
+      'href',
+      '/lecturer/assignments/7/questions?courseId=3',
+    )
     expect(tabs.getByRole('link', { name: 'Test case' })).toHaveAttribute(
       'href',
       '/lecturer/assignments/7/testcases?courseId=3',
@@ -75,7 +80,7 @@ describe('lecturer assignment layout', () => {
     ).toHaveAttribute('href', '/lecturer/assignments?courseId=3')
 
     fireEvent.click(tabs.getByRole('link', { name: 'Test case' }))
-    expect(await screen.findByRole('heading', { name: 'Test case — Deret Fibonacci' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Test case — soal 1: Deret Fibonacci' })).toBeInTheDocument()
     expect(tabs.getByRole('link', { name: 'Test case' })).toHaveAttribute('aria-current', 'page')
   })
 

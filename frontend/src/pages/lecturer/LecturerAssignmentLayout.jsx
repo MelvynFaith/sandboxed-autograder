@@ -1,13 +1,14 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { getAssignment } from '../../api/assignments.js'
-import { getResourceLimit } from '../../api/lecturerAssignments.js'
+import { getQuestions } from '../../api/questions.js'
 import DeadlineTime from '../../components/DeadlineTime.jsx'
 import KindBadge from '../../components/KindBadge.jsx'
 import { dateFormatter } from '../../components/submissionLabels.js'
 
 const tabs = [
-  { to: '.', label: 'Soal dan pengaturan', end: true },
+  { to: '.', label: 'Pengaturan', end: true },
+  { to: 'questions', label: 'Soal' },
   { to: 'testcases', label: 'Test case' },
   { to: 'recap', label: 'Rekap nilai' },
 ]
@@ -32,9 +33,9 @@ function LecturerAssignmentLayout() {
 
   useEffect(() => {
     let isCurrent = true
-    Promise.all([getAssignment(assignmentId), getResourceLimit(assignmentId)])
-      .then(([assignment, limits]) => {
-        if (isCurrent) setLoaded({ id: assignmentId, assignment, limits })
+    Promise.all([getAssignment(assignmentId), getQuestions(assignmentId)])
+      .then(([assignment, questions]) => {
+        if (isCurrent) setLoaded({ id: assignmentId, assignment, questions })
       })
       .catch((error) => {
         if (isCurrent) setLoaded({ id: assignmentId, error: error.message })
@@ -45,11 +46,18 @@ function LecturerAssignmentLayout() {
   }, [assignmentId])
 
   const current = loaded.id === assignmentId ? loaded : {}
-  const { assignment = null, limits = null } = current
+  const { assignment = null, questions = [] } = current
   const loadError = current.error ?? ''
 
-  function handleSaved(saved, savedLimits) {
-    setLoaded({ id: assignmentId, assignment: saved, limits: savedLimits })
+  function handleSaved(saved) {
+    setLoaded((previous) => (previous.id === assignmentId ? { ...previous, assignment: saved } : previous))
+  }
+
+  // Questions change on their own page; the list is read again after each change.
+  function reloadQuestions() {
+    return getQuestions(assignmentId).then((list) => {
+      setLoaded((previous) => (previous.id === assignmentId ? { ...previous, questions: list } : previous))
+    })
   }
 
   return (
@@ -119,7 +127,14 @@ function LecturerAssignmentLayout() {
           </nav>
           <div className="mt-6">
             <Suspense fallback={<p className="text-muted">Memuat...</p>}>
-              <Outlet context={{ assignment, limits, onSaved: handleSaved }} />
+              <Outlet
+                context={{
+                  assignment,
+                  questions,
+                  onSaved: handleSaved,
+                  onQuestionsChanged: reloadQuestions,
+                }}
+              />
             </Suspense>
           </div>
         </>

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useOutletContext } from 'react-router-dom'
-import { getResourceLimit } from '../../api/lecturerAssignments.js'
 import {
   createTestCase,
   deleteTestCase,
@@ -25,11 +24,14 @@ const emptyTestCase = {
 }
 
 function TestCasesTab() {
-  const { assignment, onSaved } = useOutletContext()
+  const { questions } = useOutletContext()
   const location = useLocation()
   const { error, success, revision, setError, setSuccess } = useFeedback(
     location.state?.notice ?? '',
   )
+  // Test cases belong to one question; the picker chooses which question this tab works on.
+  const [questionId, setQuestionId] = useState(questions[0]?.id ?? null)
+  const question = questions.find((entry) => entry.id === questionId) ?? questions[0] ?? null
   const [testCases, setTestCases] = useState([])
   const [editingTestCaseId, setEditingTestCaseId] = useState(null)
   const [testCaseForm, setTestCaseForm] = useState(emptyTestCase)
@@ -44,8 +46,9 @@ function TestCasesTab() {
   const hiddenCount = testCases.filter((testCase) => testCase.hidden).length
 
   useEffect(() => {
+    if (questionId === null) return undefined
     let isCurrent = true
-    getTestCases(assignment.id)
+    getTestCases(questionId)
       .then((results) => {
         if (isCurrent) setTestCases(results)
       })
@@ -55,9 +58,18 @@ function TestCasesTab() {
     return () => {
       isCurrent = false
     }
-    // setError only sets state; the test cases are loaded once per assignment.
+    // setError only sets state; the test cases are loaded once per question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assignment.id])
+  }, [questionId])
+
+  function chooseQuestion(event) {
+    setQuestionId(event.target.value)
+    setTestCases([])
+    setEditingTestCaseId(null)
+    setTestCaseForm(emptyTestCase)
+    setError('')
+    setSuccess('')
+  }
 
   async function saveTestCase(event) {
     event.preventDefault()
@@ -72,7 +84,7 @@ function TestCasesTab() {
     try {
       const savedTestCase = editingTestCaseId
         ? await updateTestCase(editingTestCaseId, payload)
-        : await createTestCase(assignment.id, payload)
+        : await createTestCase(questionId, payload)
       setTestCases((current) =>
         current.some((entry) => entry.id === savedTestCase.id)
           ? current.map((entry) => (entry.id === savedTestCase.id ? savedTestCase : entry))
@@ -91,7 +103,7 @@ function TestCasesTab() {
     setSuccess('')
     setIsExportingYaml(true)
     try {
-      const { blob, filename } = await exportTestCasesYaml(assignment.id)
+      const { blob, filename } = await exportTestCasesYaml(questionId)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -110,25 +122,20 @@ function TestCasesTab() {
 
   async function importTestCases(event) {
     event.preventDefault()
-    if (!yamlFile || !assignment) return
+    if (!yamlFile || !question) return
 
     setError('')
     setSuccess('')
     setIsImportingYaml(true)
     try {
-      const result = await importTestCasesYaml(assignment.id, await yamlFile.text())
+      const result = await importTestCasesYaml(questionId, await yamlFile.text())
       setYamlFile(null)
       if (yamlFileInput.current) {
         yamlFileInput.current.value = ''
       }
       setSuccess(`Impor YAML selesai: ${result.created} dibuat, ${result.updated} diperbarui.`)
       try {
-        const [updatedTestCases, updatedLimits] = await Promise.all([
-          getTestCases(assignment.id),
-          getResourceLimit(assignment.id),
-        ])
-        setTestCases(updatedTestCases)
-        onSaved(assignment, updatedLimits)
+        setTestCases(await getTestCases(questionId))
       } catch (refreshError) {
         setError(`YAML berhasil diimpor, tetapi data terbaru gagal dimuat: ${refreshError.message}`)
       }
@@ -180,10 +187,27 @@ function TestCasesTab() {
     <div className="space-y-6">
       <FormFeedback announcementKey={revision} error={error} success={success} />
       <section aria-labelledby="testcases-title" className="space-y-6">
+        {questions.length > 1 && (
+          <div>
+            <label className="mb-1 block font-medium" htmlFor="testcase-question">Soal</label>
+            <select
+              className="w-full max-w-md rounded-md border border-line-strong bg-surface p-2"
+              id="testcase-question"
+              onChange={chooseQuestion}
+              value={questionId ?? ''}
+            >
+              {questions.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  Soal {entry.position}: {entry.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold" id="testcases-title">
-              Test case — {assignment.title}
+              Test case — soal {question.position}: {question.title}
             </h2>
             <p className="mt-1 text-sm text-muted">
               {testCases.length} test case, {hiddenCount} tersembunyi. Nilai maksimum{' '}
@@ -207,7 +231,7 @@ function TestCasesTab() {
         ) : (
           <div className="overflow-x-auto rounded-lg border border-line bg-surface">
             <table className="w-full border-collapse text-left text-sm">
-              <caption className="sr-only">Test case assignment ini</caption>
+              <caption className="sr-only">Test case soal ini</caption>
               <thead>
                 <tr className="border-b border-line-strong">
                   <th className={tableCell} scope="col">ID</th>

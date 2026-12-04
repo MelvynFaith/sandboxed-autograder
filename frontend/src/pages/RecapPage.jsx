@@ -16,12 +16,13 @@ import FocusTrapDialog from '../components/FocusTrapDialog.jsx'
 import ScoreMeter from '../components/ScoreMeter.jsx'
 
 const regradableStatuses = new Set(['COMPLETED', 'FAILED'])
-
-// The submission that counts for a student: the best graded one, or the newest while none is graded.
-function countedSubmission(row) {
-  return row.bestSubmission ?? row.latestSubmission
-}
+const pendingStatuses = new Set(['QUEUED', 'RUNNING'])
 const POLL_INTERVAL_MS = 2000
+
+// The best graded submission of one question of a student, or null while none is graded.
+function bestOf(row, questionId) {
+  return row.questions.find((cell) => cell.questionId === questionId)?.bestSubmission ?? null
+}
 
 function RegradeAllConfirmation({ isBusy, onConfirm, onDismiss, returnFocusRef }) {
   const titleId = 'regrade-all-confirmation-title'
@@ -62,6 +63,61 @@ function RegradeAllConfirmation({ isBusy, onConfirm, onDismiss, returnFocusRef }
   )
 }
 
+// One question's cell for a student: the score of the best graded submission to it, with its
+// report, code and regrade actions.
+function QuestionCell({ busyRegradeId, name, onRegrade, submission }) {
+  if (!submission) {
+    return <span className="text-muted">Belum dinilai</span>
+  }
+  return (
+    <>
+      <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
+        {formatScore(submission.totalScore, submission.maxScore)}
+        <ScoreMeter max={submission.maxScore} total={submission.totalScore} />
+      </span>
+      <span className="mt-1 flex flex-wrap gap-2">
+        {submission.isLate && (
+          <span className="rounded-md bg-attention-tint px-2 py-0.5 text-xs font-medium text-attention">
+            Terlambat
+          </span>
+        )}
+        {submission.staleGrade && (
+          <span className="rounded-md bg-danger-tint px-2 py-0.5 text-xs font-medium text-danger">
+            Nilai usang
+          </span>
+        )}
+      </span>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Link
+          aria-label={`Laporan ${name}`}
+          className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised"
+          to={`/submissions/${encodeURIComponent(submission.id)}/report`}
+        >
+          Laporan
+        </Link>
+        <Link
+          aria-label={`Kode ${name}`}
+          className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised"
+          to={`/submissions/${encodeURIComponent(submission.id)}/code`}
+        >
+          Kode
+        </Link>
+        {regradableStatuses.has(submission.status) && (
+          <button
+            aria-label={`Nilai ulang ${name}`}
+            className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised disabled:opacity-60"
+            disabled={busyRegradeId === submission.id}
+            onClick={() => onRegrade(submission, name)}
+            type="button"
+          >
+            {busyRegradeId === submission.id ? 'Menjadwalkan...' : 'Nilai ulang'}
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+
 function RecapPage() {
   const { assignmentId } = useParams()
   const [recap, setRecap] = useState(null)
@@ -82,8 +138,11 @@ function RecapPage() {
   const isPollingRegrades = regradePollingScope === pollingScope
   const loadKey = `${assignmentId}:${page}:${reloadKey}`
   const rows = recap?.items ?? []
+  const questions = recap?.questions ?? []
   const submittedCount = rows.filter((row) => row.latestSubmission).length
-  const staleCount = rows.filter((row) => countedSubmission(row)?.staleGrade).length
+  const staleCount = rows.filter((row) =>
+    row.questions.some((cell) => cell.bestSubmission?.staleGrade),
+  ).length
 
   useEffect(() => {
     let isCurrent = true
@@ -120,8 +179,8 @@ function RecapPage() {
 
     const hasPendingGrades = recap.items.some(
       (row) =>
-        ['QUEUED', 'RUNNING'].includes(row.latestSubmission?.status) ||
-        ['QUEUED', 'RUNNING'].includes(row.bestSubmission?.status),
+        pendingStatuses.has(row.latestSubmission?.status) ||
+        row.questions.some((cell) => pendingStatuses.has(cell.bestSubmission?.status)),
     )
     const mustRefreshAfterRegrade = awaitingRegradeRefresh.current === pollingScope
     if (!hasPendingGrades && !mustRefreshAfterRegrade) return undefined
@@ -147,19 +206,18 @@ function RecapPage() {
     }
   }
 
-  async function regradeOne(row) {
-    const submissionId = countedSubmission(row).id
-    setBusyRegradeId(submissionId)
+  async function regradeOne(submission, name) {
+    setBusyRegradeId(submission.id)
     setNotice(null)
     try {
-      const result = await regradeSubmission(submissionId)
-      if (['QUEUED', 'RUNNING'].includes(result.status)) {
+      const result = await regradeSubmission(submission.id)
+      if (pendingStatuses.has(result.status)) {
         setRegradePollingScope(pollingScope)
         awaitingRegradeRefresh.current = pollingScope
       }
       setNotice({
         type: 'success',
-        text: `Submission ${row.name} dijadwalkan untuk dinilai ulang.`,
+        text: `Submission ${name} dijadwalkan untuk dinilai ulang.`,
       })
     } catch (error) {
       setNotice({ type: 'failure', text: error.message })
@@ -201,7 +259,7 @@ function RecapPage() {
             <p className="mt-1 text-sm text-muted">
               {page > 1 || recap.hasNextPage ? `Halaman ${page}: ` : ''}
               {submittedCount} dari {rows.length} mahasiswa sudah mengumpulkan.
-              {staleCount > 0 && ` ${staleCount} nilai usang.`}
+              {staleCount > 0 && ` ${staleCount} mahasiswa punya nilai usang.`}
             </p>
           )}
         </div>
@@ -257,8 +315,8 @@ function RecapPage() {
       </div>
       {staleCount > 0 && (
         <p className="mt-1 rounded-md border border-danger/40 bg-danger-tint px-4 py-3 text-sm text-ink">
-          Test case berubah sesudah {staleCount} submission dinilai, jadi nilainya usang. Nilai
-          ulang tidak berjalan otomatis: pakai Nilai ulang pada barisnya atau Nilai ulang semua.
+          Test case berubah sesudah beberapa submission dinilai, jadi nilainya usang. Nilai ulang
+          tidak berjalan otomatis: pakai Nilai ulang pada sel soalnya atau Nilai ulang semua.
         </p>
       )}
       {recap && recap.items.length === 0 && (
@@ -269,20 +327,24 @@ function RecapPage() {
       {recap && recap.items.length > 0 && (
         <div className="mt-3 overflow-x-auto rounded-lg border border-line bg-surface">
           <table className="w-full border-collapse text-left text-sm">
-            <caption className="sr-only">Nilai submission terakhir setiap mahasiswa</caption>
+            <caption className="sr-only">
+              Nilai terbaik setiap mahasiswa per soal dan nilai totalnya
+            </caption>
             <thead>
               <tr className="border-b border-line-strong">
                 <th className="px-4 py-2" scope="col">Mahasiswa</th>
                 <th className="px-4 py-2 text-right" scope="col">Jumlah submission</th>
-                <th className="px-4 py-2" scope="col">Status</th>
-                <th className="px-4 py-2" scope="col">Nilai tertinggi</th>
-                <th className="px-4 py-2" scope="col">Dikumpulkan</th>
-                <th className="px-4 py-2" scope="col">Aksi</th>
+                <th className="px-4 py-2" scope="col">Nilai total</th>
+                <th className="px-4 py-2" scope="col">Submission terakhir</th>
+                {questions.map((column) => (
+                  <th className="px-4 py-2" key={column.id} scope="col">
+                    Soal {column.position}: {column.title}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {recap.items.map((row) => {
-                const latest = countedSubmission(row)
+              {rows.map((row) => {
                 const newest = row.latestSubmission
                 return (
                   <tr className="align-top" key={row.userId}>
@@ -291,78 +353,47 @@ function RecapPage() {
                       <span className="block text-muted">{row.email}</span>
                     </th>
                     <td className="px-4 py-3 text-right tabular-nums">{row.submissionCount}</td>
-                    {latest ? (
-                      <>
-                        <td className="px-4 py-3">
+                    <td className="px-4 py-3">
+                      {row.totalScore === null ? (
+                        <span className="text-muted">Belum dinilai</span>
+                      ) : (
+                        <span className="flex items-center gap-2 whitespace-nowrap font-semibold tabular-nums">
+                          {formatScore(row.totalScore, row.maxScore)}
+                          <ScoreMeter max={row.maxScore} total={row.totalScore} />
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {newest ? (
+                        <>
                           <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusStyles[latest.status]}`}
+                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusStyles[newest.status]}`}
                           >
-                            {statusLabels[latest.status]}
+                            {statusLabels[newest.status]}
                           </span>
-                          {newest.id !== latest.id && (
-                            <span className="mt-1 block text-xs text-muted">
-                              Terbaru: {statusLabels[newest.status]}
-                            </span>
+                          <span className="mt-1 block">
+                            <time dateTime={newest.submittedAt}>
+                              {dateFormatter.format(new Date(newest.submittedAt))}
+                            </time>
+                          </span>
+                          {newest.isLate && (
+                            <span className="mt-1 block text-xs text-attention">Terlambat</span>
                           )}
-                          <span className="mt-1 flex flex-wrap gap-2">
-                            {latest.isLate && (
-                              <span className="rounded-md bg-attention-tint px-2 py-0.5 text-xs font-medium text-attention">
-                                Terlambat
-                              </span>
-                            )}
-                            {latest.staleGrade && (
-                              <span className="rounded-md bg-danger-tint px-2 py-0.5 text-xs font-medium text-danger">
-                                Nilai usang
-                              </span>
-                            )}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="flex items-center gap-2 whitespace-nowrap tabular-nums">
-                            {formatScore(latest.totalScore, latest.maxScore)}
-                            <ScoreMeter max={latest.maxScore} total={latest.totalScore} />
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <time dateTime={latest.submittedAt}>
-                            {dateFormatter.format(new Date(latest.submittedAt))}
-                          </time>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-2">
-                            <Link
-                              aria-label={`Laporan ${row.name}`}
-                              className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised"
-                              to={`/submissions/${encodeURIComponent(latest.id)}/report`}
-                            >
-                              Laporan
-                            </Link>
-                            <Link
-                              aria-label={`Kode ${row.name}`}
-                              className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised"
-                              to={`/submissions/${encodeURIComponent(latest.id)}/code`}
-                            >
-                              Kode
-                            </Link>
-                            {regradableStatuses.has(latest.status) && (
-                              <button
-                                aria-label={`Nilai ulang ${row.name}`}
-                                className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised disabled:opacity-60"
-                                disabled={busyRegradeId === latest.id}
-                                onClick={() => regradeOne(row)}
-                                type="button"
-                              >
-                                {busyRegradeId === latest.id ? 'Menjadwalkan...' : 'Nilai ulang'}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </>
-                    ) : (
-                      <td className="px-4 py-3 text-muted" colSpan={4}>
-                        Belum mengumpulkan
+                        </>
+                      ) : (
+                        <span className="text-muted">Belum mengumpulkan</span>
+                      )}
+                    </td>
+                    {questions.map((column) => (
+                      <td className="px-4 py-3" key={column.id}>
+                        <QuestionCell
+                          busyRegradeId={busyRegradeId}
+                          name={row.name}
+                          onRegrade={regradeOne}
+                          submission={bestOf(row, column.id)}
+                        />
                       </td>
-                    )}
+                    ))}
                   </tr>
                 )
               })}

@@ -7,7 +7,7 @@ function isIdentifier(value) {
 const matchModes = new Set(['EXACT', 'WHITESPACE_INSENSITIVE'])
 const MOCK_TEST_CASES_KEY = 'sandboxed_autograder_mock_test_cases'
 const mockTestCaseDocument = `schema_version: 1
-assignment: Demo assignment
+question: Demo question
 resource_limit:
   cpu_time_ms: 1000
   memory_mb: 64
@@ -51,12 +51,12 @@ function nextMockTestCaseId(testCases) {
   return `testcase-${nextId}`
 }
 
-function generatedExternalId(testCases, assignmentId) {
+function generatedExternalId(testCases, questionId) {
   for (let nextId = 1; ; nextId += 1) {
     const candidate = `tc_${String(nextId).padStart(2, '0')}`
     if (!testCases.some(
       (testCase) =>
-        String(testCase.assignment_id) === String(assignmentId) &&
+        String(testCase.question_id) === String(questionId) &&
         testCase.external_id === candidate,
     )) {
       return candidate
@@ -69,7 +69,7 @@ function readTestCase(payload) {
     !payload ||
     typeof payload !== 'object' ||
     !isIdentifier(payload.id) ||
-    !isIdentifier(payload.assignment_id) ||
+    !isIdentifier(payload.question_id) ||
     typeof payload.external_id !== 'string' ||
     typeof payload.input !== 'string' ||
     typeof payload.expected_output !== 'string' ||
@@ -82,7 +82,7 @@ function readTestCase(payload) {
 
   return {
     id: String(payload.id),
-    assignmentId: String(payload.assignment_id),
+    questionId: String(payload.question_id),
     externalId: payload.external_id,
     input: payload.input,
     expectedOutput: payload.expected_output,
@@ -92,17 +92,17 @@ function readTestCase(payload) {
   }
 }
 
-export async function getTestCases(assignmentId) {
+export async function getTestCases(questionId) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     return readMockTestCases()
-      .filter((testCase) => String(testCase.assignment_id) === String(assignmentId))
+      .filter((testCase) => String(testCase.question_id) === String(questionId))
       .map(readTestCase)
   }
 
   const results = []
   for (let page = 1; ; page += 1) {
     const response = await apiRequest(
-      `/assignments/${encodeURIComponent(assignmentId)}/testcases?page=${page}&page_size=50`,
+      `/questions/${encodeURIComponent(questionId)}/testcases?page=${page}&page_size=50`,
     )
     if (!response.ok) {
       await throwApiError(response, `Gagal memuat test case (${response.status}).`)
@@ -129,14 +129,14 @@ export async function getTestCases(assignmentId) {
   return results
 }
 
-export async function createTestCase(assignmentId, testCase) {
+export async function createTestCase(questionId, testCase) {
   let payload
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     const current = readMockTestCases()
-    const externalId = testCase.external_id?.trim() || generatedExternalId(current, assignmentId)
+    const externalId = testCase.external_id?.trim() || generatedExternalId(current, questionId)
     if (current.some(
       (entry) =>
-        String(entry.assignment_id) === String(assignmentId) &&
+        String(entry.question_id) === String(questionId) &&
         entry.external_id === externalId,
     )) {
       await throwMockApiError(
@@ -147,14 +147,14 @@ export async function createTestCase(assignmentId, testCase) {
     }
     payload = {
       id: nextMockTestCaseId(current),
-      assignment_id: assignmentId,
+      question_id: questionId,
       ...testCase,
       external_id: externalId,
     }
     writeMockTestCases([...current, payload])
   } else {
     const response = await apiRequest(
-      `/assignments/${encodeURIComponent(assignmentId)}/testcases`,
+      `/questions/${encodeURIComponent(questionId)}/testcases`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -182,7 +182,7 @@ export async function updateTestCase(testCaseId, testCase) {
     if (current.some(
       (entry) =>
         String(entry.id) !== String(testCaseId) &&
-        String(entry.assignment_id) === String(existing.assignment_id) &&
+        String(entry.question_id) === String(existing.question_id) &&
         entry.external_id === externalId,
     )) {
       await throwMockApiError(
@@ -223,16 +223,16 @@ export async function deleteTestCase(testCaseId) {
   }
 }
 
-export async function exportTestCasesYaml(assignmentId) {
+export async function exportTestCasesYaml(questionId) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     return {
       blob: new Blob([mockTestCaseDocument], { type: 'application/yaml;charset=utf-8' }),
-      filename: `testcases-assignment-${assignmentId}.yaml`,
+      filename: `testcases-question-${questionId}.yaml`,
     }
   }
 
   const response = await apiRequest(
-    `/assignments/${encodeURIComponent(assignmentId)}/testcases/export`,
+    `/questions/${encodeURIComponent(questionId)}/testcases/export`,
   )
   if (!response.ok) {
     await throwApiError(response, `Gagal mengekspor YAML (${response.status}).`)
@@ -242,11 +242,11 @@ export async function exportTestCasesYaml(assignmentId) {
   const filename = /filename="([^"]+)"/i.exec(disposition)?.[1]
   return {
     blob: await response.blob(),
-    filename: filename || `testcases-assignment-${assignmentId}.yaml`,
+    filename: filename || `testcases-question-${questionId}.yaml`,
   }
 }
 
-export async function importTestCasesYaml(assignmentId, document) {
+export async function importTestCasesYaml(questionId, document) {
   if (typeof document !== 'string' || !document.trim()) {
     await throwMockApiError('invalid_yaml', 'Berkas YAML tidak boleh kosong.')
   }
@@ -263,7 +263,7 @@ export async function importTestCasesYaml(assignmentId, document) {
   }
 
   const response = await apiRequest(
-    `/assignments/${encodeURIComponent(assignmentId)}/testcases/import`,
+    `/questions/${encodeURIComponent(questionId)}/testcases/import`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/yaml' },

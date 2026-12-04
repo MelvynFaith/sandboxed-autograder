@@ -1,6 +1,4 @@
 import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
-import { readCodeRules } from './codeRules.js'
-import { readLanguage } from './languages.js'
 import { apiRequest, throwApiError } from './client.js'
 
 const mockAssignments = [
@@ -11,8 +9,7 @@ const mockAssignments = [
     description: 'Buat program Python untuk menyelesaikan soal algoritma dasar.',
     deadline_at: '2026-10-12T23:59:00+07:00',
     late_until_at: '2026-10-13T23:59:00+07:00',
-    code_rules: { constructs: [], names: [] },
-    language: 'python',
+    question_count: 1,
   },
   {
     id: 'assignment-2',
@@ -21,8 +18,7 @@ const mockAssignments = [
     description: 'Implementasikan struktur data yang diminta menggunakan Python.',
     deadline_at: '2026-10-19T23:59:00+07:00',
     late_until_at: '2026-10-20T23:59:00+07:00',
-    code_rules: { constructs: ['for', 'while'], names: ['sorted'] },
-    language: 'python',
+    question_count: 2,
   },
   {
     id: 'assignment-3',
@@ -31,8 +27,7 @@ const mockAssignments = [
     description: 'Buat program JavaScript yang menghitung kata dari stdin.',
     deadline_at: '2026-10-26T23:59:00+07:00',
     late_until_at: '2026-10-27T23:59:00+07:00',
-    code_rules: { constructs: [], names: [] },
-    language: 'javascript',
+    question_count: 1,
   },
   {
     id: 'assignment-4',
@@ -41,8 +36,7 @@ const mockAssignments = [
     description: 'Buat program TypeScript yang menghitung kata dari stdin.',
     deadline_at: '2026-11-02T23:59:00+07:00',
     late_until_at: '2026-11-03T23:59:00+07:00',
-    code_rules: { constructs: [], names: [] },
-    language: 'typescript',
+    question_count: 1,
   },
 ]
 
@@ -71,8 +65,7 @@ function readAssignmentsResponse(payload) {
     title: assignment.title,
     description: assignment.description,
     ...readSchedule(assignment),
-    codeRules: readCodeRules(assignment.code_rules),
-    language: readLanguage(assignment.language),
+    questionCount: Number.isInteger(assignment.question_count) ? assignment.question_count : 0,
   }))
 }
 

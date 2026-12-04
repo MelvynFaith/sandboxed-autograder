@@ -23,15 +23,29 @@ function stubFetch(response) {
   return fetchMock
 }
 
+const bestQuestionOne = {
+  id: 9,
+  status: 'COMPLETED',
+  total_score: 95,
+  max_score: 100,
+  is_late: false,
+  stale_grade: false,
+  submitted_at: '2026-10-03T03:30:00Z',
+}
+
 const recapPayload = {
   assignment_id: 4,
   assignment_title: 'Dasar Algoritma',
+  questions: [
+    { id: 8, position: 1, title: 'Jumlah' },
+    { id: 9, position: 2, title: 'Rata-rata' },
+  ],
   items: [
     {
       user_id: 1,
       name: 'Ayu',
       email: 'ayu@example.test',
-      submission_count: 2,
+      submission_count: 3,
       latest_submission: {
         id: 11,
         status: 'COMPLETED',
@@ -41,15 +55,23 @@ const recapPayload = {
         stale_grade: true,
         submitted_at: '2026-10-04T03:30:00Z',
       },
-      best_submission: {
-        id: 9,
-        status: 'COMPLETED',
-        total_score: 95,
-        max_score: 100,
-        is_late: false,
-        stale_grade: false,
-        submitted_at: '2026-10-03T03:30:00Z',
-      },
+      total_score: 130,
+      max_score: 150,
+      questions: [
+        { question_id: 8, best_submission: bestQuestionOne },
+        {
+          question_id: 9,
+          best_submission: {
+            id: 10,
+            status: 'COMPLETED',
+            total_score: 35,
+            max_score: 50,
+            is_late: false,
+            stale_grade: false,
+            submitted_at: '2026-10-03T04:30:00Z',
+          },
+        },
+      ],
     },
     {
       user_id: 2,
@@ -57,7 +79,12 @@ const recapPayload = {
       email: 'budi@example.test',
       submission_count: 0,
       latest_submission: null,
-      best_submission: null,
+      total_score: null,
+      max_score: null,
+      questions: [
+        { question_id: 8, best_submission: null },
+        { question_id: 9, best_submission: null },
+      ],
     },
   ],
   page: 2,
@@ -66,7 +93,7 @@ const recapPayload = {
 }
 
 describe('getAssignmentRecap', () => {
-  it('requests the page and maps rows, including a student with no submission', async () => {
+  it('requests the page and maps the questions, totals and rows, including a student with no submission', async () => {
     const fetchMock = stubFetch({ ok: true, json: async () => recapPayload })
 
     const result = await getAssignmentRecap('4', { page: 2, pageSize: 10 })
@@ -79,11 +106,15 @@ describe('getAssignmentRecap', () => {
       pageSize: 10,
       hasNextPage: true,
     })
+    expect(result.questions).toEqual([
+      { id: '8', position: 1, title: 'Jumlah' },
+      { id: '9', position: 2, title: 'Rata-rata' },
+    ])
     expect(result.items[0]).toEqual({
       userId: '1',
       name: 'Ayu',
       email: 'ayu@example.test',
-      submissionCount: 2,
+      submissionCount: 3,
       latestSubmission: {
         id: '11',
         status: 'COMPLETED',
@@ -93,26 +124,54 @@ describe('getAssignmentRecap', () => {
         staleGrade: true,
         submittedAt: '2026-10-04T03:30:00Z',
       },
-      bestSubmission: {
-        id: '9',
-        status: 'COMPLETED',
-        totalScore: 95,
-        maxScore: 100,
-        isLate: false,
-        staleGrade: false,
-        submittedAt: '2026-10-03T03:30:00Z',
-      },
+      totalScore: 130,
+      maxScore: 150,
+      questions: [
+        {
+          questionId: '8',
+          bestSubmission: {
+            id: '9',
+            status: 'COMPLETED',
+            totalScore: 95,
+            maxScore: 100,
+            isLate: false,
+            staleGrade: false,
+            submittedAt: '2026-10-03T03:30:00Z',
+          },
+        },
+        {
+          questionId: '9',
+          bestSubmission: {
+            id: '10',
+            status: 'COMPLETED',
+            totalScore: 35,
+            maxScore: 50,
+            isLate: false,
+            staleGrade: false,
+            submittedAt: '2026-10-03T04:30:00Z',
+          },
+        },
+      ],
     })
-    expect(result.items[1].latestSubmission).toBeNull()
-    expect(result.items[1].bestSubmission).toBeNull()
+    expect(result.items[1]).toMatchObject({
+      latestSubmission: null,
+      totalScore: null,
+      maxScore: null,
+    })
+    expect(result.items[1].questions.map((cell) => cell.bestSubmission)).toEqual([null, null])
   })
 
   it('treats a missing best_submission as none and rejects a malformed one', async () => {
-    const { best_submission: _omitted, ...withoutBest } = recapPayload.items[0]
+    const [ayu] = recapPayload.items
+    const withoutBest = { ...ayu, questions: [{ question_id: 8 }, ayu.questions[1]] }
     stubFetch({ ok: true, json: async () => ({ ...recapPayload, items: [withoutBest] }) })
-    expect((await getAssignmentRecap('4', { page: 2, pageSize: 10 })).items[0].bestSubmission).toBeNull()
+    expect((await getAssignmentRecap('4', { page: 2, pageSize: 10 })).items[0].questions[0].bestSubmission)
+      .toBeNull()
 
-    const malformed = { ...recapPayload.items[0], best_submission: { id: 9, status: 'DONE' } }
+    const malformed = {
+      ...ayu,
+      questions: [{ question_id: 8, best_submission: { id: 9, status: 'DONE' } }, ayu.questions[1]],
+    }
     stubFetch({ ok: true, json: async () => ({ ...recapPayload, items: [malformed] }) })
     await expect(getAssignmentRecap('4')).rejects.toThrow('tidak sesuai format')
   })
@@ -144,6 +203,9 @@ describe('getAssignmentRecap', () => {
     await expect(getAssignmentRecap('4')).rejects.toThrow('Akses ditolak.')
 
     stubFetch({ ok: true, json: async () => ({ ...recapPayload, assignment_id: 5 }) })
+    await expect(getAssignmentRecap('4')).rejects.toThrow('tidak sesuai format')
+
+    stubFetch({ ok: true, json: async () => ({ ...recapPayload, questions: [{ id: 8 }] }) })
     await expect(getAssignmentRecap('4')).rejects.toThrow('tidak sesuai format')
 
     stubFetch({ ok: true, json: async () => ({ ...recapPayload, items: [{ user_id: 1 }] }) })
