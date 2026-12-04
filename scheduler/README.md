@@ -137,6 +137,15 @@ The client contract is:
   `PUT /admin/users/{id}/role` accepts `{ "role" }`. Only `ADMIN` can use these routes; role changes
   revoke every refresh token for the target user and write a `ROLE_CHANGED` audit row in the same
   transaction. A non-admin role-change attempt returns 403 and writes `ROLE_CHANGE_DENIED`.
+- `PUT /admin/users/{id}/disabled` with `{ "disabled": true|false }` disables or enables an account (admin
+  only; migration 000009 adds `users.disabled_at`). A disabled account gets 403 `account_disabled` at login
+  (after a right password, so it does not reveal which addresses exist), cannot refresh a session, and every
+  authenticated request answers 401 `account_disabled`, because `requireAuth` reads the user on each request.
+  Disabling revokes the account's refresh tokens and writes `USER_DISABLED` (`USER_ENABLED` for the way
+  back) in the same transaction. An administrator cannot disable themselves, and the last active
+  administrator cannot be disabled (409 `cannot_disable_self`, `last_admin`); the active administrators are
+  locked in id order, so two of them disabling each other at once cannot both succeed. Nothing is deleted.
+  An open WebSocket keeps streaming until it closes, because its ticket was checked when it opened.
 - Changes by lecturers and administrators write audit rows (`GET /admin/audit-logs`), each in the same
   transaction as the change and with the actor in `user_id`: `COURSE_CREATED`, `ENROLLMENT_ADDED`,
   `ENROLLMENT_REMOVED`, `ENROLLMENTS_IMPORTED`, `ASSIGNMENT_CREATED`, `ASSIGNMENT_UPDATED`,

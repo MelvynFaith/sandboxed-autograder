@@ -96,7 +96,10 @@ paths:
       tags: [Authentication]
       operationId: login
       summary: Sign in and issue a token pair
-      description: Invalid credentials return the same 401 response.
+      description: |
+        Invalid credentials return the same 401 response. An account that an administrator disabled
+        answers 403 account_disabled, and only after the password was right, so the answer does not
+        reveal which addresses exist.
       security: []
       requestBody:
         required: true
@@ -125,6 +128,12 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           description: Email or password is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The password is right, but the account is disabled (code account_disabled).
           content:
             application/json:
               schema:
@@ -426,6 +435,59 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           description: No such user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users/{id}/disabled:
+    parameters:
+      - $ref: '#/components/parameters/AdminUserId'
+    put:
+      tags: [Admin users]
+      operationId: setAdminUserDisabled
+      summary: Disable or enable an account
+      description: |
+        Only ADMIN may call this operation. A disabled account cannot log in (403 account_disabled), cannot
+        renew a session, and every authenticated request it makes answers 401 account_disabled. Nothing
+        is deleted: its courses, submissions and grades stay, and enabling the account restores access.
+        Disabling revokes every refresh token of the account. The audit log records USER_DISABLED or
+        USER_ENABLED with the target user. Asking for the state the account is in already succeeds and
+        changes nothing. An administrator cannot disable their own account, and the last active
+        administrator cannot be disabled (409), because nobody could enable accounts again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [disabled]
+              properties:
+                disabled:
+                  type: boolean
+      responses:
+        '200':
+          description: The account with its new state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The administrator's own account (cannot_disable_self), or the last active administrator (last_admin).
           content:
             application/json:
               schema:
@@ -1864,7 +1926,7 @@ components:
               type: string
     User:
       type: object
-      required: [id, name, email, role, must_change_password]
+      required: [id, name, email, role, must_change_password, disabled]
       properties:
         id:
           type: integer
@@ -1882,6 +1944,11 @@ components:
             True for an account created by an administrator import whose owner has not yet replaced
             the one-time password. While it is true, every operation except GET /users/me and
             PUT /users/me/password answers 403 password_change_required.
+        disabled:
+          type: boolean
+          description: |
+            True while an administrator has disabled the account: it cannot log in, renew a session or
+            call the API until it is enabled again.
     UserImportResult:
       type: object
       required: [created, already_exists, invalid]

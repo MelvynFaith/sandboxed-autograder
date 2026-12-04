@@ -5,6 +5,7 @@ import {
   getQueueStatus,
   getRateLimits,
   resetUserPassword,
+  setUserDisabled,
   updateRateLimits,
 } from './admin.js'
 
@@ -137,7 +138,7 @@ describe('resetUserPassword', () => {
     })
 
     await expect(resetUserPassword('7')).resolves.toEqual({
-      user: { id: '7', name: 'Ani', email: 'ani@example.test', role: 'STUDENT', mustChangePassword: true },
+      user: { id: '7', name: 'Ani', email: 'ani@example.test', role: 'STUDENT', mustChangePassword: true, disabled: false },
       password: 'K7QM-2XWD-9HPT',
     })
     const [url, init] = fetchMock.mock.calls[0]
@@ -165,5 +166,37 @@ describe('the user list', () => {
     })
     const page = await getAdminUsers()
     expect(page.items.map((user) => user.mustChangePassword)).toEqual([true, false])
+  })
+})
+
+describe('setUserDisabled', () => {
+  it('puts the flag to the disabled route and maps the user', async () => {
+    const fetchMock = stubFetch({
+      id: 7, name: 'Ani', email: 'ani@example.test', role: 'STUDENT', must_change_password: false, disabled: true,
+    })
+
+    await expect(setUserDisabled('7', true)).resolves.toEqual({
+      id: '7', name: 'Ani', email: 'ani@example.test', role: 'STUDENT', mustChangePassword: false, disabled: true,
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/admin/users/7/disabled')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(init.body)).toEqual({ disabled: true })
+  })
+
+  it('shows the server message, for example when it is the last administrator', async () => {
+    stubFetch({ error: { code: 'last_admin', message: 'Administrator aktif terakhir tidak dapat dinonaktifkan.' } }, false, 409)
+    await expect(setUserDisabled('1', true)).rejects.toThrow('Administrator aktif terakhir')
+  })
+
+  it('reads the flag in the user list, and treats a missing one as enabled', async () => {
+    stubFetch({
+      items: [
+        { id: 1, name: 'A', email: 'a@x.test', role: 'STUDENT', disabled: true },
+        { id: 2, name: 'B', email: 'b@x.test', role: 'STUDENT' },
+      ],
+    })
+    const page = await getAdminUsers()
+    expect(page.items.map((user) => user.disabled)).toEqual([true, false])
   })
 })
