@@ -69,7 +69,9 @@ describe('student assignment list', () => {
       'href',
       '/assignments/assignment-1',
     )
-    expect(first.getByText('Python 3')).toBeInTheDocument()
+    // A single-question assignment shows no count; a multi-question one names its questions.
+    expect(first.queryByText(/soal/)).not.toBeInTheDocument()
+    expect(within(rows[1]).getByText('2 soal')).toBeInTheDocument()
     expect(first.getByText('12 Okt 2026, 23.59')).toBeInTheDocument()
     expect(first.getByText('Masa terlambat')).toBeInTheDocument()
     expect(await first.findByText('Selesai')).toBeInTheDocument()

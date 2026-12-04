@@ -51,7 +51,7 @@ func (a *API) createAssignment(w http.ResponseWriter, r *http.Request, user auth
 	}
 	assignment, err := a.courses.CreateAssignment(
 		r.Context(), courseID, request.Title, request.Description, schedule,
-		rules, lang, courses.ResourceLimit{
+		lang, rules, courses.ResourceLimit{
 			CPUTimeMS: request.ResourceLimit.CPUTimeMS, MemoryMB: request.ResourceLimit.MemoryMB,
 			MaxProcesses: request.ResourceLimit.MaxProcesses,
 			TimeoutS:     request.ResourceLimit.TimeoutS, MaxOutputBytes: request.ResourceLimit.MaxOutputBytes,
@@ -118,6 +118,11 @@ func (a *API) updateAssignment(w http.ResponseWriter, r *http.Request, user auth
 	if !ok {
 		return
 	}
+	// The language and the code rules belong to a question: changing them is a question update.
+	if request.CodeRules != nil || request.Language != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Bahasa dan aturan kode diatur per soal; gunakan PUT /api/v1/questions/{id}.")
+		return
+	}
 	// A request without "kind" keeps the kind and the attempt limit the assignment has; one with "kind"
 	// sets both, so a limit that no longer fits the kind is dropped by leaving it out.
 	schedule := courses.Schedule{DeadlineAt: request.DeadlineAt, LateUntilAt: request.LateUntilAt}
@@ -140,17 +145,8 @@ func (a *API) updateAssignment(w http.ResponseWriter, r *http.Request, user auth
 		return
 	}
 	updated, err := a.courses.UpdateAssignment(
-		r.Context(), assignmentID, request.Title, request.Description, schedule,
-		request.CodeRules, request.Language, user.ID,
+		r.Context(), assignmentID, request.Title, request.Description, schedule, user.ID,
 	)
-	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
-		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
-		return
-	}
-	if errors.Is(err, courses.ErrLanguageLocked) {
-		writeError(w, http.StatusConflict, "language_locked", "Bahasa tidak dapat diubah setelah ada submission pada assignment ini.")
-		return
-	}
 	if err != nil {
 		internalError(w, "update assignment", err)
 		return
@@ -186,113 +182,6 @@ func (a *API) deleteAssignment(w http.ResponseWriter, r *http.Request, user auth
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *API) getResourceLimit(w http.ResponseWriter, r *http.Request, user auth.User) {
-	assignmentID, ok := coursePathID(r, "id")
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if !a.requireAssignmentAccess(w, r, user, assignmentID) {
-		return
-	}
-	limit, err := a.courses.GetResourceLimit(r.Context(), assignmentID)
-	if err != nil {
-		internalError(w, "get resource limit", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, limit)
-}
-
-func (a *API) putResourceLimit(w http.ResponseWriter, r *http.Request, user auth.User) {
-	assignmentID, ok := coursePathID(r, "id")
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if !a.requireAssignmentManager(w, r, user, assignmentID) {
-		return
-	}
-	var request resourceLimitRequest
-	if !decodeJSON(w, r, &request) {
-		return
-	}
-	if !request.valid() {
-		writeError(w, http.StatusBadRequest, "invalid_resource_limit", resourceLimitRulesMessage)
-		return
-	}
-
-	limit, err := a.courses.UpdateResourceLimit(r.Context(), courses.ResourceLimit{
-		AssignmentID: assignmentID, CPUTimeMS: request.CPUTimeMS, MemoryMB: request.MemoryMB,
-		MaxProcesses: request.MaxProcesses, TimeoutS: request.TimeoutS,
-		MaxOutputBytes: request.MaxOutputBytes, TmpfsSizeMB: request.TmpfsSizeMB,
-	}, user.ID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if err != nil {
-		internalError(w, "update resource limit", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, limit)
-}
-
-func (a *API) listTestCases(w http.ResponseWriter, r *http.Request, user auth.User) {
-	assignmentID, ok := coursePathID(r, "id")
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if !a.requireAssignmentAccess(w, r, user, assignmentID) {
-		return
-	}
-	page, pageSize, ok := parsePage(r)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid_pagination", "page dan page_size harus bilangan bulat positif; page_size maksimal 100.")
-		return
-	}
-	includeHidden, err := a.courses.CanManageAssignment(r.Context(), assignmentID, user.ID, user.Role)
-	if err != nil {
-		internalError(w, "check hidden test-case access", err)
-		return
-	}
-	result, err := a.courses.ListTestCases(r.Context(), assignmentID, includeHidden, page, pageSize)
-	if err != nil {
-		internalError(w, "list test cases", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
-}
-
-func (a *API) createTestCase(w http.ResponseWriter, r *http.Request, user auth.User) {
-	assignmentID, ok := coursePathID(r, "id")
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if !a.requireAssignmentManager(w, r, user, assignmentID) {
-		return
-	}
-	request, ok := decodeTestCaseRequest(w, r)
-	if !ok {
-		return
-	}
-	testCase, err := a.courses.CreateTestCase(r.Context(), courses.TestCase{
-		AssignmentID: assignmentID, ExternalID: request.ExternalID, Input: request.Input,
-		ExpectedOutput: request.ExpectedOutput, Weight: request.Weight,
-		IsHidden: request.IsHidden, MatchMode: request.MatchMode,
-	}, user.ID)
-	if err != nil {
-		if isUniqueViolation(err) {
-			writeError(w, http.StatusConflict, "test_case_external_id_exists", "ID eksternal test case sudah digunakan pada assignment ini.")
-			return
-		}
-		internalError(w, "create test case", err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, testCase)
 }
 
 func (a *API) updateTestCase(w http.ResponseWriter, r *http.Request, user auth.User) {

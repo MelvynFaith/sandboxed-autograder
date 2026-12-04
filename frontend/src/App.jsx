@@ -19,6 +19,7 @@ import AdminPage from './pages/AdminPage.jsx'
 import LecturerAssignmentLayout from './pages/lecturer/LecturerAssignmentLayout.jsx'
 import NewAssignmentPage from './pages/lecturer/NewAssignmentPage.jsx'
 import SettingsTab from './pages/lecturer/SettingsTab.jsx'
+import QuestionsTab from './pages/lecturer/QuestionsTab.jsx'
 import TestCasesTab from './pages/lecturer/TestCasesTab.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import PasswordChangeRequiredPage from './pages/PasswordChangeRequiredPage.jsx'
@@ -230,7 +231,8 @@ function App() {
               element={<GradingStaffRoute><LecturerAssignmentLayout /></GradingStaffRoute>}
             >
               <Route index element={<SettingsTab />} />
-              <Route path="testcases" element={<TestCasesTab />} />
+              <Route path="questions" element={<QuestionsTab />} />
+            <Route path="testcases" element={<TestCasesTab />} />
               <Route path="recap" element={<RecapPage />} />
             </Route>
             <Route path="/admin" element={<AdminRoute />} />

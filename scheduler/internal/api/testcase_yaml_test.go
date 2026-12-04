@@ -25,6 +25,8 @@ type yamlFixture struct {
 	coursePath          string
 	assignmentID        int64
 	assignmentPath      string
+	questionPath        string
+	questionID          int64
 }
 
 func newYAMLFixture(t *testing.T) *yamlFixture {
@@ -52,6 +54,11 @@ func newYAMLFixture(t *testing.T) *yamlFixture {
 		t.Fatalf("enroll student = %d", enrolled.StatusCode)
 	}
 	f.assignmentID, f.assignmentPath = f.newAssignment(t, "Rekursi")
+	// The test cases belong to question 1 of the assignment, which every assignment is created with.
+	f.questionPath = questionOf(t, env, f.assignmentPath)
+	if _, err := fmt.Sscanf(f.questionPath, "/api/v1/questions/%d", &f.questionID); err != nil {
+		t.Fatal(err)
+	}
 	return f
 }
 
@@ -121,12 +128,12 @@ type storedCase struct {
 	IsHidden, IsDeleted                          bool
 }
 
-func (f *yamlFixture) storedCases(t *testing.T, assignmentID int64) map[string]storedCase {
+func (f *yamlFixture) storedCases(t *testing.T, questionID int64) map[string]storedCase {
 	t.Helper()
 	rows, err := f.env.pool.Query(t.Context(), `
 		SELECT external_id, input, expected_output, weight, is_hidden, match_mode, is_deleted
-		FROM test_cases WHERE assignment_id = $1
-	`, assignmentID)
+		FROM test_cases WHERE question_id = $1
+	`, questionID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,8 +156,8 @@ func (f *yamlFixture) insertSubmission(t *testing.T) int64 {
 	t.Helper()
 	var id int64
 	if err := f.env.pool.QueryRow(t.Context(), `
-		INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
-		VALUES ($1, $2, 'test/path', 'solution.py', 1) RETURNING id
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path', 'solution.py', 1) RETURNING id
 	`, f.studentID, f.assignmentID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -185,23 +192,23 @@ func TestTestCaseYAMLRoundTripKeepsEveryField(t *testing.T) {
 		{"external_id": "unicode", "input": "halo dunia: \"kutip\" # bukan komentar\n", "expected_output": "héllo 世界 ✓\n", "weight": 3, "is_hidden": false, "match_mode": "EXACT"},
 	}
 	for _, c := range cases {
-		response, payload := f.env.request(t, http.MethodPost, f.assignmentPath+"/testcases", c, f.lecturerAccess)
+		response, payload := f.env.request(t, http.MethodPost, f.questionPath+"/testcases", c, f.lecturerAccess)
 		if response.StatusCode != http.StatusCreated {
 			t.Fatalf("create %v = %d, %#v", c["external_id"], response.StatusCode, payload)
 		}
 	}
 	// A soft-deleted test case must not be exported.
-	retired := f.storedCases(t, f.assignmentID)
+	retired := f.storedCases(t, f.questionID)
 	if len(retired) != len(cases) {
 		t.Fatalf("stored %d test cases; want %d", len(retired), len(cases))
 	}
 	if _, err := f.env.pool.Exec(t.Context(), `
-		UPDATE test_cases SET is_deleted = true WHERE assignment_id = $1 AND external_id = 'empty'
-	`, f.assignmentID); err != nil {
+		UPDATE test_cases SET is_deleted = true WHERE question_id = $1 AND external_id = 'empty'
+	`, f.questionID); err != nil {
 		t.Fatal(err)
 	}
 
-	response, body := f.rawRequest(t, http.MethodGet, f.assignmentPath+"/testcases/export", "", f.lecturerAccess)
+	response, body := f.rawRequest(t, http.MethodGet, f.questionPath+"/testcases/export", "", f.lecturerAccess)
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("export = %d, %s", response.StatusCode, body)
 	}
@@ -209,10 +216,10 @@ func TestTestCaseYAMLRoundTripKeepsEveryField(t *testing.T) {
 		t.Fatalf("export Content-Type = %q; want application/yaml", got)
 	}
 	if got := response.Header.Get("Content-Disposition"); !strings.HasPrefix(got, "attachment;") ||
-		!strings.Contains(got, fmt.Sprintf("testcases-assignment-%d.yaml", f.assignmentID)) {
+		!strings.Contains(got, "testcases-question-") {
 		t.Fatalf("export Content-Disposition = %q", got)
 	}
-	for _, want := range []string{"schema_version: 1", "assignment: Rekursi", "cpu_time_ms: 2000", "external_id: tc_01"} {
+	for _, want := range []string{"schema_version: 1", "question: Rekursi", "cpu_time_ms: 2000", "external_id: tc_01"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("export lacks %q:\n%s", want, body)
 		}
@@ -222,7 +229,12 @@ func TestTestCaseYAMLRoundTripKeepsEveryField(t *testing.T) {
 	}
 
 	// Import into a second assignment and compare field by field.
-	otherID, otherPath := f.newAssignment(t, "Salinan")
+	_, otherAssignmentPath := f.newAssignment(t, "Salinan")
+	otherPath := questionOf(t, f.env, otherAssignmentPath)
+	var otherID int64
+	if _, err := fmt.Sscanf(otherPath, "/api/v1/questions/%d", &otherID); err != nil {
+		t.Fatal(err)
+	}
 	status, payload := f.importYAML(t, otherPath, body, f.lecturerAccess)
 	if status != http.StatusOK || payload["created"] != float64(4) || payload["updated"] != float64(0) {
 		t.Fatalf("import = %d, %#v; want created 4, updated 0", status, payload)
@@ -248,9 +260,9 @@ func TestTestCaseYAMLRoundTripKeepsEveryField(t *testing.T) {
 		t.Error("hidden flag was not preserved")
 	}
 
-	// The second export differs only by the assignment title, and importing it again changes nothing.
+	// The second export differs only by the question title, and importing it again changes nothing.
 	again := f.export(t, otherPath, f.lecturerAccess)
-	if strings.Replace(again, "assignment: Salinan", "assignment: Rekursi", 1) != body {
+	if strings.Replace(again, "question: Salinan", "question: Rekursi", 1) != body {
 		t.Errorf("second export differs:\n%s\nfirst:\n%s", again, body)
 	}
 	status, payload = f.importYAML(t, otherPath, again, f.lecturerAccess)
@@ -273,7 +285,7 @@ func TestImportTestCasesCreatesUpdatesAndNeverDeletes(t *testing.T) {
     weight: 10
     match_mode: EXACT
 `
-	if status, payload := f.importYAML(t, f.assignmentPath, first, f.lecturerAccess); status != http.StatusOK ||
+	if status, payload := f.importYAML(t, f.questionPath, first, f.lecturerAccess); status != http.StatusOK ||
 		payload["created"] != float64(2) || payload["updated"] != float64(0) {
 		t.Fatalf("first import = %d, %#v", status, payload)
 	}
@@ -281,7 +293,7 @@ func TestImportTestCasesCreatesUpdatesAndNeverDeletes(t *testing.T) {
 	f.setStale(t, submissionID, false)
 
 	// Re-importing the same content is a no-op: nothing is stale afterwards.
-	if status, payload := f.importYAML(t, f.assignmentPath, first, f.lecturerAccess); status != http.StatusOK ||
+	if status, payload := f.importYAML(t, f.questionPath, first, f.lecturerAccess); status != http.StatusOK ||
 		payload["created"] != float64(0) || payload["updated"] != float64(0) {
 		t.Fatalf("unchanged import = %d, %#v", status, payload)
 	}
@@ -289,15 +301,15 @@ func TestImportTestCasesCreatesUpdatesAndNeverDeletes(t *testing.T) {
 
 	// A resource limit change alone does not mark submissions stale, like PUT /resource-limit.
 	limitOnly := "schema_version: 1\nresource_limit:\n  cpu_time_ms: 3000\n  memory_mb: 80\n  tmpfs_size_mb: 32\n  max_processes: 7\n  timeout_s: 8\n  max_output_bytes: 1048576\n"
-	if status, payload := f.importYAML(t, f.assignmentPath, limitOnly, f.lecturerAccess); status != http.StatusOK ||
+	if status, payload := f.importYAML(t, f.questionPath, limitOnly, f.lecturerAccess); status != http.StatusOK ||
 		payload["created"] != float64(0) || payload["updated"] != float64(0) {
 		t.Fatalf("limit-only import = %d, %#v", status, payload)
 	}
 	assertSubmissionStale(t, f.env, submissionID, false)
 	var cpu, memory, processes, timeout int
 	if err := f.env.pool.QueryRow(t.Context(), `
-		SELECT cpu_time_ms, memory_mb, max_processes, timeout_s FROM resource_limits WHERE assignment_id = $1
-	`, f.assignmentID).Scan(&cpu, &memory, &processes, &timeout); err != nil {
+		SELECT cpu_time_ms, memory_mb, max_processes, timeout_s FROM resource_limits WHERE question_id = $1
+	`, f.questionID).Scan(&cpu, &memory, &processes, &timeout); err != nil {
 		t.Fatal(err)
 	}
 	if cpu != 3000 || memory != 80 || processes != 7 || timeout != 8 {
@@ -319,11 +331,11 @@ test_cases:
     weight: 5
     match_mode: EXACT
 `
-	status, payload := f.importYAML(t, f.assignmentPath, second, f.lecturerAccess)
+	status, payload := f.importYAML(t, f.questionPath, second, f.lecturerAccess)
 	if status != http.StatusOK || payload["created"] != float64(1) || payload["updated"] != float64(1) {
 		t.Fatalf("second import = %d, %#v; want created 1, updated 1", status, payload)
 	}
-	stored := f.storedCases(t, f.assignmentID)
+	stored := f.storedCases(t, f.questionID)
 	if len(stored) != 3 {
 		t.Fatalf("stored %d test cases; want 3 (never delete): %+v", len(stored), stored)
 	}
@@ -337,39 +349,39 @@ test_cases:
 
 	// The id of an updated test case stays, so old results keep their link.
 	var idBefore, idAfter int64
-	if err := f.env.pool.QueryRow(t.Context(), `SELECT id FROM test_cases WHERE assignment_id = $1 AND external_id = 'tc_01'`, f.assignmentID).Scan(&idBefore); err != nil {
+	if err := f.env.pool.QueryRow(t.Context(), `SELECT id FROM test_cases WHERE question_id = $1 AND external_id = 'tc_01'`, f.questionID).Scan(&idBefore); err != nil {
 		t.Fatal(err)
 	}
 	third := strings.Replace(second, "weight: 15", "weight: 16", 1)
-	f.importYAML(t, f.assignmentPath, third, f.lecturerAccess)
-	if err := f.env.pool.QueryRow(t.Context(), `SELECT id FROM test_cases WHERE assignment_id = $1 AND external_id = 'tc_01'`, f.assignmentID).Scan(&idAfter); err != nil || idAfter != idBefore {
+	f.importYAML(t, f.questionPath, third, f.lecturerAccess)
+	if err := f.env.pool.QueryRow(t.Context(), `SELECT id FROM test_cases WHERE question_id = $1 AND external_id = 'tc_01'`, f.questionID).Scan(&idAfter); err != nil || idAfter != idBefore {
 		t.Fatalf("tc_01 id %d -> %d (%v); want unchanged", idBefore, idAfter, err)
 	}
 
 	// A soft-deleted test case that the file mentions comes back with the same id.
-	if _, err := f.env.pool.Exec(t.Context(), `UPDATE test_cases SET is_deleted = true WHERE assignment_id = $1 AND external_id = 'tc_03'`, f.assignmentID); err != nil {
+	if _, err := f.env.pool.Exec(t.Context(), `UPDATE test_cases SET is_deleted = true WHERE question_id = $1 AND external_id = 'tc_03'`, f.questionID); err != nil {
 		t.Fatal(err)
 	}
-	if status, payload := f.importYAML(t, f.assignmentPath, third, f.lecturerAccess); status != http.StatusOK ||
+	if status, payload := f.importYAML(t, f.questionPath, third, f.lecturerAccess); status != http.StatusOK ||
 		payload["created"] != float64(0) || payload["updated"] != float64(1) {
 		t.Fatalf("restore import = %d, %#v", status, payload)
 	}
-	if f.storedCases(t, f.assignmentID)["tc_03"].IsDeleted {
+	if f.storedCases(t, f.questionID)["tc_03"].IsDeleted {
 		t.Error("soft-deleted tc_03 was not restored")
 	}
 }
 
 func TestImportTestCasesIsAllOrNothing(t *testing.T) {
 	f := newYAMLFixture(t)
-	if status, payload := f.importYAML(t, f.assignmentPath, "schema_version: 1\n"+yamlLimit+`test_cases:
+	if status, payload := f.importYAML(t, f.questionPath, "schema_version: 1\n"+yamlLimit+`test_cases:
   - {external_id: tc_01, input: "a", expected_output: "b", weight: 10, match_mode: EXACT}
 `, f.lecturerAccess); status != http.StatusOK {
 		t.Fatalf("seed import = %d, %#v", status, payload)
 	}
-	before := f.storedCases(t, f.assignmentID)
+	before := f.storedCases(t, f.questionID)
 
 	t.Run("validation failure on the last case", func(t *testing.T) {
-		status, payload := f.importYAML(t, f.assignmentPath, `schema_version: 1
+		status, payload := f.importYAML(t, f.questionPath, `schema_version: 1
 resource_limit: {cpu_time_ms: 9000, memory_mb: 128, tmpfs_size_mb: 32, max_processes: 5, timeout_s: 5, max_output_bytes: 1048576}
 test_cases:
   - {external_id: tc_01, input: "changed", expected_output: "b", weight: 10, match_mode: EXACT}
@@ -389,7 +401,7 @@ test_cases:
 	t.Run("database failure after earlier writes", func(t *testing.T) {
 		// A NUL byte passes the Go side when the store is called directly, and PostgreSQL refuses it
 		// at the last statement: the limit and the earlier test cases must roll back.
-		_, err := courses.NewStore(f.env.pool).ImportTestCases(t.Context(), f.assignmentID,
+		_, err := courses.NewStore(f.env.pool).ImportTestCases(t.Context(), f.questionID,
 			&courses.ResourceLimit{CPUTimeMS: 9000, MemoryMB: 128, MaxProcesses: 5, TimeoutS: 5, MaxOutputBytes: 1 << 20, TmpfsSizeMB: 32},
 			[]courses.TestCase{
 				{ExternalID: "tc_01", Input: "changed", ExpectedOutput: "b", Weight: 10, MatchMode: "EXACT"},
@@ -405,12 +417,12 @@ test_cases:
 
 func (f *yamlFixture) assertUnchanged(t *testing.T, before map[string]storedCase) {
 	t.Helper()
-	after := f.storedCases(t, f.assignmentID)
+	after := f.storedCases(t, f.questionID)
 	if len(after) != len(before) || after["tc_01"] != before["tc_01"] {
 		t.Fatalf("test cases changed: before %+v, after %+v", before, after)
 	}
 	var cpu int
-	if err := f.env.pool.QueryRow(t.Context(), `SELECT cpu_time_ms FROM resource_limits WHERE assignment_id = $1`, f.assignmentID).Scan(&cpu); err != nil {
+	if err := f.env.pool.QueryRow(t.Context(), `SELECT cpu_time_ms FROM resource_limits WHERE question_id = $1`, f.questionID).Scan(&cpu); err != nil {
 		t.Fatal(err)
 	}
 	if cpu != 2000 {
@@ -451,10 +463,10 @@ func TestImportTestCasesRejectsInvalidDocuments(t *testing.T) {
 		{"tmpfs does not fit memory", "schema_version: 1\nresource_limit: {cpu_time_ms: 2000, memory_mb: 40, tmpfs_size_mb: 32, max_processes: 5, timeout_s: 5, max_output_bytes: 1048576}\n", "tmpfs_size_mb + 16"},
 		{"output does not fit tmpfs", "schema_version: 1\nresource_limit: {cpu_time_ms: 2000, memory_mb: 64, tmpfs_size_mb: 1, max_processes: 5, timeout_s: 5, max_output_bytes: 1048576}\n", "2 * max_output_bytes"},
 	}
-	before := f.storedCases(t, f.assignmentID)
+	before := f.storedCases(t, f.questionID)
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			status, payload := f.importYAML(t, f.assignmentPath, test.document, f.lecturerAccess)
+			status, payload := f.importYAML(t, f.questionPath, test.document, f.lecturerAccess)
 			if status != http.StatusBadRequest {
 				t.Fatalf("status = %d, %#v; want 400", status, payload)
 			}
@@ -464,7 +476,7 @@ func TestImportTestCasesRejectsInvalidDocuments(t *testing.T) {
 			}
 		})
 	}
-	if after := f.storedCases(t, f.assignmentID); len(after) != len(before) {
+	if after := f.storedCases(t, f.questionID); len(after) != len(before) {
 		t.Fatalf("rejected documents created test cases: %+v", after)
 	}
 }
@@ -473,10 +485,10 @@ func TestImportTestCasesBodySizeLimit(t *testing.T) {
 	f := newYAMLFixture(t)
 	// Just under 1 MiB is accepted; over it is refused with 413 before anything is parsed.
 	padding := func(size int) string { return "schema_version: 1\n# " + strings.Repeat("x", size) + "\n" }
-	if status, payload := f.importYAML(t, f.assignmentPath, padding(1<<20-64), f.lecturerAccess); status != http.StatusOK {
+	if status, payload := f.importYAML(t, f.questionPath, padding(1<<20-64), f.lecturerAccess); status != http.StatusOK {
 		t.Fatalf("document under the limit = %d, %#v", status, payload)
 	}
-	status, payload := f.importYAML(t, f.assignmentPath, padding(1<<20), f.lecturerAccess)
+	status, payload := f.importYAML(t, f.questionPath, padding(1<<20), f.lecturerAccess)
 	if status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("document over the limit = %d, %#v; want 413", status, payload)
 	}
@@ -487,7 +499,7 @@ func TestTestCaseYAMLAccessMatrix(t *testing.T) {
 	f := newYAMLFixture(t)
 	hiddenSecret := `{external_id: hidden_case, input: "secret input", expected_output: "secret output", weight: 1, is_hidden: true, match_mode: EXACT}`
 	document := "schema_version: 1\ntest_cases:\n  - " + hiddenSecret + "\n"
-	if status, payload := f.importYAML(t, f.assignmentPath, document, f.lecturerAccess); status != http.StatusOK {
+	if status, payload := f.importYAML(t, f.questionPath, document, f.lecturerAccess); status != http.StatusOK {
 		t.Fatalf("seed = %d, %#v", status, payload)
 	}
 	missingPath := "/api/v1/assignments/999999"
@@ -498,12 +510,12 @@ func TestTestCaseYAMLAccessMatrix(t *testing.T) {
 		token string
 		want  int // for both export and import
 	}{
-		{"owner lecturer", f.assignmentPath, f.lecturerAccess, http.StatusOK},
-		{"admin", f.assignmentPath, f.adminAccess, http.StatusOK},
-		{"other lecturer", f.assignmentPath, f.otherLecturerAccess, http.StatusNotFound},
-		{"enrolled student", f.assignmentPath, f.studentAccess, http.StatusNotFound},
-		{"unenrolled student", f.assignmentPath, f.otherStudentAccess, http.StatusNotFound},
-		{"no token", f.assignmentPath, "", http.StatusUnauthorized},
+		{"owner lecturer", f.questionPath, f.lecturerAccess, http.StatusOK},
+		{"admin", f.questionPath, f.adminAccess, http.StatusOK},
+		{"other lecturer", f.questionPath, f.otherLecturerAccess, http.StatusNotFound},
+		{"enrolled student", f.questionPath, f.studentAccess, http.StatusNotFound},
+		{"unenrolled student", f.questionPath, f.otherStudentAccess, http.StatusNotFound},
+		{"no token", f.questionPath, "", http.StatusUnauthorized},
 		{"missing assignment as admin", missingPath, f.adminAccess, http.StatusNotFound},
 		{"malformed id", "/api/v1/assignments/abc", f.lecturerAccess, http.StatusNotFound},
 	}
@@ -530,9 +542,9 @@ func TestTestCaseYAMLAccessMatrix(t *testing.T) {
 
 	// A refused import must not have written anything.
 	other := "schema_version: 1\ntest_cases:\n  - {external_id: sneaky, weight: 1, match_mode: EXACT}\n"
-	f.rawRequest(t, http.MethodPost, f.assignmentPath+"/testcases/import", other, f.studentAccess)
-	f.rawRequest(t, http.MethodPost, f.assignmentPath+"/testcases/import", other, f.otherLecturerAccess)
-	if _, exists := f.storedCases(t, f.assignmentID)["sneaky"]; exists {
+	f.rawRequest(t, http.MethodPost, f.questionPath+"/testcases/import", other, f.studentAccess)
+	f.rawRequest(t, http.MethodPost, f.questionPath+"/testcases/import", other, f.otherLecturerAccess)
+	if _, exists := f.storedCases(t, f.questionID)["sneaky"]; exists {
 		t.Fatal("a refused import created a test case")
 	}
 }

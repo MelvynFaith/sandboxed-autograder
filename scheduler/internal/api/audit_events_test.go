@@ -90,7 +90,7 @@ func TestCourseAndAssignmentChangesAreAudited(t *testing.T) {
 
 	// A hidden test case: its input and expected output must never reach the log.
 	const secretInput, secretOutput = "SECRET-INPUT-7731", "SECRET-OUTPUT-5519"
-	response, payload := env.request(t, http.MethodPost, f.assignmentPath()+"/testcases", map[string]any{
+	response, payload := env.request(t, http.MethodPost, questionOf(t, env, f.assignmentPath())+"/testcases", map[string]any{
 		"external_id": "tc_hidden", "input": secretInput, "expected_output": secretOutput,
 		"weight": 4, "is_hidden": true, "match_mode": "EXACT",
 	}, f.lecturerAccess)
@@ -112,7 +112,7 @@ func TestCourseAndAssignmentChangesAreAudited(t *testing.T) {
 	}
 
 	// Limits, assignment details, enrollment and regrade.
-	if r, p := env.request(t, http.MethodPut, f.assignmentPath()+"/resource-limit", map[string]any{
+	if r, p := env.request(t, http.MethodPut, questionOf(t, env, f.assignmentPath())+"/resource-limit", map[string]any{
 		"cpu_time_ms": 3000, "memory_mb": 128, "max_processes": 8,
 		"timeout_s": 6, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
 	}, f.lecturerAccess); r.StatusCode != http.StatusOK {
@@ -205,7 +205,7 @@ func TestFailedChangeLeavesNoAuditRow(t *testing.T) {
 	f := newRegradeFixture(t, env)
 	before := len(auditRows(t, env))
 
-	response, _ := env.request(t, http.MethodPost, f.assignmentPath()+"/testcases", map[string]any{
+	response, _ := env.request(t, http.MethodPost, questionOf(t, env, f.assignmentPath())+"/testcases", map[string]any{
 		"external_id": "tc_bad", "input": "", "expected_output": "", "weight": 0,
 		"is_hidden": false, "match_mode": "EXACT",
 	}, f.lecturerAccess)
@@ -233,11 +233,11 @@ func TestBulkImportsAndAssignmentDeletionAreAudited(t *testing.T) {
 		"  max_processes: 5\n  timeout_s: 5\n  max_output_bytes: 1048576\n" +
 		"test_cases:\n  - external_id: tc_01\n    input: SECRET-INPUT\n    expected_output: SECRET-OUTPUT\n" +
 		"    weight: 10\n    match_mode: EXACT\n    is_hidden: true\n"
-	if status, body := f.importYAML(t, f.assignmentPath, document, f.lecturerAccess); status != http.StatusOK {
+	if status, body := f.importYAML(t, f.questionPath, document, f.lecturerAccess); status != http.StatusOK {
 		t.Fatalf("import test cases = %d, %#v", status, body)
 	}
 	// An import that changes nothing writes nothing.
-	if status, body := f.importYAML(t, f.assignmentPath, document, f.lecturerAccess); status != http.StatusOK {
+	if status, body := f.importYAML(t, f.questionPath, document, f.lecturerAccess); status != http.StatusOK {
 		t.Fatalf("repeat import = %d, %#v", status, body)
 	}
 	emptyID, emptyPath := f.newAssignment(t, "Empty")

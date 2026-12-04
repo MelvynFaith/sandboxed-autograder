@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { languages } from '../api/languages.js'
 import { getAssignments } from '../api/assignments.js'
 import { getCourses } from '../api/courses.js'
 import { deleteLecturerAssignment } from '../api/lecturerAssignments.js'
@@ -131,7 +130,7 @@ function LecturerAssignmentsPage() {
                   <thead>
                     <tr className="border-b border-line-strong">
                       <th className="px-4 py-2" scope="col">Judul</th>
-                      <th className="px-4 py-2" scope="col">Bahasa</th>
+                      <th className="px-4 py-2" scope="col">Soal</th>
                       <th className="px-4 py-2" scope="col">Deadline</th>
                       <th className="px-4 py-2" scope="col">Batas terlambat</th>
                       <th className="px-4 py-2" scope="col">Aksi</th>
@@ -144,7 +143,7 @@ function LecturerAssignmentsPage() {
                           {assignment.title}
                           <span className="mt-1 flex"><KindBadge assignment={assignment} /></span>
                         </th>
-                        <td className="px-4 py-3">{languages[assignment.language]?.label}</td>
+                        <td className="px-4 py-3">{assignment.questionCount} soal</td>
                         <td className="px-4 py-3">
                           <DeadlineTime formatter={dateFormatter} value={assignment.deadlineAt} />
                         </td>

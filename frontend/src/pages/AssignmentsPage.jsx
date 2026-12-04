@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { languages } from '../api/languages.js'
 import { getAssignments } from '../api/assignments.js'
 import { getCourseAssignmentsPage, getCoursesPage } from '../api/courses.js'
 import { getSubmissionHistory } from '../api/submissionHistory.js'
@@ -215,7 +214,9 @@ function AssignmentsPage() {
                     >
                       {assignment.title}
                     </Link>
-                    <span className="block text-xs text-muted">{languages[assignment.language]?.label}</span>
+                    <span className="block text-xs text-muted">
+                        {assignment.questionCount > 1 ? `${assignment.questionCount} soal` : ''}
+                      </span>
                     <span className="mt-1 flex"><KindBadge assignment={assignment} /></span>
                   </td>
                   <td className="py-3 pr-3">

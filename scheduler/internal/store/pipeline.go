@@ -61,13 +61,17 @@ type Claim struct {
 	SubmissionID int64
 	UserID       int64
 	AssignmentID int64
+	// QuestionID is the question the submission is graded against: its limits, language, code rules and
+	// test cases are the definition.
+	QuestionID int64
 	// CodePath is the server-generated storage name of the student's file (SRS 7.1).
 	CodePath   string
 	Definition *harness.Definition
 }
 
-// Claim moves a QUEUED submission to RUNNING and reads what is needed to grade it: the assignment's
-// resource limits and its test cases that are not soft-deleted, oldest first.
+// Claim moves a QUEUED submission to RUNNING and reads what is needed to grade it: the resource limit,
+// language and code rules of its question, and the question's test cases that are not soft-deleted,
+// oldest first.
 //
 // It returns ErrNotQueued if the submission is in any other state. For any other error the caller
 // calls Fail, which does nothing harmful if the submission never reached RUNNING; if the definition
@@ -82,8 +86,8 @@ func (p *Pipeline) Claim(ctx context.Context, submissionID int64) (*Claim, error
 	err := p.pool.QueryRow(ctx, `
 		UPDATE submissions SET status = 'RUNNING', stale_grade = false, attempts = attempts + 1
 		WHERE id = $1 AND status = 'QUEUED'
-		RETURNING user_id, assignment_id, code_path`, submissionID,
-	).Scan(&c.UserID, &c.AssignmentID, &c.CodePath)
+		RETURNING user_id, assignment_id, question_id, code_path`, submissionID,
+	).Scan(&c.UserID, &c.AssignmentID, &c.QuestionID, &c.CodePath)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotQueued
 	}
@@ -116,21 +120,21 @@ func (p *Pipeline) definition(ctx context.Context, c *Claim) (*harness.Definitio
 	l := &def.ResourceLimit
 	err = tx.QueryRow(ctx, `
 		SELECT cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb
-		FROM resource_limits WHERE assignment_id = $1`, c.AssignmentID,
+		FROM resource_limits WHERE question_id = $1`, c.QuestionID,
 	).Scan(&l.CPUTimeMS, &l.MemoryMB, &l.MaxProcesses, &l.TimeoutS, &l.MaxOutputBytes, &l.TmpfsSizeMB)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("%w: assignment %d", ErrNoResourceLimit, c.AssignmentID)
+		return nil, fmt.Errorf("%w: question %d", ErrNoResourceLimit, c.QuestionID)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("store: read limits of assignment %d: %w", c.AssignmentID, err)
+		return nil, fmt.Errorf("store: read limits of question %d: %w", c.QuestionID, err)
 	}
 
 	var rules harness.CodeRules
 	err = tx.QueryRow(ctx, `
-		SELECT forbidden_constructs, forbidden_names, language FROM assignments WHERE id = $1`, c.AssignmentID,
+		SELECT forbidden_constructs, forbidden_names, language FROM questions WHERE id = $1`, c.QuestionID,
 	).Scan(&rules.Constructs, &rules.Names, &def.Language)
 	if err != nil {
-		return nil, fmt.Errorf("store: read code rules and language of assignment %d: %w", c.AssignmentID, err)
+		return nil, fmt.Errorf("store: read code rules and language of question %d: %w", c.QuestionID, err)
 	}
 	if len(rules.Constructs) > 0 || len(rules.Names) > 0 {
 		def.CodeRules = &rules
@@ -138,20 +142,20 @@ func (p *Pipeline) definition(ctx context.Context, c *Claim) (*harness.Definitio
 
 	rows, err := tx.Query(ctx, `
 		SELECT id, external_id, input, expected_output, weight, match_mode
-		FROM test_cases WHERE assignment_id = $1 AND NOT is_deleted ORDER BY id`, c.AssignmentID)
+		FROM test_cases WHERE question_id = $1 AND NOT is_deleted ORDER BY id`, c.QuestionID)
 	if err != nil {
-		return nil, fmt.Errorf("store: read test cases of assignment %d: %w", c.AssignmentID, err)
+		return nil, fmt.Errorf("store: read test cases of question %d: %w", c.QuestionID, err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var tc harness.TestCase
 		if err := rows.Scan(&tc.ID, &tc.ExternalID, &tc.Input, &tc.ExpectedOutput, &tc.Weight, &tc.MatchMode); err != nil {
-			return nil, fmt.Errorf("store: read test cases of assignment %d: %w", c.AssignmentID, err)
+			return nil, fmt.Errorf("store: read test cases of question %d: %w", c.QuestionID, err)
 		}
 		def.TestCases = append(def.TestCases, tc)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: read test cases of assignment %d: %w", c.AssignmentID, err)
+		return nil, fmt.Errorf("store: read test cases of question %d: %w", c.QuestionID, err)
 	}
 	return def, nil
 }

@@ -178,7 +178,7 @@ func TestAdminAuditLogsAreNewestFirstAndPaginated(t *testing.T) {
 
 	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", fixture.assignmentID)
 	for _, externalID := range []string{"tc_violation", "tc_timeout"} {
-		created, createdPayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", map[string]any{
+		created, createdPayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", map[string]any{
 			"external_id": externalID, "input": "", "expected_output": "ok\n", "weight": 1,
 			"is_hidden": false, "match_mode": "EXACT",
 		}, fixture.lecturerAccess)
@@ -312,8 +312,8 @@ func TestAdminQueueReportsHealthNumbersAndActiveSubmissions(t *testing.T) {
 
 	for i, status := range []string{"QUEUED", "QUEUED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"} {
 		if _, err := env.pool.Exec(t.Context(), `
-			INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes, status)
-			VALUES ($1, $2, $3, 'main.py', 1, $4)`,
+			INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status)
+			VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'main.py', 1, $4)`,
 			fixture.student.ID, fixture.assignmentID, fmt.Sprintf("queue-%d.py", i), status); err != nil {
 			t.Fatalf("insert %s submission: %v", status, err)
 		}

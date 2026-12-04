@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { getQuestionResourceLimit } from '../../api/questions.js'
 import { getTestCases } from '../../api/testcases.js'
 import AssignmentDescription from '../../components/AssignmentDescription.jsx'
 import CopyButton from '../../components/CopyButton.jsx'
@@ -26,18 +27,19 @@ function ExampleBox({ label, text, copyLabel }) {
   )
 }
 
-// The problem statement: limits, the lecturer's text, then every test case the lecturer left
-// visible, as examples (FR-03: hidden ones are never sent to a student).
-function ProblemTab() {
-  const { assignment, limits, windowState } = useOutletContext()
+// One question of the problem: its limits, language, code rules and statement, then every test case
+// the lecturer left visible, as examples (FR-03: hidden ones are never sent to a student).
+function QuestionPanel({ question, windowState }) {
+  const [limits, setLimits] = useState(null)
   const [examples, setExamples] = useState(null)
   const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     let isCurrent = true
-    getTestCases(assignment.id)
-      .then((testCases) => {
+    Promise.all([getQuestionResourceLimit(question.id), getTestCases(question.id)])
+      .then(([limitValues, testCases]) => {
         if (isCurrent) {
+          setLimits(limitValues)
           setExamples(testCases.filter((testCase) => !testCase.hidden))
         }
       })
@@ -49,35 +51,35 @@ function ProblemTab() {
     return () => {
       isCurrent = false
     }
-  }, [assignment.id])
+  }, [question.id])
 
   return (
-    <div className="mt-6 space-y-8">
-      <section aria-labelledby="limits-heading">
-        <h2 className="sr-only" id="limits-heading">
-          Batas eksekusi
-        </h2>
-        <dl className="grid grid-cols-1 gap-3 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          {describeLimits(limits).map((item) => (
-            <div key={item.label}>
-              <dt className="text-muted">{item.label}</dt>
-              <dd className="font-semibold">{item.value}</dd>
-            </div>
-          ))}
-        </dl>
+    <section aria-labelledby={`question-${question.id}`} className="space-y-8">
+      <h2 className="text-xl font-semibold" id={`question-${question.id}`}>
+        Soal {question.position}: {question.title}
+      </h2>
+      <div>
+        {limits && (
+          <dl className="grid grid-cols-1 gap-3 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {describeLimits(limits).map((item) => (
+              <div key={item.label}>
+                <dt className="text-muted">{item.label}</dt>
+                <dd className="font-semibold">{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         <p className="mt-2 text-sm text-muted">
-          Bahasa: {languageOf(assignment.language).description}. Input dibaca dari stdin, keluaran
+          Bahasa: {languageOf(question.language).description}. Input dibaca dari stdin, keluaran
           ditulis ke stdout.
         </p>
-      </section>
+      </div>
 
-      {hasCodeRules(assignment.codeRules) && (
-        <section aria-labelledby="rules-heading" className="rounded-lg border border-line bg-surface p-4">
-          <h2 className="text-base font-semibold" id="rules-heading">
-            Aturan kode
-          </h2>
+      {question.language === 'python' && hasCodeRules(question.codeRules) && (
+        <section aria-label={`Aturan kode soal ${question.position}`} className="rounded-lg border border-line bg-surface p-4">
+          <h3 className="text-base font-semibold">Aturan kode</h3>
           <ul className="mt-2 list-disc space-y-1 pl-6 text-sm">
-            {describeCodeRules(assignment.codeRules).map((line) => (
+            {describeCodeRules(question.codeRules).map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
@@ -88,17 +90,14 @@ function ProblemTab() {
         </section>
       )}
 
-      <section aria-labelledby="statement-heading">
-        <h2 className="text-xl font-semibold" id="statement-heading">
-          Deskripsi soal
-        </h2>
-        <AssignmentDescription text={assignment.description} />
-      </section>
+      <div>
+        <AssignmentDescription text={question.description} />
+      </div>
 
-      <section aria-labelledby="examples-heading">
-        <h2 className="text-xl font-semibold" id="examples-heading">
+      <section aria-labelledby={`examples-${question.id}`}>
+        <h3 className="text-lg font-semibold" id={`examples-${question.id}`}>
           Contoh
-        </h2>
+        </h3>
         {loadError && (
           <p className="mt-3 text-danger" role="alert">
             Gagal memuat contoh: {loadError}
@@ -116,12 +115,12 @@ function ProblemTab() {
                 className="overflow-hidden rounded-lg border border-line"
                 key={example.id}
               >
-                <h3
+                <h4
                   className="bg-inset px-3 py-2 text-sm font-semibold"
                   id={`example-${example.id}`}
                 >
                   Contoh {index + 1} ({example.externalId})
-                </h3>
+                </h4>
                 <div className="grid divide-y divide-line border-t border-line md:grid-cols-2 md:divide-x md:divide-y-0">
                   <ExampleBox
                     copyLabel={`Salin input contoh ${index + 1}`}
@@ -147,12 +146,34 @@ function ProblemTab() {
         <p>
           <Link
             className="inline-block rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover"
-            to="submit"
+            to={`submit?question=${encodeURIComponent(question.id)}`}
           >
-            Kirim kode untuk soal ini
+            Kirim kode untuk soal {question.position}
           </Link>
         </p>
       )}
+    </section>
+  )
+}
+
+// The problem statement of the assignment, then one section per question: each with its own limits,
+// language, code rules, statement and examples.
+function ProblemTab() {
+  const { assignment, questions, windowState } = useOutletContext()
+
+  return (
+    <div className="mt-6 space-y-12">
+      {questions.length > 1 && (
+        <section aria-labelledby="assignment-statement-heading">
+          <h2 className="text-xl font-semibold" id="assignment-statement-heading">
+            Deskripsi assignment
+          </h2>
+          <AssignmentDescription text={assignment.description} />
+        </section>
+      )}
+      {questions.map((question) => (
+        <QuestionPanel key={question.id} question={question} windowState={windowState} />
+      ))}
     </div>
   )
 }

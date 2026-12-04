@@ -18,10 +18,11 @@ vi.mock('../../api/submissionStatus.js', () => ({
   }),
 }))
 
+// Mock test cases belong to the first question of assignment-1.
 const testCases = [
   {
     id: 'testcase-1',
-    assignment_id: 'assignment-1',
+    question_id: 1,
     external_id: 'tc_01',
     input: '3\n',
     expected_output: '9\n',
@@ -31,7 +32,7 @@ const testCases = [
   },
   {
     id: 'testcase-2',
-    assignment_id: 'assignment-1',
+    question_id: 1,
     external_id: 'tc_02',
     input: 'INPUT-RAHASIA',
     expected_output: 'OUTPUT-RAHASIA',
@@ -41,7 +42,7 @@ const testCases = [
   },
   {
     id: 'testcase-3',
-    assignment_id: 'assignment-1',
+    question_id: 1,
     external_id: 'tc_03',
     input: '',
     expected_output: '0\n',
@@ -144,7 +145,7 @@ describe('problem page', () => {
   it('lists the code rules of an assignment that has them, and none otherwise', async () => {
     open('/assignments/assignment-2')
 
-    const rules = await screen.findByRole('region', { name: 'Aturan kode' })
+    const rules = await screen.findByRole('region', { name: 'Aturan kode soal 1' })
     expect(within(rules).getByText('Perulangan for tidak boleh dipakai.')).toBeInTheDocument()
     expect(within(rules).getByText('Perulangan while tidak boleh dipakai.')).toBeInTheDocument()
     expect(within(rules).getByText('Nama ini tidak boleh muncul di kode: sorted.')).toBeInTheDocument()
@@ -218,7 +219,8 @@ describe('submit view', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim dan sedang diantrekan untuk dinilai.')
     expect(submitSubmission).toHaveBeenCalledTimes(1)
-    const [assignmentId, upload] = submitSubmission.mock.calls[0]
+    const [assignmentId, questionId, upload] = submitSubmission.mock.calls[0]
+    expect(questionId).toBe('1')
     expect(assignmentId).toBe('assignment-1')
     expect(upload.name).toBe('main.py')
     expect(await upload.text()).toBe('n = int(input())\nprint(n * n)\n')
@@ -253,7 +255,7 @@ describe('submit view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    expect(submitSubmission).toHaveBeenCalledWith('assignment-1', file)
+    expect(submitSubmission).toHaveBeenCalledWith('assignment-1', '1', file)
   })
 
   it('sends code for a JavaScript assignment as main.js', async () => {
@@ -267,7 +269,8 @@ describe('submit view', () => {
     await typeCode('console.log(1)\n')
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    const [assignmentId, upload] = submitSubmission.mock.calls[0]
+    const [assignmentId, questionId, upload] = submitSubmission.mock.calls[0]
+    expect(questionId).toBe('4')
     expect(assignmentId).toBe('assignment-3')
     expect(upload.name).toBe('main.js')
     expect(await upload.text()).toBe('console.log(1)\n')
@@ -288,7 +291,7 @@ describe('submit view', () => {
     fireEvent.change(input, { target: { files: [file] } })
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    expect(submitSubmission).toHaveBeenCalledWith('assignment-3', file)
+    expect(submitSubmission).toHaveBeenCalledWith('assignment-3', '4', file)
   })
 
   it('sends code for a TypeScript assignment as main.ts', async () => {
@@ -298,7 +301,8 @@ describe('submit view', () => {
     await typeCode('const n: number = 1\n')
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    const [assignmentId, upload] = submitSubmission.mock.calls[0]
+    const [assignmentId, questionId, upload] = submitSubmission.mock.calls[0]
+    expect(questionId).toBe('5')
     expect(assignmentId).toBe('assignment-4')
     expect(upload.name).toBe('main.ts')
     expect(await upload.text()).toBe('const n: number = 1\n')

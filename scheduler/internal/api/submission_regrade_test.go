@@ -28,7 +28,7 @@ func (f submissionFixture) assignmentPath() string {
 // addTestCase creates a visible test case with the given weight and returns its id.
 func addTestCase(t *testing.T, env *testEnvironment, f submissionFixture, externalID string, weight int) int64 {
 	t.Helper()
-	response, payload := env.request(t, http.MethodPost, f.assignmentPath()+"/testcases", map[string]any{
+	response, payload := env.request(t, http.MethodPost, questionOf(t, env, f.assignmentPath())+"/testcases", map[string]any{
 		"external_id": externalID, "input": "in", "expected_output": "out",
 		"weight": weight, "is_hidden": false, "match_mode": "EXACT",
 	}, f.lecturerAccess)

@@ -46,6 +46,10 @@ func newFixture(t *testing.T) *fixture {
 	f.recent = f.id(t, `INSERT INTO assignments (course_id, title, deadline_at, late_until_at)
 		VALUES ($1, 'Recent', now() - interval '6 months 1 day', now() - interval '6 months')
 		RETURNING id`, course)
+	// Each assignment has one question, which the submissions and test cases below belong to.
+	for _, assignment := range []int64{f.old, f.recent} {
+		f.id(t, `INSERT INTO questions (assignment_id, position, title) VALUES ($1, 1, 'Q1') RETURNING id`, assignment)
+	}
 	return f
 }
 
@@ -66,9 +70,10 @@ func (f *fixture) submission(t *testing.T, assignment int64, status, path string
 	if status == "COMPLETED" {
 		score = 80
 	}
-	id := f.id(t, `INSERT INTO submissions (user_id, assignment_id, code_path, original_filename,
+	id := f.id(t, `INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename,
 		size_bytes, status, total_score, max_score)
-		VALUES ($1, $2, $3, 'main.py', 1, $4, $5, CASE WHEN $5::int IS NULL THEN NULL ELSE 100 END)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'main.py', 1, $4, $5,
+		CASE WHEN $5::int IS NULL THEN NULL ELSE 100 END)
 		RETURNING id`, f.student, assignment, path, status, score)
 	if withFile {
 		f.write(t, filepath.Join(f.codeDir, path))
@@ -139,10 +144,10 @@ func TestExpireDeletesOldFilesAndKeepsTheGrades(t *testing.T) {
 	running := f.submission(t, f.old, "RUNNING", "f.py", true)
 	missing := f.submission(t, f.old, "COMPLETED", "g.py", false)
 	stderrOnly := f.submission(t, f.old, "COMPLETED", "h.py", true)
-	tc := f.id(t, `INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight,
-		match_mode) VALUES ($1, 'tc_01', '', '', 100, 'EXACT') RETURNING id`, f.old)
-	tcRecent := f.id(t, `INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight,
-		match_mode) VALUES ($1, 'tc_01', '', '', 100, 'EXACT') RETURNING id`, f.recent)
+	tc := f.id(t, `INSERT INTO test_cases (question_id, external_id, input, expected_output, weight,
+		match_mode) VALUES ((SELECT id FROM questions WHERE assignment_id = $1 AND position = 1), 'tc_01', '', '', 100, 'EXACT') RETURNING id`, f.old)
+	tcRecent := f.id(t, `INSERT INTO test_cases (question_id, external_id, input, expected_output, weight,
+		match_mode) VALUES ((SELECT id FROM questions WHERE assignment_id = $1 AND position = 1), 'tc_01', '', '', 100, 'EXACT') RETURNING id`, f.recent)
 	f.result(t, completed, tc, "41")
 	f.result(t, missing, tc, "42")
 	// A crash that printed nothing but a line on stderr: only error_message holds something.
@@ -263,8 +268,8 @@ func TestExpireLeavesARowWhoseFileCannotBeDeleted(t *testing.T) {
 	f := newFixture(t)
 	stuck := f.submission(t, f.old, "COMPLETED", "locked/a.py", true)
 	later := f.submission(t, f.old, "COMPLETED", "b.py", true)
-	tc := f.id(t, `INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight,
-		match_mode) VALUES ($1, 'tc_01', '', '', 100, 'EXACT') RETURNING id`, f.old)
+	tc := f.id(t, `INSERT INTO test_cases (question_id, external_id, input, expected_output, weight,
+		match_mode) VALUES ((SELECT id FROM questions WHERE assignment_id = $1 AND position = 1), 'tc_01', '', '', 100, 'EXACT') RETURNING id`, f.old)
 	f.result(t, stuck, tc, "kept: the file is still there")
 	f.result(t, later, tc, "goes with the file")
 	locked := filepath.Join(f.codeDir, "locked")

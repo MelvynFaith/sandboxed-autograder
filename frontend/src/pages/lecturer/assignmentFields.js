@@ -18,9 +18,13 @@ export const emptyAssignment = {
   always_open: false,
   deadline_at: '',
   late_until_at: '',
+}
+
+// The language and code rules of a question. A new assignment's first question starts from these.
+export const emptyQuestionForm = {
+  language: 'python',
   forbidden_constructs: [],
   forbidden_names: '',
-  language: 'python',
 }
 
 // The value of a datetime-local input is local time without a zone.
@@ -45,9 +49,14 @@ export function assignmentToForm(assignment) {
     always_open: !assignment.deadlineAt,
     deadline_at: toLocalDateTime(assignment.deadlineAt),
     late_until_at: toLocalDateTime(assignment.lateUntilAt),
-    forbidden_constructs: assignment.codeRules?.constructs ?? [],
-    forbidden_names: formatNames(assignment.codeRules?.names ?? []),
-    language: assignment.language ?? 'python',
+  }
+}
+
+export function questionToForm(question) {
+  return {
+    language: question.language,
+    forbidden_constructs: question.codeRules.constructs,
+    forbidden_names: formatNames(question.codeRules.names),
   }
 }
 

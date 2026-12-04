@@ -66,10 +66,11 @@ type Assignment struct {
 	// DeadlineAt and LateUntilAt are null for a practice assignment or a pre-test that is always open.
 	DeadlineAt  *time.Time `json:"deadline_at"`
 	LateUntilAt *time.Time `json:"late_until_at"`
-	// MaxAttempts is the number of submissions a student may make to a pre-test; null for every other kind.
-	MaxAttempts *int      `json:"max_attempts"`
-	CodeRules   CodeRules `json:"code_rules"`
-	Language    string    `json:"language"`
+	// MaxAttempts is the number of submissions a student may make to a question of a pre-test; null for
+	// every other kind.
+	MaxAttempts *int `json:"max_attempts"`
+	// QuestionCount is the number of questions that are not deleted.
+	QuestionCount int `json:"question_count"`
 }
 
 type AssignmentPage struct {
@@ -80,7 +81,7 @@ type AssignmentPage struct {
 }
 
 type ResourceLimit struct {
-	AssignmentID   int64 `json:"assignment_id"`
+	QuestionID     int64 `json:"question_id"`
 	CPUTimeMS      int   `json:"cpu_time_ms"`
 	MemoryMB       int   `json:"memory_mb"`
 	MaxProcesses   int   `json:"max_processes"`
@@ -91,7 +92,7 @@ type ResourceLimit struct {
 
 type TestCase struct {
 	ID             int64  `json:"id"`
-	AssignmentID   int64  `json:"assignment_id"`
+	QuestionID     int64  `json:"question_id"`
 	ExternalID     string `json:"external_id"`
 	Input          string `json:"input"`
 	ExpectedOutput string `json:"expected_output"`
@@ -371,7 +372,7 @@ func (s *Store) DeleteEnrollment(ctx context.Context, courseID, userID, actorID 
 func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageSize int) (AssignmentPage, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts,
-			forbidden_constructs, forbidden_names, language
+			(SELECT count(*) FROM questions q WHERE q.assignment_id = assignments.id AND NOT q.is_deleted)
 		FROM assignments
 		WHERE course_id = $1
 		ORDER BY id
@@ -388,7 +389,7 @@ func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageS
 		if err := rows.Scan(
 			&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 			&assignment.Kind, &assignment.DeadlineAt, &assignment.LateUntilAt, &assignment.MaxAttempts,
-			&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
+			&assignment.QuestionCount,
 		); err != nil {
 			return AssignmentPage{}, fmt.Errorf("scan course assignment: %w", err)
 		}
@@ -404,7 +405,10 @@ func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageS
 	return AssignmentPage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
 }
 
-func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, schedule Schedule, rules CodeRules, lang string, limit ResourceLimit, actorID int64) (Assignment, error) {
+// CreateAssignment stores an assignment and its first question in one transaction. The question takes
+// the assignment's title and description and gets the language, code rules and resource limit given here;
+// a lecturer adds more questions afterwards (CreateQuestion).
+func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, schedule Schedule, lang string, rules CodeRules, limit ResourceLimit, actorID int64) (Assignment, error) {
 	if err := schedule.Validate(); err != nil {
 		return Assignment{}, err
 	}
@@ -419,32 +423,31 @@ func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, des
 
 	var assignment Assignment
 	err = tx.QueryRow(ctx, `
-		INSERT INTO assignments (course_id, title, description, kind, deadline_at, late_until_at, max_attempts,
-			forbidden_constructs, forbidden_names, language)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts,
-			forbidden_constructs, forbidden_names, language
+		INSERT INTO assignments (course_id, title, description, kind, deadline_at, late_until_at, max_attempts)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts
 	`, courseID, title, description, schedule.Kind, schedule.DeadlineAt, schedule.LateUntilAt, schedule.MaxAttempts,
-		rules.Constructs, rules.Names, lang).Scan(
+	).Scan(
 		&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 		&assignment.Kind, &assignment.DeadlineAt, &assignment.LateUntilAt, &assignment.MaxAttempts,
-		&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
 	)
 	if err != nil {
 		return Assignment{}, fmt.Errorf("create assignment: %w", err)
 	}
-	limit.AssignmentID = assignment.ID
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO resource_limits (
-			assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb
-		) VALUES ($1, $2, $3, $4, $5, $6, $7)
-	`, limit.AssignmentID, limit.CPUTimeMS, limit.MemoryMB, limit.MaxProcesses, limit.TimeoutS,
-		limit.MaxOutputBytes, limit.TmpfsSizeMB); err != nil {
-		return Assignment{}, fmt.Errorf("create assignment resource limit: %w", err)
+	question, err := insertQuestion(ctx, tx, Question{
+		AssignmentID: assignment.ID, Title: title, Description: description, Language: lang, CodeRules: rules,
+	}, 1)
+	if err != nil {
+		return Assignment{}, err
+	}
+	assignment.QuestionCount = 1
+	limit.QuestionID = question.ID
+	if err := insertResourceLimit(ctx, tx, limit); err != nil {
+		return Assignment{}, err
 	}
 	if err := audit.Record(ctx, tx, actorID, audit.EventAssignmentCreated, map[string]any{
-		"assignment_id": assignment.ID, "course_id": courseID, "title": title, "language": lang,
-		"kind": schedule.Kind,
+		"assignment_id": assignment.ID, "course_id": courseID, "title": title, "kind": schedule.Kind,
+		"question_id": question.ID,
 	}, 0); err != nil {
 		return Assignment{}, err
 	}
@@ -458,12 +461,12 @@ func (s *Store) AssignmentByID(ctx context.Context, assignmentID int64) (Assignm
 	var assignment Assignment
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts,
-			forbidden_constructs, forbidden_names, language
+			(SELECT count(*) FROM questions q WHERE q.assignment_id = assignments.id AND NOT q.is_deleted)
 		FROM assignments WHERE id = $1
 	`, assignmentID).Scan(
 		&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 		&assignment.Kind, &assignment.DeadlineAt, &assignment.LateUntilAt, &assignment.MaxAttempts,
-		&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
+		&assignment.QuestionCount,
 	)
 	if err != nil {
 		return Assignment{}, fmt.Errorf("get assignment: %w", err)
@@ -474,7 +477,7 @@ func (s *Store) AssignmentByID(ctx context.Context, assignmentID int64) (Assignm
 func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID int64, page, pageSize int) (AssignmentPage, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT a.id, a.course_id, a.title, a.description, a.kind, a.deadline_at, a.late_until_at, a.max_attempts,
-			a.forbidden_constructs, a.forbidden_names, a.language
+			(SELECT count(*) FROM questions q WHERE q.assignment_id = a.id AND NOT q.is_deleted)
 		FROM assignments a
 		JOIN courses c ON c.id = a.course_id
 		WHERE $1 = 'ADMIN'
@@ -496,7 +499,7 @@ func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID 
 		if err := rows.Scan(
 			&assignment.ID, &assignment.CourseID, &assignment.Title, &assignment.Description,
 			&assignment.Kind, &assignment.DeadlineAt, &assignment.LateUntilAt, &assignment.MaxAttempts,
-			&assignment.CodeRules.Constructs, &assignment.CodeRules.Names, &assignment.Language,
+			&assignment.QuestionCount,
 		); err != nil {
 			return AssignmentPage{}, fmt.Errorf("scan visible assignment: %w", err)
 		}
@@ -520,7 +523,10 @@ func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID 
 // submission is a source file in the language the assignment had when it was made. The row is locked
 // first, and a submission takes a shared lock on it when it is created, so the two cannot interleave.
 // Code rules exist for Python only (ErrCodeRulesNotSupported).
-func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title, description string, schedule Schedule, rules *CodeRules, lang *string, actorID int64) (bool, error) {
+// UpdateAssignment changes the title, description and schedule of an assignment. Its questions, their
+// languages and code rules, and their resource limits are changed with the question functions. It returns
+// false when the assignment does not exist.
+func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title, description string, schedule Schedule, actorID int64) (bool, error) {
 	if err := schedule.Validate(); err != nil {
 		return false, err
 	}
@@ -530,57 +536,20 @@ func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title,
 	}
 	defer tx.Rollback(ctx)
 
-	var current string
-	var stored CodeRules
-	err = tx.QueryRow(ctx, `
-		SELECT language, forbidden_constructs, forbidden_names FROM assignments WHERE id = $1 FOR UPDATE
-	`, assignmentID).Scan(&current, &stored.Constructs, &stored.Names)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("lock assignment: %w", err)
-	}
-
-	next := current
-	if lang != nil {
-		next = *lang
-	}
-	effective := stored
-	if rules != nil {
-		effective = *rules
-	}
-	if err := CheckRulesForLanguage(next, effective); err != nil {
-		return false, err
-	}
-	if next != current {
-		var used bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM submissions WHERE assignment_id = $1)`, assignmentID).Scan(&used); err != nil {
-			return false, fmt.Errorf("check assignment submissions: %w", err)
-		}
-		if used {
-			return false, ErrLanguageLocked
-		}
-	}
-
-	var constructs, names []string // nil is NULL, which COALESCE turns into "keep"
-	if rules != nil {
-		constructs, names = rules.Constructs, rules.Names
-	}
-	if _, err := tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		UPDATE assignments
 		SET title = $2, description = $3, kind = $4, deadline_at = $5, late_until_at = $6, max_attempts = $7,
-			forbidden_constructs = COALESCE($8::text[], forbidden_constructs),
-			forbidden_names = COALESCE($9::text[], forbidden_names),
-			language = $10, updated_at = now()
+			updated_at = now()
 		WHERE id = $1
-	`, assignmentID, title, description, schedule.Kind, schedule.DeadlineAt, schedule.LateUntilAt,
-		schedule.MaxAttempts, constructs, names, next); err != nil {
+	`, assignmentID, title, description, schedule.Kind, schedule.DeadlineAt, schedule.LateUntilAt, schedule.MaxAttempts)
+	if err != nil {
 		return false, fmt.Errorf("update assignment: %w", err)
 	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
 	if err := audit.Record(ctx, tx, actorID, audit.EventAssignmentUpdated, map[string]any{
-		"assignment_id": assignmentID, "title": title, "language": next, "kind": schedule.Kind,
-		"code_rules_changed": rules != nil,
+		"assignment_id": assignmentID, "title": title, "kind": schedule.Kind,
 	}, 0); err != nil {
 		return false, err
 	}
@@ -645,286 +614,6 @@ func (s *Store) CanManageAssignment(ctx context.Context, assignmentID, userID in
 	`, assignmentID, role, userID).Scan(&allowed)
 	if err != nil {
 		return false, fmt.Errorf("check assignment management access: %w", err)
-	}
-	return allowed, nil
-}
-
-func (s *Store) GetResourceLimit(ctx context.Context, assignmentID int64) (ResourceLimit, error) {
-	var limit ResourceLimit
-	err := s.pool.QueryRow(ctx, `
-		SELECT assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
-			max_output_bytes, tmpfs_size_mb
-		FROM resource_limits WHERE assignment_id = $1
-	`, assignmentID).Scan(
-		&limit.AssignmentID, &limit.CPUTimeMS, &limit.MemoryMB, &limit.MaxProcesses,
-		&limit.TimeoutS, &limit.MaxOutputBytes, &limit.TmpfsSizeMB,
-	)
-	if err != nil {
-		return ResourceLimit{}, fmt.Errorf("get resource limit: %w", err)
-	}
-	return limit, nil
-}
-
-func (s *Store) UpdateResourceLimit(ctx context.Context, limit ResourceLimit, actorID int64) (ResourceLimit, error) {
-	var updated ResourceLimit
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var err error
-		if updated, err = updateResourceLimit(ctx, tx, limit); err != nil {
-			return err
-		}
-		return audit.Record(ctx, tx, actorID, audit.EventResourceLimitChanged, map[string]any{
-			"assignment_id": updated.AssignmentID, "cpu_time_ms": updated.CPUTimeMS,
-			"memory_mb": updated.MemoryMB, "max_processes": updated.MaxProcesses,
-			"timeout_s": updated.TimeoutS, "max_output_bytes": updated.MaxOutputBytes,
-			"tmpfs_size_mb": updated.TmpfsSizeMB,
-		}, 0)
-	})
-	if err != nil {
-		return ResourceLimit{}, err
-	}
-	return updated, nil
-}
-
-// rowQuerier is what updateResourceLimit needs from a pool or a transaction.
-type rowQuerier interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
-func updateResourceLimit(ctx context.Context, db rowQuerier, limit ResourceLimit) (ResourceLimit, error) {
-	err := db.QueryRow(ctx, `
-		UPDATE resource_limits SET
-			cpu_time_ms = $2,
-			memory_mb = $3,
-			max_processes = $4,
-			timeout_s = $5,
-			max_output_bytes = $6,
-			tmpfs_size_mb = $7,
-			updated_at = now()
-		WHERE assignment_id = $1
-		RETURNING assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
-			max_output_bytes, tmpfs_size_mb
-	`, limit.AssignmentID, limit.CPUTimeMS, limit.MemoryMB, limit.MaxProcesses, limit.TimeoutS,
-		limit.MaxOutputBytes, limit.TmpfsSizeMB).Scan(
-		&limit.AssignmentID, &limit.CPUTimeMS, &limit.MemoryMB, &limit.MaxProcesses,
-		&limit.TimeoutS, &limit.MaxOutputBytes, &limit.TmpfsSizeMB,
-	)
-	if err != nil {
-		return ResourceLimit{}, fmt.Errorf("update resource limit: %w", err)
-	}
-	return limit, nil
-}
-
-func (s *Store) ListTestCases(ctx context.Context, assignmentID int64, includeHidden bool, page, pageSize int) (TestCasePage, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, assignment_id, external_id, input, expected_output, weight, is_hidden, match_mode
-		FROM test_cases
-		WHERE assignment_id = $1 AND NOT is_deleted AND ($2 OR NOT is_hidden)
-		ORDER BY id
-		LIMIT $3 OFFSET $4
-	`, assignmentID, includeHidden, pageSize+1, (page-1)*pageSize)
-	if err != nil {
-		return TestCasePage{}, fmt.Errorf("list test cases: %w", err)
-	}
-	defer rows.Close()
-
-	items := make([]TestCase, 0, pageSize+1)
-	for rows.Next() {
-		var testCase TestCase
-		if err := rows.Scan(
-			&testCase.ID, &testCase.AssignmentID, &testCase.ExternalID, &testCase.Input,
-			&testCase.ExpectedOutput, &testCase.Weight, &testCase.IsHidden, &testCase.MatchMode,
-		); err != nil {
-			return TestCasePage{}, fmt.Errorf("scan test case: %w", err)
-		}
-		items = append(items, testCase)
-	}
-	if err := rows.Err(); err != nil {
-		return TestCasePage{}, fmt.Errorf("list test case rows: %w", err)
-	}
-	hasNext := len(items) > pageSize
-	if hasNext {
-		items = items[:pageSize]
-	}
-	return TestCasePage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
-}
-
-func (s *Store) CreateTestCase(ctx context.Context, testCase TestCase, actorID int64) (TestCase, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return TestCase{}, fmt.Errorf("begin create test case: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	if testCase.ExternalID == "" {
-		var assignmentID int64
-		if err := tx.QueryRow(ctx, `SELECT id FROM assignments WHERE id = $1 FOR UPDATE`, testCase.AssignmentID).Scan(&assignmentID); err != nil {
-			return TestCase{}, fmt.Errorf("lock assignment for test case: %w", err)
-		}
-		for nextID := int64(1); ; nextID++ {
-			candidate := fmt.Sprintf("tc_%02d", nextID)
-			var exists bool
-			if err := tx.QueryRow(ctx, `
-				SELECT EXISTS (
-					SELECT 1 FROM test_cases WHERE assignment_id = $1 AND external_id = $2
-				)
-			`, testCase.AssignmentID, candidate).Scan(&exists); err != nil {
-				return TestCase{}, fmt.Errorf("generate test case external identifier: %w", err)
-			}
-			if !exists {
-				testCase.ExternalID = candidate
-				break
-			}
-			if nextID == int64(1<<63-1) {
-				return TestCase{}, fmt.Errorf("generate test case external identifier: identifier space exhausted")
-			}
-		}
-	}
-
-	err = tx.QueryRow(ctx, `
-		INSERT INTO test_cases (
-			assignment_id, external_id, input, expected_output, weight, is_hidden, match_mode
-		) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id
-	`, testCase.AssignmentID, testCase.ExternalID, testCase.Input, testCase.ExpectedOutput,
-		testCase.Weight, testCase.IsHidden, testCase.MatchMode).Scan(&testCase.ID)
-	if err != nil {
-		return TestCase{}, fmt.Errorf("create test case: %w", err)
-	}
-	if err := markAssignmentSubmissionsStale(ctx, tx, testCase.AssignmentID); err != nil {
-		return TestCase{}, err
-	}
-	if err := recordTestCase(ctx, tx, actorID, audit.EventTestCaseCreated, testCase); err != nil {
-		return TestCase{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return TestCase{}, fmt.Errorf("commit create test case: %w", err)
-	}
-	return testCase, nil
-}
-
-func (s *Store) UpdateTestCase(ctx context.Context, testCase TestCase, actorID int64) (TestCase, bool, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return TestCase{}, false, fmt.Errorf("begin update test case: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	err = tx.QueryRow(ctx, `
-		SELECT assignment_id FROM test_cases WHERE id = $1 AND NOT is_deleted FOR UPDATE
-	`, testCase.ID).Scan(&testCase.AssignmentID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return TestCase{}, false, nil
-	}
-	if err != nil {
-		return TestCase{}, false, fmt.Errorf("lock test case for update: %w", err)
-	}
-	err = tx.QueryRow(ctx, `
-		UPDATE test_cases
-		SET external_id = COALESCE(NULLIF($2, ''), external_id),
-			input = $3, expected_output = $4, weight = $5, is_hidden = $6,
-			match_mode = $7, updated_at = now()
-		WHERE id = $1 AND NOT is_deleted
-		RETURNING id, assignment_id, external_id, input, expected_output, weight, is_hidden, match_mode
-	`, testCase.ID, testCase.ExternalID, testCase.Input, testCase.ExpectedOutput, testCase.Weight,
-		testCase.IsHidden, testCase.MatchMode).Scan(
-		&testCase.ID, &testCase.AssignmentID, &testCase.ExternalID, &testCase.Input,
-		&testCase.ExpectedOutput, &testCase.Weight, &testCase.IsHidden, &testCase.MatchMode,
-	)
-	if err != nil {
-		return TestCase{}, false, fmt.Errorf("update test case: %w", err)
-	}
-	if err := markAssignmentSubmissionsStale(ctx, tx, testCase.AssignmentID); err != nil {
-		return TestCase{}, false, err
-	}
-	if err := recordTestCase(ctx, tx, actorID, audit.EventTestCaseUpdated, testCase); err != nil {
-		return TestCase{}, false, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return TestCase{}, false, fmt.Errorf("commit update test case: %w", err)
-	}
-	return testCase, true, nil
-}
-
-func (s *Store) DeleteTestCase(ctx context.Context, testCaseID, actorID int64) (bool, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("begin delete test case: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	var assignmentID int64
-	var externalID string
-	err = tx.QueryRow(ctx, `
-		SELECT assignment_id, external_id FROM test_cases WHERE id = $1 AND NOT is_deleted FOR UPDATE
-	`, testCaseID).Scan(&assignmentID, &externalID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("lock test case for deletion: %w", err)
-	}
-	var hasSubmissions bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM submissions WHERE assignment_id = $1)`, assignmentID).Scan(&hasSubmissions); err != nil {
-		return false, fmt.Errorf("check assignment submissions: %w", err)
-	}
-	if hasSubmissions {
-		_, err = tx.Exec(ctx, `
-			UPDATE test_cases SET is_deleted = true, updated_at = now()
-			WHERE id = $1
-		`, testCaseID)
-	} else {
-		_, err = tx.Exec(ctx, `DELETE FROM test_cases WHERE id = $1`, testCaseID)
-	}
-	if err != nil {
-		return false, fmt.Errorf("delete test case: %w", err)
-	}
-	if err := markAssignmentSubmissionsStale(ctx, tx, assignmentID); err != nil {
-		return false, err
-	}
-	if err := recordTestCase(ctx, tx, actorID, audit.EventTestCaseDeleted, TestCase{
-		ID: testCaseID, AssignmentID: assignmentID, ExternalID: externalID,
-	}); err != nil {
-		return false, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit delete test case: %w", err)
-	}
-	return true, nil
-}
-
-// recordTestCase writes the audit row of a test case change. It names the test case and its weight
-// and visibility, never the input or the expected output: a hidden test case must stay hidden.
-func recordTestCase(ctx context.Context, tx pgx.Tx, actorID int64, event string, testCase TestCase) error {
-	return audit.Record(ctx, tx, actorID, event, map[string]any{
-		"assignment_id": testCase.AssignmentID, "testcase_id": testCase.ID,
-		"external_id": testCase.ExternalID, "weight": testCase.Weight, "is_hidden": testCase.IsHidden,
-	}, 0)
-}
-
-func markAssignmentSubmissionsStale(ctx context.Context, tx pgx.Tx, assignmentID int64) error {
-	if _, err := tx.Exec(ctx, `
-		UPDATE submissions SET stale_grade = true, updated_at = now()
-		WHERE assignment_id = $1
-	`, assignmentID); err != nil {
-		return fmt.Errorf("mark assignment submissions stale: %w", err)
-	}
-	return nil
-}
-
-func (s *Store) CanManageTestCase(ctx context.Context, testCaseID, userID int64, role string) (bool, error) {
-	var allowed bool
-	err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1
-			FROM test_cases t
-			JOIN assignments a ON a.id = t.assignment_id
-			JOIN courses c ON c.id = a.course_id
-			WHERE t.id = $1 AND NOT t.is_deleted
-				AND ($2 = 'ADMIN' OR ($2 = 'LECTURER' AND c.lecturer_id = $3))
-		)
-	`, testCaseID, role, userID).Scan(&allowed)
-	if err != nil {
-		return false, fmt.Errorf("check test case management access: %w", err)
 	}
 	return allowed, nil
 }

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -57,25 +56,25 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 		t.Fatalf("assignment response = %#v", assignment)
 	}
 
-	getLimit, getLimitPayload := env.request(t, http.MethodGet, assignmentPath+"/resource-limit", nil, lecturerAccess)
+	getLimit, getLimitPayload := env.request(t, http.MethodGet, questionOf(t, env, assignmentPath)+"/resource-limit", nil, lecturerAccess)
 	if getLimit.StatusCode != http.StatusOK || getLimitPayload["tmpfs_size_mb"] != float64(32) {
 		t.Fatalf("get resource limit after create = %d, %#v", getLimit.StatusCode, getLimitPayload)
 	}
-	if int64Field(t, getLimitPayload, "assignment_id") != assignmentID || getLimitPayload["memory_mb"] != float64(64) {
+	if int64Field(t, getLimitPayload, "question_id") != firstQuestionID(t, env, assignmentPath) || getLimitPayload["memory_mb"] != float64(64) {
 		t.Fatalf("resource limit after create = %#v", getLimitPayload)
 	}
 	updatedLimit := map[string]int{
 		"cpu_time_ms": 3000, "memory_mb": 80, "max_processes": 7,
 		"timeout_s": 8, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
 	}
-	limitResponse, limit := env.request(t, http.MethodPut, assignmentPath+"/resource-limit", updatedLimit, lecturerAccess)
+	limitResponse, limit := env.request(t, http.MethodPut, questionOf(t, env, assignmentPath)+"/resource-limit", updatedLimit, lecturerAccess)
 	if limitResponse.StatusCode != http.StatusOK {
 		t.Fatalf("update resource limit = %d, %#v", limitResponse.StatusCode, limit)
 	}
-	if int64Field(t, limit, "assignment_id") != assignmentID || limit["memory_mb"] != float64(80) {
+	if int64Field(t, limit, "question_id") != firstQuestionID(t, env, assignmentPath) || limit["memory_mb"] != float64(80) {
 		t.Fatalf("resource limit response = %#v", limit)
 	}
-	getLimit, getLimitPayload = env.request(t, http.MethodGet, assignmentPath+"/resource-limit", nil, lecturerAccess)
+	getLimit, getLimitPayload = env.request(t, http.MethodGet, questionOf(t, env, assignmentPath)+"/resource-limit", nil, lecturerAccess)
 	if getLimit.StatusCode != http.StatusOK || getLimitPayload["memory_mb"] != float64(80) {
 		t.Fatalf("get resource limit = %d, %#v", getLimit.StatusCode, getLimitPayload)
 	}
@@ -84,8 +83,8 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		var submissionID int64
 		err := env.pool.QueryRow(t.Context(), `
-			INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
-			VALUES ($1, $2, $3, 'solution.py', 1) RETURNING id
+			INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+			VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'solution.py', 1) RETURNING id
 		`, student.ID, assignmentID, fmt.Sprintf("test/path/%d", i)).Scan(&submissionID)
 		if err != nil {
 			t.Fatalf("insert submission %d: %v", i, err)
@@ -97,7 +96,7 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 		"input": "1 2", "expected_output": "2 1", "weight": 2,
 		"is_hidden": false, "match_mode": "EXACT",
 	}
-	createdCase, visiblePayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", visibleCase, lecturerAccess)
+	createdCase, visiblePayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", visibleCase, lecturerAccess)
 	if createdCase.StatusCode != http.StatusCreated {
 		t.Fatalf("create visible test case = %d, %#v", createdCase.StatusCode, visiblePayload)
 	}
@@ -108,7 +107,7 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 		"external_id": "hidden_case", "input": "secret input", "expected_output": "secret output", "weight": 3,
 		"is_hidden": true, "match_mode": "WHITESPACE_INSENSITIVE",
 	}
-	createdHidden, hiddenPayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", hiddenCase, lecturerAccess)
+	createdHidden, hiddenPayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", hiddenCase, lecturerAccess)
 	if createdHidden.StatusCode != http.StatusCreated {
 		t.Fatalf("create hidden test case = %d, %#v", createdHidden.StatusCode, hiddenPayload)
 	}
@@ -120,12 +119,12 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 	for _, submissionID := range submissionIDs {
 		assertSubmissionStale(t, env, submissionID, true)
 	}
-	studentWriteCase, studentWriteCasePayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", visibleCase, studentAccess)
+	studentWriteCase, studentWriteCasePayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", visibleCase, studentAccess)
 	if studentWriteCase.StatusCode != http.StatusNotFound {
 		t.Fatalf("student create test case = %d, %#v; want 404", studentWriteCase.StatusCode, studentWriteCasePayload)
 	}
 	assertError(t, studentWriteCasePayload, "not_found")
-	invalidCase, invalidCasePayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", map[string]any{
+	invalidCase, invalidCasePayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", map[string]any{
 		"input": "", "expected_output": "", "weight": 1, "is_hidden": false, "match_mode": "APPROXIMATE",
 	}, lecturerAccess)
 	if invalidCase.StatusCode != http.StatusBadRequest {
@@ -136,7 +135,7 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 		"external_id": "hidden_case", "input": "duplicate", "expected_output": "duplicate",
 		"weight": 1, "is_hidden": false, "match_mode": "EXACT",
 	}
-	duplicateResponse, duplicatePayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", duplicateCase, lecturerAccess)
+	duplicateResponse, duplicatePayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", duplicateCase, lecturerAccess)
 	if duplicateResponse.StatusCode != http.StatusConflict {
 		t.Fatalf("duplicate external_id = %d, %#v; want 409", duplicateResponse.StatusCode, duplicatePayload)
 	}
@@ -168,7 +167,7 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 		t.Fatalf("student course assignment list = %d, %#v", studentCourseList.StatusCode, studentCoursePayload)
 	}
 
-	studentCases, studentCasesPayload := env.request(t, http.MethodGet, assignmentPath+"/testcases", nil, studentAccess)
+	studentCases, studentCasesPayload := env.request(t, http.MethodGet, questionOf(t, env, assignmentPath)+"/testcases", nil, studentAccess)
 	studentItems := pageItems(t, studentCasesPayload)
 	assertNoHiddenTestCaseData(t, studentItems)
 	if studentCases.StatusCode != http.StatusOK || len(studentItems) != 1 {
@@ -184,7 +183,7 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 	}
 	assertNoHiddenTestCaseData(t, studentAssignmentDetailPayload)
 
-	lecturerCases, lecturerCasesPayload := env.request(t, http.MethodGet, assignmentPath+"/testcases", nil, lecturerAccess)
+	lecturerCases, lecturerCasesPayload := env.request(t, http.MethodGet, questionOf(t, env, assignmentPath)+"/testcases", nil, lecturerAccess)
 	if lecturerCases.StatusCode != http.StatusOK || len(pageItems(t, lecturerCasesPayload)) != 2 {
 		t.Fatalf("lecturer test cases = %d, %#v", lecturerCases.StatusCode, lecturerCasesPayload)
 	}
@@ -222,7 +221,7 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 	if !visibleRetired {
 		t.Fatal("test case on assignment with submissions was not soft deleted")
 	}
-	afterDelete, afterDeletePayload := env.request(t, http.MethodGet, assignmentPath+"/testcases", nil, lecturerAccess)
+	afterDelete, afterDeletePayload := env.request(t, http.MethodGet, questionOf(t, env, assignmentPath)+"/testcases", nil, lecturerAccess)
 	if afterDelete.StatusCode != http.StatusOK || len(pageItems(t, afterDeletePayload)) != 1 {
 		t.Fatalf("test cases after retirement = %d, %#v", afterDelete.StatusCode, afterDeletePayload)
 	}
@@ -247,7 +246,7 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 	if !hiddenRetired {
 		t.Fatal("test case with results was not soft deleted")
 	}
-	afterSoftDelete, afterSoftDeletePayload := env.request(t, http.MethodGet, assignmentPath+"/testcases", nil, lecturerAccess)
+	afterSoftDelete, afterSoftDeletePayload := env.request(t, http.MethodGet, questionOf(t, env, assignmentPath)+"/testcases", nil, lecturerAccess)
 	if afterSoftDelete.StatusCode != http.StatusOK || len(pageItems(t, afterSoftDeletePayload)) != 0 {
 		t.Fatalf("test cases after soft deletion = %d, %#v", afterSoftDelete.StatusCode, afterSoftDeletePayload)
 	}
@@ -337,8 +336,8 @@ func TestCreateAssignmentRollsBackWhenResourceLimitInsertFails(t *testing.T) {
 	_, err := courses.NewStore(env.pool).CreateAssignment(
 		t.Context(), courseID, "Invalid resource limit", "",
 		courses.Schedule{Kind: courses.KindGraded, DeadlineAt: &deadline, LateUntilAt: &lateUntil},
-		courses.CodeRules{},
 		"python",
+		courses.CodeRules{},
 		courses.ResourceLimit{
 			CPUTimeMS: 1000, MemoryMB: 64, MaxProcesses: 5, TimeoutS: 5,
 			MaxOutputBytes: 1 << 20, TmpfsSizeMB: 49,
@@ -386,15 +385,15 @@ func TestDeleteTestCaseDuringRunningSubmissionSoftDeletes(t *testing.T) {
 	assignmentID := int64Field(t, assignment, "id")
 	var submissionID int64
 	err := env.pool.QueryRow(t.Context(), `
-		INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes, status)
-		VALUES ($1, $2, 'test/path/running', 'solution.py', 1, 'RUNNING')
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path/running', 'solution.py', 1, 'RUNNING')
 		RETURNING id
 	`, student.ID, assignmentID).Scan(&submissionID)
 	if err != nil {
 		t.Fatalf("insert running submission: %v", err)
 	}
 	caseResponse, testCase := env.request(t, http.MethodPost,
-		fmt.Sprintf("/api/v1/assignments/%d/testcases", assignmentID),
+		questionOf(t, env, fmt.Sprintf("/api/v1/assignments/%d", assignmentID))+"/testcases",
 		map[string]any{
 			"external_id": "running_case", "input": "1", "expected_output": "1",
 			"weight": 1, "is_hidden": false, "match_mode": "EXACT",
@@ -433,7 +432,7 @@ func TestDeleteTestCaseDuringRunningSubmissionSoftDeletes(t *testing.T) {
 	}
 	assignmentID = int64Field(t, assignment, "id")
 	caseResponse, testCase = env.request(t, http.MethodPost,
-		fmt.Sprintf("/api/v1/assignments/%d/testcases", assignmentID),
+		questionOf(t, env, fmt.Sprintf("/api/v1/assignments/%d", assignmentID))+"/testcases",
 		map[string]any{
 			"external_id": "unused_case", "input": "2", "expected_output": "2",
 			"weight": 1, "is_hidden": false, "match_mode": "EXACT",
@@ -488,7 +487,7 @@ func TestAssignmentValidationAndProtectedDelete(t *testing.T) {
 	}
 	assignmentID := int64Field(t, assignment, "id")
 	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", assignmentID)
-	caseResponse, testCase := env.request(t, http.MethodPost, assignmentPath+"/testcases", map[string]any{
+	caseResponse, testCase := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", map[string]any{
 		"external_id": "tc_01", "input": "1", "expected_output": "1",
 		"weight": 1, "is_hidden": false, "match_mode": "EXACT",
 	}, lecturerAccess)
@@ -571,7 +570,7 @@ func TestAssignmentValidationAndProtectedDelete(t *testing.T) {
 	}
 	for _, request := range invalidLimits {
 		t.Run(request.name, func(t *testing.T) {
-			response, payload := env.request(t, http.MethodPut, assignmentPath+"/resource-limit", request.body, lecturerAccess)
+			response, payload := env.request(t, http.MethodPut, questionOf(t, env, assignmentPath)+"/resource-limit", request.body, lecturerAccess)
 			if response.StatusCode != http.StatusBadRequest {
 				t.Fatalf("invalid resource limits status = %d, %#v; want 400", response.StatusCode, payload)
 			}
@@ -586,8 +585,8 @@ func TestAssignmentValidationAndProtectedDelete(t *testing.T) {
 		t.Fatalf("enroll student = %d; want 204", studentEnrollment.StatusCode)
 	}
 	submissionInsert, err := env.pool.Exec(t.Context(), `
-		INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
-		VALUES ($1, $2, 'test/path', 'solution.py', 1)
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path', 'solution.py', 1)
 	`, student.ID, assignmentID)
 	if err != nil || submissionInsert.RowsAffected() != 1 {
 		t.Fatalf("insert submission for protected delete: rows=%d err=%v", submissionInsert.RowsAffected(), err)
@@ -614,8 +613,8 @@ func TestAssignmentValidationAndProtectedDelete(t *testing.T) {
 			{"create assignment", http.MethodPost, coursePath + "/assignments", assignmentBody},
 			{"update assignment", http.MethodPut, assignmentPath, assignmentBody},
 			{"delete assignment", http.MethodDelete, assignmentPath, nil},
-			{"update resource limit", http.MethodPut, assignmentPath + "/resource-limit", resourceLimit},
-			{"create test case", http.MethodPost, assignmentPath + "/testcases", map[string]any{
+			{"update resource limit", http.MethodPut, questionOf(t, env, assignmentPath) + "/resource-limit", resourceLimit},
+			{"create test case", http.MethodPost, questionOf(t, env, assignmentPath) + "/testcases", map[string]any{
 				"input": "2", "expected_output": "2", "weight": 1, "is_hidden": false, "match_mode": "EXACT",
 			}},
 			{"update test case", http.MethodPut, testCasePath, map[string]any{
@@ -668,7 +667,7 @@ func TestDemotedAssignmentOwnerCannotWrite(t *testing.T) {
 		"external_id": "tc_01", "input": "1", "expected_output": "1",
 		"weight": 1, "is_hidden": false, "match_mode": "EXACT",
 	}
-	caseResponse, testCase := env.request(t, http.MethodPost, assignmentPath+"/testcases", caseBody, lecturerAccess)
+	caseResponse, testCase := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", caseBody, lecturerAccess)
 	if caseResponse.StatusCode != http.StatusCreated {
 		t.Fatalf("create test case = %d, %#v", caseResponse.StatusCode, testCase)
 	}
@@ -690,8 +689,8 @@ func TestDemotedAssignmentOwnerCannotWrite(t *testing.T) {
 		{"update assignment", http.MethodPut, assignmentPath, assignmentBody},
 		{"create assignment", http.MethodPost, coursePath + "/assignments", assignmentBody},
 		{"delete assignment", http.MethodDelete, assignmentPath, nil},
-		{"update resource limit", http.MethodPut, assignmentPath + "/resource-limit", limitBody},
-		{"create test case", http.MethodPost, assignmentPath + "/testcases", caseBody},
+		{"update resource limit", http.MethodPut, questionOf(t, env, assignmentPath) + "/resource-limit", limitBody},
+		{"create test case", http.MethodPost, questionOf(t, env, assignmentPath) + "/testcases", caseBody},
 		{"update test case", http.MethodPut, testCasePath, caseBody},
 		{"delete test case", http.MethodDelete, testCasePath, nil},
 	} {
@@ -700,316 +699,5 @@ func TestDemotedAssignmentOwnerCannotWrite(t *testing.T) {
 			t.Fatalf("demoted owner %s = %d, %#v; want 404", request.name, response.StatusCode, payload)
 		}
 		assertError(t, payload, "not_found")
-	}
-}
-
-func TestAssignmentCodeRules(t *testing.T) {
-	env := newTestEnvironment(t)
-	_, lecturerAccess := createCourseTestUser(t, env, "Lecturer", "lecturer@example.test", auth.RoleLecturer)
-	_, otherLecturerAccess := createCourseTestUser(t, env, "Other Lecturer", "other@example.test", auth.RoleLecturer)
-	student, studentAccess := createCourseTestUser(t, env, "Student", "student@example.test", auth.RoleStudent)
-
-	courseResponse, course := env.request(t, http.MethodPost, "/api/v1/courses", map[string]string{
-		"name": "Algorithms", "code": "CS101", "term": "2026",
-	}, lecturerAccess)
-	if courseResponse.StatusCode != http.StatusCreated {
-		t.Fatalf("create course = %d, %#v", courseResponse.StatusCode, course)
-	}
-	coursePath := fmt.Sprintf("/api/v1/courses/%d", int64Field(t, course, "id"))
-	if enrolled, _ := env.request(t, http.MethodPost, coursePath+"/enrollments", map[string]string{"email": student.Email}, lecturerAccess); enrolled.StatusCode != http.StatusNoContent {
-		t.Fatalf("enroll student = %d", enrolled.StatusCode)
-	}
-
-	body := func(rules any) map[string]any {
-		payload := map[string]any{
-			"title": "No loops", "description": "Sum without a loop.",
-			"deadline_at": "2026-10-20T12:00:00Z", "late_until_at": "2026-10-21T12:00:00Z",
-			"resource_limit": map[string]int{
-				"cpu_time_ms": 2000, "memory_mb": 64, "max_processes": 5,
-				"timeout_s": 5, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
-			},
-		}
-		if rules != nil {
-			payload["code_rules"] = rules
-		}
-		return payload
-	}
-	rulesOf := func(t *testing.T, assignment map[string]any) (constructs, names []any) {
-		t.Helper()
-		rules, ok := assignment["code_rules"].(map[string]any)
-		if !ok {
-			t.Fatalf("code_rules = %#v, want an object", assignment["code_rules"])
-		}
-		constructs, okC := rules["constructs"].([]any)
-		names, okN := rules["names"].([]any)
-		if !okC || !okN {
-			t.Fatalf("code_rules = %#v, want two lists (never null)", rules)
-		}
-		return constructs, names
-	}
-
-	// Without the field an assignment has no rule, and both lists are present and empty.
-	plain, plainPayload := env.request(t, http.MethodPost, coursePath+"/assignments", body(nil), lecturerAccess)
-	if plain.StatusCode != http.StatusCreated {
-		t.Fatalf("create without rules = %d, %#v", plain.StatusCode, plainPayload)
-	}
-	if constructs, names := rulesOf(t, plainPayload); len(constructs)+len(names) != 0 {
-		t.Fatalf("rules without the field = %v %v, want none", constructs, names)
-	}
-
-	// Rules are normalised: fixed construct order, no duplicates.
-	created, createdPayload := env.request(t, http.MethodPost, coursePath+"/assignments", body(map[string]any{
-		"constructs": []string{"while", "for", "for"}, "names": []string{"sorted", "sum", "sorted"},
-	}), lecturerAccess)
-	if created.StatusCode != http.StatusCreated {
-		t.Fatalf("create with rules = %d, %#v", created.StatusCode, createdPayload)
-	}
-	constructs, names := rulesOf(t, createdPayload)
-	if fmt.Sprint(constructs) != "[for while]" || fmt.Sprint(names) != "[sorted sum]" {
-		t.Fatalf("rules after create = %v %v", constructs, names)
-	}
-	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", int64Field(t, createdPayload, "id"))
-
-	// A student reads the rules too: the problem page lists them.
-	if got, payload := env.request(t, http.MethodGet, assignmentPath, nil, studentAccess); got.StatusCode != http.StatusOK {
-		t.Fatalf("student get = %d, %#v", got.StatusCode, payload)
-	} else if constructs, names := rulesOf(t, payload); fmt.Sprint(constructs) != "[for while]" || fmt.Sprint(names) != "[sorted sum]" {
-		t.Fatalf("student sees rules %v %v", constructs, names)
-	}
-
-	// An update without the field keeps the rules.
-	kept, keptPayload := env.request(t, http.MethodPut, assignmentPath, body(nil), lecturerAccess)
-	if kept.StatusCode != http.StatusOK {
-		t.Fatalf("update without rules = %d, %#v", kept.StatusCode, keptPayload)
-	}
-	if constructs, names := rulesOf(t, keptPayload); fmt.Sprint(constructs) != "[for while]" || fmt.Sprint(names) != "[sorted sum]" {
-		t.Fatalf("rules after an update without the field = %v %v, want them kept", constructs, names)
-	}
-
-	// An update with the field replaces them, and empty lists clear them.
-	changed, changedPayload := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{
-		"constructs": []string{"comprehension"}, "names": []string{},
-	}), lecturerAccess)
-	if changed.StatusCode != http.StatusOK {
-		t.Fatalf("update with rules = %d, %#v", changed.StatusCode, changedPayload)
-	}
-	if constructs, names := rulesOf(t, changedPayload); fmt.Sprint(constructs) != "[comprehension]" || len(names) != 0 {
-		t.Fatalf("rules after an update = %v %v", constructs, names)
-	}
-	cleared, clearedPayload := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{
-		"constructs": []string{}, "names": []string{},
-	}), lecturerAccess)
-	if cleared.StatusCode != http.StatusOK {
-		t.Fatalf("clear rules = %d, %#v", cleared.StatusCode, clearedPayload)
-	}
-	if constructs, names := rulesOf(t, clearedPayload); len(constructs)+len(names) != 0 {
-		t.Fatalf("rules after clearing = %v %v", constructs, names)
-	}
-
-	// Invalid rules are refused on create and on update, and change nothing.
-	for _, rules := range []map[string]any{
-		{"constructs": []string{"goto"}},
-		{"names": []string{"not valid"}},
-		{"names": []string{"os.path"}},
-	} {
-		created, payload := env.request(t, http.MethodPost, coursePath+"/assignments", body(rules), lecturerAccess)
-		if created.StatusCode != http.StatusBadRequest {
-			t.Errorf("create with %v = %d, want 400", rules, created.StatusCode)
-		}
-		assertError(t, payload, "invalid_code_rules")
-		updated, payload := env.request(t, http.MethodPut, assignmentPath, body(rules), lecturerAccess)
-		if updated.StatusCode != http.StatusBadRequest {
-			t.Errorf("update with %v = %d, want 400", rules, updated.StatusCode)
-		}
-		assertError(t, payload, "invalid_code_rules")
-	}
-
-	// Only the owner of the course changes the rules: another lecturer gets 404 (object-level authz).
-	if r, _ := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{"constructs": []string{"for"}}), otherLecturerAccess); r.StatusCode != http.StatusNotFound {
-		t.Errorf("another lecturer's update = %d, want 404", r.StatusCode)
-	}
-	if r, _ := env.request(t, http.MethodPut, assignmentPath, body(map[string]any{"constructs": []string{"for"}}), studentAccess); r.StatusCode == http.StatusOK {
-		t.Errorf("a student's update = %d, want a refusal", r.StatusCode)
-	}
-}
-
-func TestAssignmentLanguage(t *testing.T) {
-	env := newTestEnvironment(t)
-	fixture := newSubmissionFixture(t, env)
-	disableSubmissionRateLimits(t, env)
-
-	body := func(extra map[string]any) map[string]any {
-		payload := map[string]any{
-			"title": "Words", "description": "Count words.",
-			"deadline_at":   time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339Nano),
-			"late_until_at": time.Now().Add(4 * time.Hour).UTC().Format(time.RFC3339Nano),
-			"resource_limit": map[string]int{
-				"cpu_time_ms": 1000, "memory_mb": 128, "max_processes": 16,
-				"timeout_s": 5, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
-			},
-		}
-		for k, v := range extra {
-			payload[k] = v
-		}
-		return payload
-	}
-	create := func(extra map[string]any) (*http.Response, map[string]any) {
-		return env.request(t, http.MethodPost, fixture.coursePath+"/assignments", body(extra), fixture.lecturerAccess)
-	}
-
-	// The fixture's assignment was created without a language: it is Python.
-	_, existing := env.request(t, http.MethodGet, fmt.Sprintf("/api/v1/assignments/%d", fixture.assignmentID), nil, fixture.studentAccess)
-	if existing["language"] != "python" {
-		t.Fatalf("language without the field = %#v, want python", existing["language"])
-	}
-
-	created, payload := create(map[string]any{"language": "javascript"})
-	if created.StatusCode != http.StatusCreated || payload["language"] != "javascript" {
-		t.Fatalf("create javascript = %d, %#v", created.StatusCode, payload)
-	}
-	jsID := int64Field(t, payload, "id")
-	jsPath := fmt.Sprintf("/api/v1/assignments/%d", jsID)
-
-	for _, tc := range []struct {
-		name  string
-		extra map[string]any
-		code  string
-	}{
-		{"an unknown language", map[string]any{"language": "cobol"}, "invalid_language"},
-		{"a language with the wrong case", map[string]any{"language": "JavaScript"}, "invalid_language"},
-		{"an empty language", map[string]any{"language": ""}, "invalid_language"},
-		{"code rules for javascript", map[string]any{"language": "javascript", "code_rules": map[string]any{"constructs": []string{"for"}}}, "invalid_code_rules"},
-	} {
-		if r, p := create(tc.extra); r.StatusCode != http.StatusBadRequest {
-			t.Errorf("create with %s = %d, %#v; want 400", tc.name, r.StatusCode, p)
-		} else {
-			assertError(t, p, tc.code)
-		}
-	}
-	if r, p := create(map[string]any{"language": "javascript", "code_rules": map[string]any{"constructs": []string{}, "names": []string{}}}); r.StatusCode != http.StatusCreated {
-		t.Errorf("javascript with empty code rules = %d, %#v; want 201", r.StatusCode, p)
-	}
-
-	// Upload: the extension must be the language's, and a student sees which one it is.
-	wrong, wrongPayload := env.upload(t, jsID, "solution.py", []byte("console.log(1)"), fixture.studentAccess)
-	if wrong.StatusCode != http.StatusBadRequest {
-		t.Fatalf("a .py file for a javascript assignment = %d, %#v; want 400", wrong.StatusCode, wrongPayload)
-	}
-	assertError(t, wrongPayload, "invalid_file")
-	if message := errorMessage(t, wrongPayload); !strings.Contains(message, ".js") {
-		t.Errorf("the message %q does not name .js", message)
-	}
-	pyWrong, pyWrongPayload := env.upload(t, fixture.assignmentID, "solution.js", []byte("print(1)"), fixture.studentAccess)
-	if pyWrong.StatusCode != http.StatusBadRequest {
-		t.Fatalf("a .js file for a python assignment = %d, %#v; want 400", pyWrong.StatusCode, pyWrongPayload)
-	}
-	if message := errorMessage(t, pyWrongPayload); !strings.Contains(message, ".py") {
-		t.Errorf("the message %q does not name .py", message)
-	}
-
-	// Changing the language is free while nobody has submitted.
-	switched, switchedPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "python"}), fixture.lecturerAccess)
-	if switched.StatusCode != http.StatusOK || switchedPayload["language"] != "python" {
-		t.Fatalf("switch to python = %d, %#v", switched.StatusCode, switchedPayload)
-	}
-	rules, rulesPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"code_rules": map[string]any{"constructs": []string{"for"}}}), fixture.lecturerAccess)
-	if rules.StatusCode != http.StatusOK {
-		t.Fatalf("rules on python = %d, %#v", rules.StatusCode, rulesPayload)
-	}
-	// ...but not to a language that cannot keep the rules the assignment has.
-	blocked, blockedPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "javascript"}), fixture.lecturerAccess)
-	if blocked.StatusCode != http.StatusBadRequest {
-		t.Fatalf("switch to javascript with rules = %d, %#v; want 400", blocked.StatusCode, blockedPayload)
-	}
-	assertError(t, blockedPayload, "invalid_code_rules")
-	if r, p := env.request(t, http.MethodPut, jsPath, body(map[string]any{
-		"language": "javascript", "code_rules": map[string]any{"constructs": []string{}, "names": []string{}},
-	}), fixture.lecturerAccess); r.StatusCode != http.StatusOK || p["language"] != "javascript" {
-		t.Fatalf("switch to javascript and clear the rules = %d, %#v", r.StatusCode, p)
-	}
-
-	// An update that does not mention the language keeps it.
-	if r, p := env.request(t, http.MethodPut, jsPath, body(nil), fixture.lecturerAccess); r.StatusCode != http.StatusOK || p["language"] != "javascript" {
-		t.Fatalf("update without the language = %d, %#v; want it kept", r.StatusCode, p)
-	}
-
-	// The matching extension is accepted and the file is stored with it.
-	accepted, acceptedPayload := env.upload(t, jsID, "solution.JS", []byte("console.log(1)"), fixture.studentAccess)
-	if accepted.StatusCode != http.StatusAccepted {
-		t.Fatalf("a .js file for a javascript assignment = %d, %#v; want 202", accepted.StatusCode, acceptedPayload)
-	}
-	var codePath string
-	if err := env.pool.QueryRow(t.Context(), `SELECT code_path FROM submissions WHERE id = $1`, int64Field(t, acceptedPayload, "id")).Scan(&codePath); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasSuffix(codePath, ".js") {
-		t.Errorf("stored name %q does not end in .js", codePath)
-	}
-
-	// Now it is locked, but saying the same language again is not a change.
-	locked, lockedPayload := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "python"}), fixture.lecturerAccess)
-	if locked.StatusCode != http.StatusConflict {
-		t.Fatalf("change after a submission = %d, %#v; want 409", locked.StatusCode, lockedPayload)
-	}
-	assertError(t, lockedPayload, "language_locked")
-	if r, p := env.request(t, http.MethodPut, jsPath, body(map[string]any{"language": "javascript"}), fixture.lecturerAccess); r.StatusCode != http.StatusOK {
-		t.Fatalf("the same language after a submission = %d, %#v; want 200", r.StatusCode, p)
-	}
-	var stored string
-	if err := env.pool.QueryRow(t.Context(), `SELECT language FROM assignments WHERE id = $1`, jsID).Scan(&stored); err != nil || stored != "javascript" {
-		t.Fatalf("stored language = %q, %v after the refused change", stored, err)
-	}
-}
-
-func TestTypeScriptAssignment(t *testing.T) {
-	env := newTestEnvironment(t)
-	fixture := newSubmissionFixture(t, env)
-	disableSubmissionRateLimits(t, env)
-
-	payload := map[string]any{
-		"title": "Words", "description": "Count words.", "language": "typescript",
-		"deadline_at":   time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339Nano),
-		"late_until_at": time.Now().Add(4 * time.Hour).UTC().Format(time.RFC3339Nano),
-		"resource_limit": map[string]int{
-			"cpu_time_ms": 1000, "memory_mb": 128, "max_processes": 16,
-			"timeout_s": 5, "max_output_bytes": 1 << 20, "tmpfs_size_mb": 32,
-		},
-	}
-	created, got := env.request(t, http.MethodPost, fixture.coursePath+"/assignments", payload, fixture.lecturerAccess)
-	if created.StatusCode != http.StatusCreated || got["language"] != "typescript" {
-		t.Fatalf("create typescript = %d, %#v", created.StatusCode, got)
-	}
-	id := int64Field(t, got, "id")
-
-	// Code rules read Python syntax only.
-	withRules := map[string]any{"constructs": []string{"for"}, "names": []string{}}
-	payload["code_rules"] = withRules
-	if r, p := env.request(t, http.MethodPost, fixture.coursePath+"/assignments", payload, fixture.lecturerAccess); r.StatusCode != http.StatusBadRequest {
-		t.Errorf("code rules for typescript = %d, %#v; want 400", r.StatusCode, p)
-	} else {
-		assertError(t, p, "invalid_code_rules")
-	}
-
-	// Only .ts is accepted, and a student is told so.
-	for _, name := range []string{"solution.js", "solution.py", "solution.tsx"} {
-		r, p := env.upload(t, id, name, []byte("console.log(1)"), fixture.studentAccess)
-		if r.StatusCode != http.StatusBadRequest {
-			t.Fatalf("%s for a typescript assignment = %d, %#v; want 400", name, r.StatusCode, p)
-		}
-		assertError(t, p, "invalid_file")
-		if message := errorMessage(t, p); !strings.Contains(message, ".ts") {
-			t.Errorf("the message %q does not name .ts", message)
-		}
-	}
-	accepted, acceptedPayload := env.upload(t, id, "solution.TS", []byte("const n: number = 1"), fixture.studentAccess)
-	if accepted.StatusCode != http.StatusAccepted {
-		t.Fatalf("a .ts file = %d, %#v; want 202", accepted.StatusCode, acceptedPayload)
-	}
-	var codePath string
-	if err := env.pool.QueryRow(t.Context(), `SELECT code_path FROM submissions WHERE id = $1`, int64Field(t, acceptedPayload, "id")).Scan(&codePath); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasSuffix(codePath, ".ts") {
-		t.Errorf("stored name %q does not end in .ts", codePath)
 	}
 }

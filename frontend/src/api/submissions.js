@@ -20,7 +20,7 @@ function readSubmissionResponse(payload) {
   }
 }
 
-export async function submitSubmission(assignmentId, file) {
+export async function submitSubmission(assignmentId, questionId, file) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     return readSubmissionResponse({
       id: `mock-submission-${Date.now()}`,
@@ -32,6 +32,7 @@ export async function submitSubmission(assignmentId, file) {
 
   const body = new FormData()
   body.append('assignment_id', String(assignmentId))
+  body.append('question_id', String(questionId))
   body.append('file', file)
 
   const response = await apiRequest('/submissions', {

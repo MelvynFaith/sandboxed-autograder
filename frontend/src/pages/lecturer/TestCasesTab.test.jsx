@@ -3,11 +3,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App.jsx'
 import { getAssignment } from '../../api/assignments.js'
-import { getResourceLimit } from '../../api/lecturerAssignments.js'
+import { getQuestions } from '../../api/questions.js'
 import { getTestCases, updateTestCase } from '../../api/testcases.js'
 
 vi.mock('../../api/assignments.js', () => ({ getAssignment: vi.fn() }))
-vi.mock('../../api/lecturerAssignments.js', () => ({ getResourceLimit: vi.fn() }))
+vi.mock('../../api/questions.js', () => ({ getQuestions: vi.fn() }))
 vi.mock('../../api/testcases.js', () => ({
   createTestCase: vi.fn(),
   deleteTestCase: vi.fn(),
@@ -43,7 +43,15 @@ beforeEach(() => {
     deadlineAt: '2026-10-12T16:59:00.000Z',
     lateUntilAt: '2026-10-13T16:59:00.000Z',
   })
-  getResourceLimit.mockResolvedValue({})
+  getQuestions.mockResolvedValue([{
+    id: '21',
+    assignmentId: '7',
+    position: 1,
+    title: 'Deret Fibonacci',
+    description: 'Hitung deret.',
+    language: 'python',
+    codeRules: { constructs: [], names: [] },
+  }])
   window.history.pushState({}, '', '/lecturer/assignments/7/testcases?courseId=3')
 })
 
@@ -57,7 +65,7 @@ describe('test case tab', () => {
     getTestCases.mockResolvedValue([testCase(1, 20, false), testCase(2, 30, true), testCase(3, 50, true)])
     render(<App />)
 
-    const table = await screen.findByRole('table', { name: 'Test case assignment ini' })
+    const table = await screen.findByRole('table', { name: 'Test case soal ini' })
     const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(5)
     expect(within(rows[1]).getByRole('rowheader')).toHaveTextContent('tc_01')

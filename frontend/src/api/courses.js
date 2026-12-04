@@ -1,6 +1,5 @@
 import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
-import { readLanguage } from './languages.js'
 
 const MOCK_PAGE_SIZE = 10
 const mockCourses = [
@@ -26,6 +25,7 @@ const mockAssignments = [
     description: 'Buat program Python untuk menyelesaikan soal algoritma dasar.',
     deadline_at: '2026-10-12T23:59:00+07:00',
     late_until_at: '2026-10-13T23:59:00+07:00',
+    question_count: 1,
   },
   {
     id: 'assignment-2',
@@ -34,6 +34,7 @@ const mockAssignments = [
     description: 'Implementasikan struktur data yang diminta menggunakan Python.',
     deadline_at: '2026-10-19T23:59:00+07:00',
     late_until_at: '2026-10-20T23:59:00+07:00',
+    question_count: 2,
   },
 ]
 
@@ -142,8 +143,8 @@ function readAssignments(payload) {
         title: assignment.title,
         description: assignment.description,
         ...readSchedule(assignment),
-        language: readLanguage(assignment.language),
-      }))
+        questionCount: Number.isInteger(assignment.question_count) ? assignment.question_count : 0,
+          }))
     },
     'assignment',
   )

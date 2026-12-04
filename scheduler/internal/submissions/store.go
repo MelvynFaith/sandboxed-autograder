@@ -16,6 +16,8 @@ import (
 var (
 	ErrNotFound       = errors.New("submission: not found")
 	ErrDeadlinePassed = errors.New("submission: deadline passed")
+	// ErrQuestionRequired means the assignment has several questions and the request named none.
+	ErrQuestionRequired = errors.New("submission: the assignment has more than one question")
 
 	// ErrLanguageMismatch means the file does not have the extension of the assignment's language. The
 	// handler checks it before it stores the file; this is the same check made again under a lock, in case
@@ -31,6 +33,7 @@ type Submission struct {
 	ID               int64      `json:"id"`
 	UserID           int64      `json:"user_id"`
 	AssignmentID     int64      `json:"assignment_id"`
+	QuestionID       int64      `json:"question_id"`
 	AssignmentTitle  string     `json:"assignment_title"`
 	OriginalFilename string     `json:"original_filename"`
 	SizeBytes        int        `json:"size_bytes"`
@@ -77,30 +80,32 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
+// Create stores a submission to a question. The question's language, the deadlines of its assignment and
+// the attempt limits of its kind are checked in the same transaction (see create).
 func (s *Store) Create(
 	ctx context.Context,
-	userID, assignmentID int64,
+	userID, questionID int64,
 	filename, codePath string,
 	sizeBytes int,
 	limits ratelimit.Limits,
 ) (Submission, error) {
-	return s.create(ctx, userID, assignmentID, filename, codePath, sizeBytes, time.Time{}, limits)
+	return s.create(ctx, userID, questionID, filename, codePath, sizeBytes, time.Time{}, limits)
 }
 
 func (s *Store) CreateAt(
 	ctx context.Context,
-	userID, assignmentID int64,
+	userID, questionID int64,
 	filename, codePath string,
 	sizeBytes int,
 	submittedAt time.Time,
 	limits ratelimit.Limits,
 ) (Submission, error) {
-	return s.create(ctx, userID, assignmentID, filename, codePath, sizeBytes, submittedAt, limits)
+	return s.create(ctx, userID, questionID, filename, codePath, sizeBytes, submittedAt, limits)
 }
 
 func (s *Store) create(
 	ctx context.Context,
-	userID, assignmentID int64,
+	userID, questionID int64,
 	filename, codePath string,
 	sizeBytes int,
 	submittedAt time.Time,
@@ -112,24 +117,26 @@ func (s *Store) create(
 	}
 	defer tx.Rollback(ctx)
 
-	var title, lang, kind string
+	var assignmentID int64
+	var title, kind, lang string
 	var deadlineAt, lateUntilAt *time.Time
 	var maxAttempts *int
-	// FOR SHARE: a lecturer changing the language takes the row for update, so the language read here
-	// is the one the submission is stored under (courses.Store.UpdateAssignment).
+	// FOR SHARE: a lecturer changing the question's language takes the row for update
+	// (courses.Store.UpdateQuestion), so the language read here is the one the submission is stored under.
 	err = tx.QueryRow(ctx, `
-		SELECT a.title, a.kind, a.deadline_at, a.late_until_at, a.max_attempts, a.language
-		FROM assignments a
-		WHERE a.id = $1 AND EXISTS (
+		SELECT a.id, a.title, a.kind, a.deadline_at, a.late_until_at, a.max_attempts, q.language
+		FROM questions q
+		JOIN assignments a ON a.id = q.assignment_id
+		WHERE q.id = $1 AND NOT q.is_deleted AND EXISTS (
 			SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.user_id = $2
 		)
-		FOR SHARE OF a
-	`, assignmentID, userID).Scan(&title, &kind, &deadlineAt, &lateUntilAt, &maxAttempts, &lang)
+		FOR SHARE OF q
+	`, questionID, userID).Scan(&assignmentID, &title, &kind, &deadlineAt, &lateUntilAt, &maxAttempts, &lang)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Submission{}, ErrNotFound
 	}
 	if err != nil {
-		return Submission{}, fmt.Errorf("submission: check assignment access: %w", err)
+		return Submission{}, fmt.Errorf("submission: check question access: %w", err)
 	}
 	if !language.Matches(lang, filename) {
 		return Submission{}, ErrLanguageMismatch
@@ -141,7 +148,7 @@ func (s *Store) create(
 	if lateUntilAt != nil && submittedAt.After(*lateUntilAt) {
 		return Submission{}, ErrDeadlinePassed
 	}
-	if err := attemptLimits(limits, kind, maxAttempts).Check(ctx, tx, userID, assignmentID); err != nil {
+	if err := attemptLimits(limits, kind, maxAttempts).Check(ctx, tx, userID, questionID); err != nil {
 		return Submission{}, err
 	}
 	if !useProvidedTime {
@@ -155,14 +162,15 @@ func (s *Store) create(
 	var submission Submission
 	err = tx.QueryRow(ctx, `
 		INSERT INTO submissions (
-			user_id, assignment_id, code_path, original_filename, size_bytes, status, is_late, submitted_at
-		) VALUES ($1, $2, $3, $4, $5, 'QUEUED', $6, $7)
-		RETURNING id, user_id, assignment_id, original_filename, size_bytes, status, is_late,
+			user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, is_late, submitted_at
+		) VALUES ($1, $2, $3, $4, $5, $6, 'QUEUED', $7, $8)
+		RETURNING id, user_id, assignment_id, question_id, original_filename, size_bytes, status, is_late,
 			stale_grade, total_score, max_score, submitted_at, graded_at
-	`, userID, assignmentID, codePath, filename, sizeBytes, isLate, submittedAt).Scan(
-		&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.OriginalFilename,
-		&submission.SizeBytes, &submission.Status, &submission.IsLate, &submission.StaleGrade,
-		&submission.TotalScore, &submission.MaxScore, &submission.SubmittedAt, &submission.GradedAt,
+	`, userID, assignmentID, questionID, codePath, filename, sizeBytes, isLate, submittedAt).Scan(
+		&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.QuestionID,
+		&submission.OriginalFilename, &submission.SizeBytes, &submission.Status, &submission.IsLate,
+		&submission.StaleGrade, &submission.TotalScore, &submission.MaxScore, &submission.SubmittedAt,
+		&submission.GradedAt,
 	)
 	if err != nil {
 		return Submission{}, fmt.Errorf("submission: insert: %w", err)
@@ -174,7 +182,7 @@ func (s *Store) create(
 	return submission, nil
 }
 
-// attemptLimits is the FR-14 limits that apply to one assignment. The per-assignment quota is the
+// attemptLimits is the FR-14 limits that apply to one question. The per-question quota is the
 // administrator's number for a graded assignment, none for a practice assignment (students may try as
 // often as they like; the one-at-a-time and minimum-interval rules still hold), and the lecturer's
 // max_attempts for a pre-test whatever the administrator's number is.
@@ -188,22 +196,60 @@ func attemptLimits(limits ratelimit.Limits, kind string, maxAttempts *int) ratel
 	return limits
 }
 
-// Language returns the language of an assignment the student is enrolled in, or ErrNotFound.
-func (s *Store) Language(ctx context.Context, userID, assignmentID int64) (string, error) {
+// Language returns the language of a question of an assignment the student is enrolled in, or ErrNotFound.
+func (s *Store) Language(ctx context.Context, userID, questionID int64) (string, error) {
 	var lang string
 	err := s.pool.QueryRow(ctx, `
-		SELECT a.language FROM assignments a
-		WHERE a.id = $1 AND EXISTS (
+		SELECT q.language FROM questions q
+		JOIN assignments a ON a.id = q.assignment_id
+		WHERE q.id = $1 AND NOT q.is_deleted AND EXISTS (
 			SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.user_id = $2
 		)
-	`, assignmentID, userID).Scan(&lang)
+	`, questionID, userID).Scan(&lang)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("submission: read assignment language: %w", err)
+		return "", fmt.Errorf("submission: read question language: %w", err)
 	}
 	return lang, nil
+}
+
+// SingleQuestion returns the one question of an assignment the student is enrolled in, for a client that
+// names only the assignment. It returns ErrQuestionRequired when the assignment has more than one, and
+// ErrNotFound when the student may not submit to it.
+func (s *Store) SingleQuestion(ctx context.Context, userID, assignmentID int64) (int64, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT q.id FROM questions q
+		JOIN assignments a ON a.id = q.assignment_id
+		WHERE q.assignment_id = $1 AND NOT q.is_deleted AND EXISTS (
+			SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.user_id = $2
+		)
+		ORDER BY q.position LIMIT 2
+	`, assignmentID, userID)
+	if err != nil {
+		return 0, fmt.Errorf("submission: list questions: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return 0, fmt.Errorf("submission: scan question: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("submission: question rows: %w", err)
+	}
+	switch len(ids) {
+	case 0:
+		return 0, ErrNotFound
+	case 1:
+		return ids[0], nil
+	default:
+		return 0, ErrQuestionRequired
+	}
 }
 
 func (s *Store) DeleteQueued(ctx context.Context, submissionID int64) (bool, error) {
@@ -216,7 +262,7 @@ func (s *Store) DeleteQueued(ctx context.Context, submissionID int64) (bool, err
 
 func (s *Store) ListByUser(ctx context.Context, userID, assignmentID int64, page, pageSize int) (Page, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT s.id, s.user_id, s.assignment_id, s.original_filename, s.size_bytes, s.status, s.is_late,
+		SELECT s.id, s.user_id, s.assignment_id, s.question_id, s.original_filename, s.size_bytes, s.status, s.is_late,
 			s.stale_grade, s.total_score, s.max_score, s.submitted_at, s.graded_at, a.title
 		FROM submissions s JOIN assignments a ON a.id = s.assignment_id
 		WHERE s.user_id = $1 AND ($2 = 0 OR s.assignment_id = $2)
@@ -231,7 +277,7 @@ func (s *Store) ListByUser(ctx context.Context, userID, assignmentID int64, page
 	for rows.Next() {
 		var submission Submission
 		if err := rows.Scan(
-			&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.OriginalFilename,
+			&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.QuestionID, &submission.OriginalFilename,
 			&submission.SizeBytes, &submission.Status, &submission.IsLate, &submission.StaleGrade,
 			&submission.TotalScore, &submission.MaxScore, &submission.SubmittedAt, &submission.GradedAt,
 			&submission.AssignmentTitle,
@@ -254,7 +300,7 @@ func (s *Store) GetVisible(ctx context.Context, submissionID, userID int64, role
 	var submission Submission
 	var canSeeHidden bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT s.id, s.user_id, s.assignment_id, s.original_filename, s.size_bytes, s.status, s.is_late,
+		SELECT s.id, s.user_id, s.assignment_id, s.question_id, s.original_filename, s.size_bytes, s.status, s.is_late,
 			s.stale_grade, s.total_score, s.max_score, s.submitted_at, s.graded_at, a.title,
 			($3 = 'ADMIN' OR ($3 = 'LECTURER' AND c.lecturer_id = $2))
 		FROM submissions s
@@ -264,7 +310,7 @@ func (s *Store) GetVisible(ctx context.Context, submissionID, userID int64, role
 			s.user_id = $2 OR $3 = 'ADMIN' OR ($3 = 'LECTURER' AND c.lecturer_id = $2)
 		)
 	`, submissionID, userID, role).Scan(
-		&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.OriginalFilename,
+		&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.QuestionID, &submission.OriginalFilename,
 		&submission.SizeBytes, &submission.Status, &submission.IsLate, &submission.StaleGrade,
 		&submission.TotalScore, &submission.MaxScore, &submission.SubmittedAt, &submission.GradedAt,
 		&submission.AssignmentTitle, &canSeeHidden,

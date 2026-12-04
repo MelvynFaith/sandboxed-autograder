@@ -37,8 +37,8 @@ func TestProgress(t *testing.T) {
 	want(id, "COMPLETED", 2, 2)
 
 	// A completed submission keeps the count it was graded with when a test case is added later.
-	e.insert(t, `INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
-		VALUES ($1, 'tc_04', '', '', 10, 'EXACT') RETURNING id`, e.assignment)
+	e.insert(t, `INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode)
+		VALUES ($1, 'tc_04', '', '', 10, 'EXACT') RETURNING id`, e.question)
 	want(id, "COMPLETED", 2, 2)
 	want(e.submission(t, "QUEUED", time.Now()), "QUEUED", 0, 3)
 

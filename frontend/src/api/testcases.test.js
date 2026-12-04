@@ -21,12 +21,12 @@ afterEach(() => {
 })
 
 describe('test-case YAML API', () => {
-  it('downloads YAML from the assignment export endpoint', async () => {
+  it('downloads YAML from the question export endpoint', async () => {
     const blob = new Blob(['schema_version: 1\n'])
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       headers: new Headers({
-        'Content-Disposition': 'attachment; filename="testcases-assignment-42.yaml"',
+        'Content-Disposition': 'attachment; filename="testcases-question-42.yaml"',
       }),
       blob: async () => blob,
     })
@@ -34,16 +34,16 @@ describe('test-case YAML API', () => {
 
     await expect(exportTestCasesYaml('42')).resolves.toEqual({
       blob,
-      filename: 'testcases-assignment-42.yaml',
+      filename: 'testcases-question-42.yaml',
     })
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/assignments/42/testcases/export',
+      '/api/v1/questions/42/testcases/export',
       expect.objectContaining({ headers: expect.any(Headers) }),
     )
     expect(fetchMock.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer yaml-token')
   })
 
-  it('posts YAML to the assignment import endpoint and validates the result', async () => {
+  it('posts YAML to the question import endpoint and validates the result', async () => {
     const document = 'schema_version: 1\ntest_cases: []\n'
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -51,12 +51,12 @@ describe('test-case YAML API', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(importTestCasesYaml('assignment/1', document)).resolves.toEqual({
+    await expect(importTestCasesYaml('question/1', document)).resolves.toEqual({
       created: 2,
       updated: 1,
     })
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/assignments/assignment%2F1/testcases/import',
+      '/api/v1/questions/question%2F1/testcases/import',
       expect.objectContaining({
         method: 'POST',
         headers: expect.any(Headers),
@@ -77,7 +77,7 @@ describe('test-case YAML API', () => {
     }))
 
     await expect(
-      importTestCasesYaml('assignment-1', 'schema_version: 1\ntest_cases: []\n'),
+      importTestCasesYaml('question-1', 'schema_version: 1\ntest_cases: []\n'),
     ).rejects.toThrow('test_cases[0].weight harus positif.')
   })
 
@@ -88,7 +88,7 @@ describe('test-case YAML API', () => {
     }))
 
     await expect(
-      importTestCasesYaml('assignment-1', 'schema_version: 1\ntest_cases: []\n'),
+      importTestCasesYaml('question-1', 'schema_version: 1\ntest_cases: []\n'),
     ).rejects.toThrow('Respons impor YAML tidak sesuai format yang diharapkan.')
   })
 })
@@ -108,7 +108,7 @@ describe('test-case CRUD API', () => {
       .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
-          items: [{ id: 1, assignment_id: 42, ...testCase }],
+          items: [{ id: 1, question_id: 42, ...testCase }],
           page: 1,
           page_size: 50,
           has_next: true,
@@ -119,7 +119,7 @@ describe('test-case CRUD API', () => {
         json: async () => ({
           items: [{
             id: 2,
-            assignment_id: 42,
+            question_id: 42,
             ...testCase,
             external_id: 'tc_02',
             is_hidden: false,
@@ -134,7 +134,7 @@ describe('test-case CRUD API', () => {
     await expect(getTestCases('42')).resolves.toEqual([
       {
         id: '1',
-        assignmentId: '42',
+        questionId: '42',
         externalId: 'tc_01',
         input: '2 3',
         expectedOutput: '5',
@@ -144,7 +144,7 @@ describe('test-case CRUD API', () => {
       },
       {
         id: '2',
-        assignmentId: '42',
+        questionId: '42',
         externalId: 'tc_02',
         input: '2 3',
         expectedOutput: '5',
@@ -154,13 +154,13 @@ describe('test-case CRUD API', () => {
       },
     ])
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      '/api/v1/assignments/42/testcases?page=1&page_size=50',
-      '/api/v1/assignments/42/testcases?page=2&page_size=50',
+      '/api/v1/questions/42/testcases?page=1&page_size=50',
+      '/api/v1/questions/42/testcases?page=2&page_size=50',
     ])
   })
 
   it('creates, updates, and deletes test cases with the backend request shapes', async () => {
-    const saved = { id: 7, assignment_id: 42, ...testCase }
+    const saved = { id: 7, question_id: 42, ...testCase }
     const updated = { ...saved, weight: 12, is_hidden: false }
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, status: 201, json: async () => saved })
@@ -170,7 +170,7 @@ describe('test-case CRUD API', () => {
 
     await expect(createTestCase('42', testCase)).resolves.toMatchObject({
       id: '7',
-      assignmentId: '42',
+      questionId: '42',
       externalId: 'tc_01',
     })
     await expect(updateTestCase('7', { ...testCase, weight: 12, is_hidden: false }))
@@ -179,7 +179,7 @@ describe('test-case CRUD API', () => {
 
     expect(fetchMock.mock.calls.map(([url, options]) => [url, options.method, options.body]))
       .toEqual([
-        ['/api/v1/assignments/42/testcases', 'POST', JSON.stringify(testCase)],
+        ['/api/v1/questions/42/testcases', 'POST', JSON.stringify(testCase)],
         [
           '/api/v1/testcases/7',
           'PUT',

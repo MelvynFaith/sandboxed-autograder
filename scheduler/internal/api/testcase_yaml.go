@@ -6,12 +6,9 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/http"
 	"strings"
 
-	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/courses"
-	"github.com/jackc/pgx/v5"
 	"gopkg.in/yaml.v3"
 )
 
@@ -22,7 +19,7 @@ const testCaseSchemaVersion = 1
 // testCaseDocument is the YAML file of SRS 7.3. Its keys are the attribute names of SRS 7.1.
 type testCaseDocument struct {
 	SchemaVersion *int               `yaml:"schema_version"`
-	Assignment    string             `yaml:"assignment"`
+	Question      string             `yaml:"question"`
 	ResourceLimit *yamlResourceLimit `yaml:"resource_limit,omitempty"`
 	TestCases     []yamlTestCase     `yaml:"test_cases"`
 }
@@ -43,96 +40,6 @@ type yamlTestCase struct {
 	Weight         int    `yaml:"weight"`
 	IsHidden       bool   `yaml:"is_hidden"`
 	MatchMode      string `yaml:"match_mode"`
-}
-
-// exportTestCases answers GET /assignments/{id}/testcases/export with the SRS 7.3 document. Hidden
-// test cases are included, so only the lecturer of the course and an admin may call it.
-func (a *API) exportTestCases(w http.ResponseWriter, r *http.Request, user auth.User) {
-	assignmentID, ok := coursePathID(r, "id")
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if !a.requireAssignmentManager(w, r, user, assignmentID) {
-		return
-	}
-	export, err := a.courses.ExportTestCases(r.Context(), assignmentID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if err != nil {
-		internalError(w, "export test cases", err)
-		return
-	}
-
-	limit := export.ResourceLimit
-	document := testCaseDocument{
-		SchemaVersion: new(int),
-		Assignment:    export.AssignmentTitle,
-		ResourceLimit: &yamlResourceLimit{
-			CPUTimeMS: limit.CPUTimeMS, MemoryMB: limit.MemoryMB, TmpfsSizeMB: limit.TmpfsSizeMB,
-			MaxProcesses: limit.MaxProcesses, TimeoutS: limit.TimeoutS, MaxOutputBytes: limit.MaxOutputBytes,
-		},
-		TestCases: make([]yamlTestCase, 0, len(export.TestCases)),
-	}
-	*document.SchemaVersion = testCaseSchemaVersion
-	for _, testCase := range export.TestCases {
-		document.TestCases = append(document.TestCases, yamlTestCase{
-			ExternalID: testCase.ExternalID, Input: testCase.Input, ExpectedOutput: testCase.ExpectedOutput,
-			Weight: testCase.Weight, IsHidden: testCase.IsHidden, MatchMode: testCase.MatchMode,
-		})
-	}
-	encoded, err := yaml.Marshal(document)
-	if err != nil {
-		internalError(w, "encode test case YAML", err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="testcases-assignment-%d.yaml"`, assignmentID))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(encoded)
-}
-
-// importTestCases answers POST /assignments/{id}/testcases/import. The body is the SRS 7.3 document.
-// The resource limit and every test case are validated before anything is written, then applied in
-// one transaction: a file with one bad entry changes nothing.
-func (a *API) importTestCases(w http.ResponseWriter, r *http.Request, user auth.User) {
-	assignmentID, ok := coursePathID(r, "id")
-	if !ok {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if !a.requireAssignmentManager(w, r, user, assignmentID) {
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "Berkas YAML maksimal 1 MiB.")
-			return
-		}
-		writeError(w, http.StatusBadRequest, "invalid_request", "Body tidak dapat dibaca.")
-		return
-	}
-	limit, testCases, err := parseTestCaseDocument(data)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_yaml", err.Error())
-		return
-	}
-
-	result, err := a.courses.ImportTestCases(r.Context(), assignmentID, limit, testCases, user.ID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
-		return
-	}
-	if err != nil {
-		internalError(w, "import test cases", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]int{"created": result.Created, "updated": result.Updated})
 }
 
 // parseTestCaseDocument decodes and validates an import file with the rules of the JSON endpoints

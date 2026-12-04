@@ -4,8 +4,8 @@ A Go service that exposes the REST and WebSocket API, queues grading jobs, runs 
 persists results. It is **the only component that writes to PostgreSQL.**
 
 **Owner:** Evan William
-**Status:** authentication/session, course/enrollment, assignment, resource-limit, and test-case
-endpoints are implemented, as are submission upload/history/report endpoints, the in-process
+**Status:** authentication/session, course/enrollment, assignment, question, resource-limit, and
+test-case endpoints are implemented, as are submission upload/history/report endpoints, the in-process
 `JobQueue`, Harness runner, grading store, worker pool, `/healthz`, and WebSocket progress stream.
 
 ## Responsibilities
@@ -193,25 +193,34 @@ The client contract is:
   Course. Only the current owner with role `LECTURER` or an administrator can manage enrollments;
   demoted owners lose management access.
 - `POST /courses/{id}/assignments` accepts
-  `{ "title", "description", "deadline_at", "late_until_at", "resource_limit" }`, with RFC3339
-  timestamps, `late_until_at >= deadline_at`, and all six required resource-limit fields:
-  `cpu_time_ms`, `memory_mb`, `max_processes`, `timeout_s`, `max_output_bytes`, and `tmpfs_size_mb`.
-  Assignment and resource limit are created atomically. The SRS does not define these request
-  bodies; this contract follows the assignment schema and SRS 7.1's one-to-one relationship, and
-  differs from the earlier API version so clients must send `resource_limit` during creation.
-  `PUT /assignments/{id}` accepts `{ "title", "description", "deadline_at", "late_until_at" }`.
+  `{ "title", "description", "deadline_at", "late_until_at", "resource_limit" }` plus the first
+  question's optional `language` (default `python`) and `code_rules`, with RFC3339 timestamps,
+  `late_until_at >= deadline_at`, and all six required resource-limit fields: `cpu_time_ms`,
+  `memory_mb`, `max_processes`, `timeout_s`, `max_output_bytes`, and `tmpfs_size_mb`. The assignment,
+  its first question and that question's resource limit are created in one transaction. The SRS does
+  not define these request bodies.
+  `PUT /assignments/{id}` accepts `{ "title", "description", "deadline_at", "late_until_at" }`; a
+  request that sends `language` or `code_rules` gets `400 invalid_request`, because they belong to a
+  question.
 - `GET /assignments?page=N&page_size=N` lists assignments visible to the caller. Individual
   assignment reads and writes follow course ownership/enrollment checks. Only a course owner or
   administrator can create, update, or delete assignments.
-- `GET` and `PUT /assignments/{id}/resource-limit` read or save
+- `GET` and `POST /assignments/{id}/questions` list and create the questions of an assignment, in
+  position order. `GET`, `PUT` and `DELETE /questions/{id}` read, change and delete one question. A
+  question has its own `title`, `description`, `language`, and `code_rules`; `language` cannot change
+  once a submission exists (409).
+- `GET` and `PUT /questions/{id}/resource-limit` read or save
   `{ "cpu_time_ms", "memory_mb", "max_processes", "timeout_s", "max_output_bytes", "tmpfs_size_mb" }`.
-  The API validates both sandbox invariants before saving; PUT updates the resource limit created
-  with the assignment and does not create one.
-- `GET` and `POST /assignments/{id}/testcases`, and `PUT`/`DELETE /testcases/{id}`, manage test
-  cases. The write body accepts `input`, `expected_output`, positive `weight`, `is_hidden`,
+  The API validates both sandbox invariants before saving; PUT updates the question's limit and does
+  not create one.
+- `GET` and `POST /questions/{id}/testcases`, `GET /questions/{id}/testcases/export`,
+  `POST /questions/{id}/testcases/import`, and `PUT`/`DELETE /testcases/{id}` manage the test cases of
+  a question. The write body accepts `input`, `expected_output`, positive `weight`, `is_hidden`,
   `match_mode` (`EXACT` or `WHITESPACE_INSENSITIVE`), and optional `external_id`. An omitted or
-  empty `external_id` is generated as `tc_01`, `tc_02`, etc. per assignment; duplicate IDs return
-  409. The body shape follows `frontend/src/api/testcases.js`; the SRS does not define it.
+  empty `external_id` is generated as `tc_01`, `tc_02`, etc. per question; duplicate IDs within a
+  question return 409. The body shape follows `frontend/src/api/testcases.js`; the SRS does not
+  define it.
+- The old assignment-scoped `resource-limit` and `testcases` routes are removed (see `CHANGELOG.md`).
 - Every test-case create or update marks all submissions for its assignment `stale_grade = true`
   in the same database transaction. Deleting a case soft-deletes it (`is_deleted = true`) whenever
   its assignment has any submission, including a queued or running one; it is physically deleted

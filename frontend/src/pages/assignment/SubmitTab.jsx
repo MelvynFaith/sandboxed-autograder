@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { MAX_FILE_SIZE, submitSubmission } from '../../api/submissions.js'
 import { languageOf } from '../../api/languages.js'
 import SubmissionStatus from '../../components/SubmissionStatus.jsx'
@@ -48,12 +48,16 @@ function useCountdown(until) {
   return Math.max(0, Math.ceil((until - now) / 1000))
 }
 
-// Send code for this assignment, typed in the editor or chosen as a file of the assignment's language.
-// Both reach the API as a file upload (FR-04), so the server applies the same size, deadline and
-// rate-limit checks. The language is the lecturer's choice; the student does not pick it.
+// Send code for one question of the assignment, typed in the editor or chosen as a file of the
+// question's language. Both reach the API as a file upload (FR-04), so the server applies the same
+// size, deadline and rate-limit checks. The language is the lecturer's choice; the student does not
+// pick it. The question comes from the address (?question=), so a link from a problem opens it.
 function SubmitTab() {
-  const { assignment, windowState } = useOutletContext()
-  const language = languageOf(assignment.language)
+  const { assignment, questions, windowState } = useOutletContext()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const question = questions.find((entry) => String(entry.id) === searchParams.get('question'))
+    ?? questions[0]
+  const language = languageOf(question.language)
   const fileInputId = useId()
   const [source, setSource] = useState('editor')
   const [code, setCode] = useState('')
@@ -86,7 +90,7 @@ function SubmitTab() {
     setIsSubmitting(true)
     setMessage(null)
     try {
-      const submission = await submitSubmission(assignment.id, upload)
+      const submission = await submitSubmission(assignment.id, question.id, upload)
       setSubmissionId(submission.id)
       setMessage({
         type: 'success',
@@ -118,6 +122,28 @@ function SubmitTab() {
         <p className="rounded-md border border-attention/50 bg-attention-tint p-3 text-sm text-attention">
           Deadline sudah lewat. Kode yang dikirim sekarang tetap dinilai, tetapi ditandai terlambat.
         </p>
+      )}
+      {questions.length > 1 && (
+        <div>
+          <label className="mb-1 block font-medium" htmlFor="submit-question">Soal</label>
+          <select
+            className="w-full max-w-md rounded-md border border-line-strong bg-surface p-2"
+            id="submit-question"
+            onChange={(event) => {
+              setSearchParams({ question: event.target.value }, { replace: true })
+              setCode('')
+              setFile(null)
+              setMessage(null)
+            }}
+            value={question.id}
+          >
+            {questions.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                Soal {entry.position}: {entry.title}
+              </option>
+            ))}
+          </select>
+        </div>
       )}
       <p>
         <span className="font-medium">Bahasa: </span>
@@ -170,6 +196,7 @@ function SubmitTab() {
             accept={language.extension}
             className="block w-full min-w-0 rounded-md border border-line-strong bg-surface p-2"
             id={fileInputId}
+            key={question.id}
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null)
               setMessage(null)

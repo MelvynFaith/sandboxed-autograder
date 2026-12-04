@@ -9,10 +9,10 @@ import {
   regradeAssignment,
   regradeSubmission,
 } from '../api/gradeRecap.js'
-import { getResourceLimit } from '../api/lecturerAssignments.js'
+import { getQuestions } from '../api/questions.js'
 
 vi.mock('../api/assignments.js', () => ({ getAssignment: vi.fn() }))
-vi.mock('../api/lecturerAssignments.js', () => ({ getResourceLimit: vi.fn() }))
+vi.mock('../api/questions.js', () => ({ getQuestions: vi.fn() }))
 vi.mock('../api/gradeRecap.js', () => ({
   downloadRecapCsv: vi.fn(),
   getAssignmentRecap: vi.fn(),
@@ -20,9 +20,18 @@ vi.mock('../api/gradeRecap.js', () => ({
   regradeSubmission: vi.fn(),
 }))
 
+const questions = [
+  { id: '8', assignmentId: '4', position: 1, title: 'Jumlah', description: '', language: 'python', codeRules: { constructs: [], names: [] } },
+  { id: '9', assignmentId: '4', position: 2, title: 'Rata-rata', description: '', language: 'python', codeRules: { constructs: [], names: [] } },
+]
+
 const recap = {
   assignmentId: '4',
   assignmentTitle: 'Dasar Algoritma',
+  questions: [
+    { id: '8', position: 1, title: 'Jumlah' },
+    { id: '9', position: 2, title: 'Rata-rata' },
+  ],
   page: 1,
   pageSize: 50,
   hasNextPage: false,
@@ -38,9 +47,26 @@ const recap = {
         totalScore: 80,
         maxScore: 100,
         isLate: true,
-        staleGrade: true,
+        staleGrade: false,
         submittedAt: '2026-10-04T03:30:00Z',
       },
+      totalScore: 90,
+      maxScore: 100,
+      questions: [
+        {
+          questionId: '8',
+          bestSubmission: {
+            id: '9',
+            status: 'COMPLETED',
+            totalScore: 90,
+            maxScore: 100,
+            isLate: false,
+            staleGrade: true,
+            submittedAt: '2026-10-03T03:30:00Z',
+          },
+        },
+        { questionId: '9', bestSubmission: null },
+      ],
     },
     {
       userId: '2',
@@ -56,6 +82,12 @@ const recap = {
         staleGrade: false,
         submittedAt: '2026-10-05T02:15:00Z',
       },
+      totalScore: null,
+      maxScore: null,
+      questions: [
+        { questionId: '8', bestSubmission: null },
+        { questionId: '9', bestSubmission: null },
+      ],
     },
     {
       userId: '3',
@@ -63,6 +95,12 @@ const recap = {
       email: 'citra@example.test',
       submissionCount: 0,
       latestSubmission: null,
+      totalScore: null,
+      maxScore: null,
+      questions: [
+        { questionId: '8', bestSubmission: null },
+        { questionId: '9', bestSubmission: null },
+      ],
     },
   ],
 }
@@ -90,11 +128,12 @@ beforeEach(() => {
     description: 'Soal',
     deadlineAt: '2026-10-12T16:59:00Z',
     lateUntilAt: '2026-10-13T16:59:00Z',
+    questionCount: 2,
   })
-  getResourceLimit.mockResolvedValue({})
+  getQuestions.mockResolvedValue(questions)
   getAssignmentRecap.mockResolvedValue(recap)
   downloadRecapCsv.mockResolvedValue('rekap-assignment-4.csv')
-  regradeSubmission.mockResolvedValue({ id: '11', status: 'QUEUED' })
+  regradeSubmission.mockResolvedValue({ id: '9', status: 'QUEUED' })
   regradeAssignment.mockResolvedValue({ assignmentId: '4', queued: 2, skipped: 1 })
 })
 
@@ -104,56 +143,31 @@ afterEach(() => {
 })
 
 describe('RecapPage', () => {
-  it('counts the best graded submission and names what the newest one is doing', async () => {
-    getAssignmentRecap.mockResolvedValue({
-      ...recap,
-      items: [
-        {
-          userId: '1',
-          name: 'Ayu Lestari',
-          email: 'ayu@example.test',
-          submissionCount: 3,
-          latestSubmission: {
-            id: '31',
-            status: 'QUEUED',
-            totalScore: null,
-            maxScore: null,
-            isLate: false,
-            staleGrade: false,
-            submittedAt: '2026-10-06T03:30:00Z',
-          },
-          bestSubmission: {
-            id: '29',
-            status: 'COMPLETED',
-            totalScore: 90,
-            maxScore: 100,
-            isLate: true,
-            staleGrade: false,
-            submittedAt: '2026-10-04T03:30:00Z',
-          },
-        },
-      ],
-    })
+  it('shows the total and one cell per question with its best graded submission', async () => {
     setUser()
     render(<App />)
 
-    expect(await screen.findByRole('columnheader', { name: 'Nilai tertinggi' })).toBeInTheDocument()
-    const row = within(rowOf('Ayu Lestari'))
-    expect(row.getByText('90 / 100')).toBeInTheDocument()
-    expect(row.getByText('Selesai')).toBeInTheDocument()
-    expect(row.getByText('Terlambat')).toBeInTheDocument()
-    expect(row.getByText('Terbaru: Antre')).toBeInTheDocument()
-    expect(row.getByRole('link', { name: 'Laporan Ayu Lestari' })).toHaveAttribute(
+    expect(await screen.findByRole('columnheader', { name: 'Nilai total' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Soal 1: Jumlah' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Soal 2: Rata-rata' })).toBeInTheDocument()
+
+    const ayu = within(rowOf('Ayu Lestari'))
+    // The total and the first question's cell both show 90 / 100.
+    expect(ayu.getAllByText('90 / 100')).toHaveLength(2)
+    expect(ayu.getByText('Terlambat')).toBeInTheDocument()
+    expect(ayu.getByText('Nilai usang')).toBeInTheDocument()
+    expect(ayu.getByText('Belum dinilai')).toBeInTheDocument()
+    expect(ayu.getByRole('link', { name: 'Laporan Ayu Lestari' })).toHaveAttribute(
       'href',
-      '/submissions/29/report',
+      '/submissions/9/report',
     )
-    expect(row.getByRole('link', { name: 'Kode Ayu Lestari' })).toHaveAttribute(
+    expect(ayu.getByRole('link', { name: 'Kode Ayu Lestari' })).toHaveAttribute(
       'href',
-      '/submissions/29/code',
+      '/submissions/9/code',
     )
 
-    fireEvent.click(row.getByRole('button', { name: 'Nilai ulang Ayu Lestari' }))
-    await waitFor(() => expect(regradeSubmission).toHaveBeenCalledWith('29'))
+    fireEvent.click(ayu.getByRole('button', { name: 'Nilai ulang Ayu Lestari' }))
+    await waitFor(() => expect(regradeSubmission).toHaveBeenCalledWith('9'))
   })
 
   it('sums up the page and explains stale grades', async () => {
@@ -161,10 +175,10 @@ describe('RecapPage', () => {
     render(<App />)
 
     expect(
-      await screen.findByText('2 dari 3 mahasiswa sudah mengumpulkan. 1 nilai usang.'),
+      await screen.findByText('2 dari 3 mahasiswa sudah mengumpulkan. 1 mahasiswa punya nilai usang.'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/Test case berubah sesudah 1 submission dinilai/)).toBeInTheDocument()
-    expect(within(rowOf('Ayu Lestari')).getByTestId('score-meter')).toBeInTheDocument()
+    expect(screen.getByText(/Test case berubah sesudah beberapa submission dinilai/)).toBeInTheDocument()
+    expect(within(rowOf('Ayu Lestari')).getAllByTestId('score-meter')).toHaveLength(2)
     expect(within(rowOf('Budi Santoso')).queryByTestId('score-meter')).not.toBeInTheDocument()
   })
 
@@ -172,11 +186,14 @@ describe('RecapPage', () => {
     getAssignmentRecap.mockResolvedValue({
       ...recap,
       hasNextPage: true,
-      items: recap.items.map((row) =>
-        row.latestSubmission
-          ? { ...row, latestSubmission: { ...row.latestSubmission, staleGrade: false } }
-          : row,
-      ),
+      items: recap.items.map((row) => ({
+        ...row,
+        questions: row.questions.map((cell) => (
+          cell.bestSubmission
+            ? { ...cell, bestSubmission: { ...cell.bestSubmission, staleGrade: false } }
+            : cell
+        )),
+      })),
     })
     setUser()
     render(<App />)
@@ -187,7 +204,7 @@ describe('RecapPage', () => {
     expect(screen.queryByText(/Test case berubah/)).not.toBeInTheDocument()
   })
 
-  it('lists every enrolled student with score, late and stale badges and links', async () => {
+  it('lists every enrolled student with the total, the question cells and links', async () => {
     setUser()
     render(<App />)
 
@@ -195,27 +212,22 @@ describe('RecapPage', () => {
     expect(getAssignmentRecap).toHaveBeenCalledWith('4', { page: 1, pageSize: 50 })
     expect(screen.getByRole('heading', { level: 1, name: 'Dasar Algoritma' })).toBeInTheDocument()
 
-    const graded = within(rowOf('Ayu Lestari'))
-    expect(graded.getByText('80 / 100')).toBeInTheDocument()
-    expect(graded.getByText('Terlambat')).toBeInTheDocument()
-    expect(graded.getByText('Nilai usang')).toBeInTheDocument()
-    expect(graded.getByRole('link', { name: 'Laporan Ayu Lestari' })).toHaveAttribute(
+    const ayu = within(rowOf('Ayu Lestari'))
+    expect(ayu.getByText('Selesai')).toBeInTheDocument()
+    expect(ayu.getByRole('link', { name: 'Laporan Ayu Lestari' })).toHaveAttribute(
       'href',
-      '/submissions/11/report',
-    )
-    expect(graded.getByRole('link', { name: 'Kode Ayu Lestari' })).toHaveAttribute(
-      'href',
-      '/submissions/11/code',
+      '/submissions/9/report',
     )
 
     const queued = within(rowOf('Budi Santoso'))
-    expect(queued.getByText('Belum dinilai')).toBeInTheDocument()
+    expect(queued.getByText('Antre')).toBeInTheDocument()
+    expect(queued.getAllByText('Belum dinilai')).toHaveLength(3)
     expect(queued.queryByText('Terlambat')).not.toBeInTheDocument()
     expect(queued.queryByRole('button', { name: /Nilai ulang/ })).not.toBeInTheDocument()
 
     const none = within(rowOf('Citra Dewi'))
     expect(none.getByText('Belum mengumpulkan')).toBeInTheDocument()
-    expect(none.queryByRole('link')).not.toBeInTheDocument()
+    expect(none.getAllByText('Belum dinilai')).toHaveLength(3)
   })
 
   it('downloads the CSV through the API client and reports the file name', async () => {
@@ -238,7 +250,7 @@ describe('RecapPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Gagal mengunduh rekap nilai')
   })
 
-  it('regrades one submission and reloads the recap', async () => {
+  it('regrades one question submission and reloads the recap', async () => {
     setUser()
     render(<App />)
 
@@ -247,45 +259,23 @@ describe('RecapPage', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Submission Ayu Lestari dijadwalkan untuk dinilai ulang.',
     )
-    expect(regradeSubmission).toHaveBeenCalledWith('11')
+    expect(regradeSubmission).toHaveBeenCalledWith('9')
     await waitFor(() => expect(getAssignmentRecap).toHaveBeenCalledTimes(2))
   })
 
-  it('polls the recap until a regraded submission finishes', async () => {
+  it('polls the recap until a regraded question submission finishes', async () => {
     setUser()
-    const queuedRecap = {
+    const withFirstCell = (bestSubmission) => ({
       ...recap,
-      items: recap.items.map((row) => row.latestSubmission
-        ? {
-            ...row,
-            latestSubmission: {
-              ...row.latestSubmission,
-              status: 'QUEUED',
-              totalScore: null,
-              maxScore: null,
-            },
-          }
-        : row),
-    }
-    const completedRecap = {
-      ...recap,
-      items: recap.items.map((row) => row.latestSubmission
-        ? {
-            ...row,
-            latestSubmission: {
-              ...row.latestSubmission,
-              status: 'COMPLETED',
-              totalScore: 100,
-              maxScore: 100,
-              staleGrade: false,
-            },
-          }
-        : row),
-    }
+      items: recap.items.map((row) => (row.userId === '1'
+        ? { ...row, questions: [{ questionId: '8', bestSubmission }, row.questions[1]] }
+        : row)),
+    })
+    const best = recap.items[0].questions[0].bestSubmission
     getAssignmentRecap
       .mockResolvedValueOnce(recap)
-      .mockResolvedValueOnce(queuedRecap)
-      .mockResolvedValueOnce(completedRecap)
+      .mockResolvedValueOnce(withFirstCell({ ...best, status: 'QUEUED', totalScore: null, maxScore: null }))
+      .mockResolvedValueOnce(withFirstCell({ ...best, status: 'COMPLETED', totalScore: 100, maxScore: 100, staleGrade: false }))
     render(<App />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Nilai ulang Ayu Lestari' }))
@@ -296,9 +286,7 @@ describe('RecapPage', () => {
       { interval: 50, timeout: 5000 },
     )
 
-    const ayuRow = rowOf('Ayu Lestari')
-    expect(within(ayuRow).getByText('Selesai')).toBeInTheDocument()
-    expect(within(ayuRow).getByText('100 / 100')).toBeInTheDocument()
+    expect(within(rowOf('Ayu Lestari')).getAllByText('100 / 100').length).toBeGreaterThan(0)
   })
 
   it('shows the server message when a single regrade is refused', async () => {

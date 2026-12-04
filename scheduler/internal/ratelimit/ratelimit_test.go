@@ -15,10 +15,12 @@ import (
 )
 
 type env struct {
-	pool                *pgxpool.Pool
-	student, assignment int64
-	otherStudent        int64
-	otherAssignment     int64
+	pool              *pgxpool.Pool
+	student, question int64
+	otherStudent      int64
+	otherQuestion     int64
+	assignment        int64
+	otherAssignment   int64
 }
 
 func setup(t *testing.T) *env {
@@ -39,23 +41,25 @@ func setup(t *testing.T) *env {
 	course := insert(`INSERT INTO courses (code, name, lecturer_id, term) VALUES ('C', 'C', $1, 't') RETURNING id`, lecturer)
 	e.assignment = insert(`INSERT INTO assignments (course_id, title, deadline_at, late_until_at) VALUES ($1, 'A', now(), now()) RETURNING id`, course)
 	e.otherAssignment = insert(`INSERT INTO assignments (course_id, title, deadline_at, late_until_at) VALUES ($1, 'B', now(), now()) RETURNING id`, course)
+	e.question = insert(`INSERT INTO questions (assignment_id, position, title) VALUES ($1, 1, 'Q1') RETURNING id`, e.assignment)
+	e.otherQuestion = insert(`INSERT INTO questions (assignment_id, position, title) VALUES ($1, 1, 'Q1') RETURNING id`, e.otherAssignment)
 	return e
 }
 
 // submit inserts a submission with the given status, made ago before now.
-func (e *env) submit(t *testing.T, user, assignment int64, status string, ago time.Duration) {
+func (e *env) submit(t *testing.T, user, question int64, status string, ago time.Duration) {
 	t.Helper()
 	_, err := e.pool.Exec(context.Background(), `
-		INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes, status, submitted_at)
-		VALUES ($1, $2, 'f', 'main.py', 1, $3, now() - make_interval(secs => $4))`,
-		user, assignment, status, ago.Seconds())
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, submitted_at)
+		VALUES ($1, (SELECT assignment_id FROM questions WHERE id = $2), $2, 'f', 'main.py', 1, $3, now() - make_interval(secs => $4))`,
+		user, question, status, ago.Seconds())
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
 // check runs Check in a transaction of its own and rolls it back.
-func (e *env) check(t *testing.T, l ratelimit.Limits, user, assignment int64) error {
+func (e *env) check(t *testing.T, l ratelimit.Limits, user, question int64) error {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := e.pool.Begin(ctx)
@@ -63,7 +67,7 @@ func (e *env) check(t *testing.T, l ratelimit.Limits, user, assignment int64) er
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	return l.Check(ctx, tx, user, assignment)
+	return l.Check(ctx, tx, user, question)
 }
 
 func wantRule(t *testing.T, err error, rule ratelimit.Rule) *ratelimit.Error {
@@ -77,7 +81,7 @@ func wantRule(t *testing.T, err error, rule ratelimit.Rule) *ratelimit.Error {
 
 func TestFirstSubmissionIsAccepted(t *testing.T) {
 	e := setup(t)
-	if err := e.check(t, ratelimit.Default, e.student, e.assignment); err != nil {
+	if err := e.check(t, ratelimit.Default, e.student, e.question); err != nil {
 		t.Fatalf("Check: %v", err)
 	}
 }
@@ -86,8 +90,8 @@ func TestOneActiveSubmissionPerAssignment(t *testing.T) {
 	for _, status := range []string{"QUEUED", "RUNNING"} {
 		t.Run(status, func(t *testing.T) {
 			e := setup(t)
-			e.submit(t, e.student, e.assignment, status, time.Hour)
-			re := wantRule(t, e.check(t, ratelimit.Default, e.student, e.assignment), ratelimit.RuleActive)
+			e.submit(t, e.student, e.question, status, time.Hour)
+			re := wantRule(t, e.check(t, ratelimit.Default, e.student, e.question), ratelimit.RuleActive)
 			if re.Limit != 1 {
 				t.Errorf("Limit = %d, want 1", re.Limit)
 			}
@@ -96,9 +100,9 @@ func TestOneActiveSubmissionPerAssignment(t *testing.T) {
 	t.Run("finished submissions do not count", func(t *testing.T) {
 		e := setup(t)
 		for _, status := range []string{"COMPLETED", "FAILED", "CANCELLED"} {
-			e.submit(t, e.student, e.assignment, status, time.Hour)
+			e.submit(t, e.student, e.question, status, time.Hour)
 		}
-		if err := e.check(t, ratelimit.Default, e.student, e.assignment); err != nil {
+		if err := e.check(t, ratelimit.Default, e.student, e.question); err != nil {
 			t.Fatalf("Check: %v", err)
 		}
 	})
@@ -106,70 +110,70 @@ func TestOneActiveSubmissionPerAssignment(t *testing.T) {
 
 func TestMinimumIntervalBetweenSubmissions(t *testing.T) {
 	e := setup(t)
-	e.submit(t, e.student, e.assignment, "COMPLETED", 10*time.Second)
-	re := wantRule(t, e.check(t, ratelimit.Default, e.student, e.assignment), ratelimit.RuleInterval)
+	e.submit(t, e.student, e.question, "COMPLETED", 10*time.Second)
+	re := wantRule(t, e.check(t, ratelimit.Default, e.student, e.question), ratelimit.RuleInterval)
 	if re.RetryAfter < 19*time.Second || re.RetryAfter > 20*time.Second {
 		t.Errorf("RetryAfter = %v, want about 20s", re.RetryAfter)
 	}
 
 	e = setup(t)
-	e.submit(t, e.student, e.assignment, "COMPLETED", 31*time.Second)
-	if err := e.check(t, ratelimit.Default, e.student, e.assignment); err != nil {
+	e.submit(t, e.student, e.question, "COMPLETED", 31*time.Second)
+	if err := e.check(t, ratelimit.Default, e.student, e.question); err != nil {
 		t.Fatalf("after 31s: %v", err)
 	}
 }
 
 func TestACancelledSubmissionStillCountsForTheInterval(t *testing.T) {
 	e := setup(t)
-	e.submit(t, e.student, e.assignment, "CANCELLED", 5*time.Second)
-	wantRule(t, e.check(t, ratelimit.Default, e.student, e.assignment), ratelimit.RuleInterval)
+	e.submit(t, e.student, e.question, "CANCELLED", 5*time.Second)
+	wantRule(t, e.check(t, ratelimit.Default, e.student, e.question), ratelimit.RuleInterval)
 }
 
 func TestQuotaPerAssignmentIgnoresCancelled(t *testing.T) {
 	e := setup(t)
 	for range 30 {
-		e.submit(t, e.student, e.assignment, "COMPLETED", time.Hour)
+		e.submit(t, e.student, e.question, "COMPLETED", time.Hour)
 	}
-	re := wantRule(t, e.check(t, ratelimit.Default, e.student, e.assignment), ratelimit.RuleQuota)
+	re := wantRule(t, e.check(t, ratelimit.Default, e.student, e.question), ratelimit.RuleQuota)
 	if re.Limit != 30 {
 		t.Errorf("Limit = %d, want 30", re.Limit)
 	}
 
 	e = setup(t)
 	for range 29 {
-		e.submit(t, e.student, e.assignment, "COMPLETED", time.Hour)
+		e.submit(t, e.student, e.question, "COMPLETED", time.Hour)
 	}
 	for range 10 {
-		e.submit(t, e.student, e.assignment, "CANCELLED", time.Hour)
+		e.submit(t, e.student, e.question, "CANCELLED", time.Hour)
 	}
-	if err := e.check(t, ratelimit.Default, e.student, e.assignment); err != nil {
+	if err := e.check(t, ratelimit.Default, e.student, e.question); err != nil {
 		t.Fatalf("29 counted submissions and 10 cancelled: %v", err)
 	}
 }
 
 func TestLimitsAreSeparatePerStudentAndAssignment(t *testing.T) {
 	e := setup(t)
-	e.submit(t, e.student, e.assignment, "QUEUED", time.Minute)
-	if err := e.check(t, ratelimit.Default, e.otherStudent, e.assignment); err != nil {
+	e.submit(t, e.student, e.question, "QUEUED", time.Minute)
+	if err := e.check(t, ratelimit.Default, e.otherStudent, e.question); err != nil {
 		t.Errorf("another student: %v", err)
 	}
-	if err := e.check(t, ratelimit.Default, e.student, e.otherAssignment); err != nil {
+	if err := e.check(t, ratelimit.Default, e.student, e.otherQuestion); err != nil {
 		t.Errorf("another assignment: %v", err)
 	}
 }
 
 func TestThresholdsAreConfigurableAndZeroSwitchesARuleOff(t *testing.T) {
 	e := setup(t)
-	e.submit(t, e.student, e.assignment, "QUEUED", time.Second)
+	e.submit(t, e.student, e.question, "QUEUED", time.Second)
 
 	two := ratelimit.Limits{MaxActive: 2}
-	if err := e.check(t, two, e.student, e.assignment); err != nil {
+	if err := e.check(t, two, e.student, e.question); err != nil {
 		t.Errorf("one active under a limit of two: %v", err)
 	}
-	e.submit(t, e.student, e.assignment, "RUNNING", time.Second)
-	wantRule(t, e.check(t, two, e.student, e.assignment), ratelimit.RuleActive)
+	e.submit(t, e.student, e.question, "RUNNING", time.Second)
+	wantRule(t, e.check(t, two, e.student, e.question), ratelimit.RuleActive)
 
-	if err := e.check(t, ratelimit.Limits{}, e.student, e.assignment); err != nil {
+	if err := e.check(t, ratelimit.Limits{}, e.student, e.question); err != nil {
 		t.Errorf("no limits: %v", err)
 	}
 }
@@ -188,13 +192,13 @@ func TestSimultaneousUploadsCannotBothPass(t *testing.T) {
 			defer wg.Done()
 			ctx := context.Background()
 			err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
-				if err := ratelimit.Default.Check(ctx, tx, e.student, e.assignment); err != nil {
+				if err := ratelimit.Default.Check(ctx, tx, e.student, e.question); err != nil {
 					return err
 				}
 				time.Sleep(50 * time.Millisecond) // widen the window between the check and the insert
 				_, err := tx.Exec(ctx, `
-					INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
-					VALUES ($1, $2, 'f', 'main.py', 1)`, e.student, e.assignment)
+					INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+					VALUES ($1, (SELECT assignment_id FROM questions WHERE id = $2), $2, 'f', 'main.py', 1)`, e.student, e.question)
 				return err
 			})
 			mu.Lock()

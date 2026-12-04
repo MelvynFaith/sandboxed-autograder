@@ -26,6 +26,9 @@ const (
 	EventTestCasesImported    = "TESTCASES_IMPORTED"
 	EventSubmissionRegraded   = "SUBMISSION_REGRADED"
 	EventAssignmentRegraded   = "ASSIGNMENT_REGRADED"
+	EventQuestionCreated      = "QUESTION_CREATED"
+	EventQuestionUpdated      = "QUESTION_UPDATED"
+	EventQuestionDeleted      = "QUESTION_DELETED"
 )
 
 // Execer is what Record needs from a pool or a transaction. Pass the transaction of the change being

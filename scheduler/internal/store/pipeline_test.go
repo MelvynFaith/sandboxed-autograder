@@ -23,6 +23,7 @@ type env struct {
 	pool                *pgxpool.Pool
 	p                   *store.Pipeline
 	student, assignment int64
+	question            int64
 	tc1, tc2            int64
 }
 
@@ -38,14 +39,15 @@ func setup(t *testing.T) *env {
 	course := e.insert(t, `INSERT INTO courses (code, name, lecturer_id, term) VALUES ('C1', 'Course', $1, '2026-1') RETURNING id`, lecturer)
 	e.assignment = e.insert(t, `INSERT INTO assignments (course_id, title, deadline_at, late_until_at)
 		VALUES ($1, 'A1', now(), now()) RETURNING id`, course)
-	e.insert(t, `INSERT INTO resource_limits (assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
-		max_output_bytes, tmpfs_size_mb) VALUES ($1, 2000, 64, 5, 5, 1048576, 32) RETURNING id`, e.assignment)
-	e.tc1 = e.insert(t, `INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
-		VALUES ($1, 'tc_01', E'5\n', E'hidden-expected\n', 20, 'EXACT') RETURNING id`, e.assignment)
-	e.tc2 = e.insert(t, `INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
-		VALUES ($1, 'tc_02', '0', '1', 30, 'WHITESPACE_INSENSITIVE') RETURNING id`, e.assignment)
-	e.insert(t, `INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode, is_deleted)
-		VALUES ($1, 'tc_03', '', '', 10, 'EXACT', true) RETURNING id`, e.assignment)
+	e.question = e.insert(t, `INSERT INTO questions (assignment_id, position, title) VALUES ($1, 1, 'Q1') RETURNING id`, e.assignment)
+	e.insert(t, `INSERT INTO resource_limits (question_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
+		max_output_bytes, tmpfs_size_mb) VALUES ($1, 2000, 64, 5, 5, 1048576, 32) RETURNING id`, e.question)
+	e.tc1 = e.insert(t, `INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode)
+		VALUES ($1, 'tc_01', E'5\n', E'hidden-expected\n', 20, 'EXACT') RETURNING id`, e.question)
+	e.tc2 = e.insert(t, `INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode)
+		VALUES ($1, 'tc_02', '0', '1', 30, 'WHITESPACE_INSENSITIVE') RETURNING id`, e.question)
+	e.insert(t, `INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode, is_deleted)
+		VALUES ($1, 'tc_03', '', '', 10, 'EXACT', true) RETURNING id`, e.question)
 	return e
 }
 
@@ -77,8 +79,8 @@ func (e *env) count(t *testing.T, query string, args ...any) int {
 // submission inserts a submission in the given status, submitted at the given time.
 func (e *env) submission(t *testing.T, status string, at time.Time) int64 {
 	t.Helper()
-	return e.insert(t, `INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes, status, submitted_at)
-		VALUES ($1, $2, 'stored.py', 'main.py', 10, $3, $4) RETURNING id`, e.student, e.assignment, status, at)
+	return e.insert(t, `INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, submitted_at)
+		VALUES ($1, $2, $3, 'stored.py', 'main.py', 10, $4, $5) RETURNING id`, e.student, e.assignment, e.question, status, at)
 }
 
 func (e *env) status(t *testing.T, id int64) string {
@@ -173,8 +175,8 @@ func TestClaimSendsTheCodeRulesOnlyWhenThereAreSome(t *testing.T) {
 		t.Errorf("definition = %s, want no code_rules", raw)
 	}
 
-	e.exec(t, `UPDATE assignments SET forbidden_constructs = ARRAY['for', 'while'], forbidden_names = ARRAY['sorted']
-		WHERE id = $1`, e.assignment)
+	e.exec(t, `UPDATE questions SET forbidden_constructs = ARRAY['for', 'while'], forbidden_names = ARRAY['sorted']
+		WHERE id = $1`, e.question)
 	e.exec(t, `UPDATE submissions SET status = 'QUEUED'`)
 	_, c = e.claimed(t)
 	want := harness.CodeRules{Constructs: []string{"for", "while"}, Names: []string{"sorted"}}
@@ -197,7 +199,7 @@ func TestClaimSendsTheLanguageOfTheAssignment(t *testing.T) {
 		t.Errorf("language = %q, want python (the default)", c.Definition.Language)
 	}
 
-	e.exec(t, `UPDATE assignments SET language = 'javascript' WHERE id = $1`, e.assignment)
+	e.exec(t, `UPDATE questions SET language = 'javascript' WHERE id = $1`, e.question)
 	e.exec(t, `UPDATE submissions SET status = 'QUEUED'`)
 	_, c = e.claimed(t)
 	if c.Definition.Language != "javascript" {
@@ -214,7 +216,7 @@ func TestClaimSendsTheLanguageOfTheAssignment(t *testing.T) {
 
 func TestClaimSendsAnEmptyListWhenNoTestCaseIsLeft(t *testing.T) {
 	e := setup(t)
-	e.exec(t, `UPDATE test_cases SET is_deleted = true WHERE assignment_id = $1`, e.assignment)
+	e.exec(t, `UPDATE test_cases SET is_deleted = true WHERE question_id = $1`, e.question)
 	_, c := e.claimed(t)
 
 	raw, err := json.Marshal(c.Definition)

@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createLecturerAssignment,
-  getResourceLimit,
   updateLecturerAssignment,
-  updateResourceLimit,
 } from './lecturerAssignments.js'
 
 const assignmentFields = {
@@ -13,7 +11,7 @@ const assignmentFields = {
   late_until_at: '2026-10-13T16:59:00.000Z',
 }
 
-const assignmentResponse = { id: 7, course_id: 3, ...assignmentFields }
+const assignmentResponse = { id: 7, course_id: 3, ...assignmentFields, question_count: 1 }
 
 beforeEach(() => {
   localStorage.setItem('token', 'lecturer-token')
@@ -51,8 +49,7 @@ describe('assignment API', () => {
       lateUntilAt: '2026-10-13T16:59:00.000Z',
       kind: 'GRADED',
       maxAttempts: null,
-      codeRules: { constructs: [], names: [] },
-      language: 'python',
+      questionCount: 1,
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0]
@@ -76,55 +73,5 @@ describe('assignment API', () => {
     expect(url).toBe('/api/v1/assignments/7')
     expect(options.method).toBe('PUT')
     expect(JSON.parse(options.body)).toEqual(assignmentFields)
-  })
-})
-
-describe('resource-limit API', () => {
-  it('updates resource limits with PUT on the SRS endpoint', async () => {
-    const resourceLimit = {
-      cpu_time_ms: 1000,
-      memory_mb: 64,
-      max_processes: 4,
-      timeout_s: 5,
-      max_output_bytes: 1048576,
-      tmpfs_size_mb: 32,
-    }
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => resourceLimit,
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(updateResourceLimit('assignment-1', resourceLimit)).resolves.toEqual(resourceLimit)
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/assignments/assignment-1/resource-limit',
-      expect.objectContaining({
-        method: 'PUT',
-        body: JSON.stringify(resourceLimit),
-      }),
-    )
-  })
-
-  it('reads resource limits from the same SRS endpoint', async () => {
-    const resourceLimit = {
-      cpu_time_ms: 1000,
-      memory_mb: 64,
-      max_processes: 4,
-      timeout_s: 5,
-      max_output_bytes: 1048576,
-      tmpfs_size_mb: 32,
-    }
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => resourceLimit,
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await expect(getResourceLimit('assignment-1')).resolves.toEqual(resourceLimit)
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/assignments/assignment-1/resource-limit',
-      expect.objectContaining({ headers: expect.any(Headers) }),
-    )
   })
 })

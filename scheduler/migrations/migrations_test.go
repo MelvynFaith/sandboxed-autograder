@@ -41,7 +41,7 @@ func matches(got, want string) bool {
 }
 
 // tables is every table created by the migrations, which the round trip counts.
-const tables = 11
+const tables = 12
 
 // newMigrator creates an empty schema for the test and returns a migrator and a connection that both
 // use it.
@@ -207,12 +207,13 @@ func seed(t *testing.T, conn *pgx.Conn) {
 		`INSERT INTO enrollments (course_id, user_id) VALUES (1, 2)`,
 		`INSERT INTO assignments (course_id, title, deadline_at, late_until_at)
 			VALUES (1, 'A1', now(), now() + interval '1 day')`,
-		`INSERT INTO resource_limits (assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
+		`INSERT INTO questions (assignment_id, position, title) VALUES (1, 1, 'Q1')`,
+		`INSERT INTO resource_limits (question_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
 			max_output_bytes, tmpfs_size_mb) VALUES (1, 2000, 64, 5, 5, 1048576, 32)`,
-		`INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
+		`INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode)
 			VALUES (1, 'tc_01', '', '', 20, 'EXACT')`,
-		`INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
-			VALUES (2, 1, 'f0', 'main.py', 10)`,
+		`INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+			VALUES (2, 1, 1, 'f0', 'main.py', 10)`,
 		`INSERT INTO results (submission_id, testcase_id, status, exec_time_ms, memory_kb, memory_source, score)
 			VALUES (1, 1, 'PASSED', 5, 1024, 'CGROUP_PEAK', 20)`,
 		`INSERT INTO audit_logs (user_id, submission_id, event_type, syscall_nr) VALUES (2, 1, 'SANDBOX_VIOLATION', 41)`,
@@ -250,18 +251,24 @@ func TestConstraints(t *testing.T) {
 				VALUES (1, 'A2', now(), now() - interval '1 day')`,
 			checkViolation},
 		{"output must fit twice into the tmpfs",
-			`UPDATE resource_limits SET tmpfs_size_mb = 2, memory_mb = 64 WHERE assignment_id = 1`,
+			`UPDATE resource_limits SET tmpfs_size_mb = 2, memory_mb = 64 WHERE question_id = 1`,
 			checkViolation},
 		{"tmpfs needs 16 MiB of headroom below memory",
-			`UPDATE resource_limits SET memory_mb = 47 WHERE assignment_id = 1`,
+			`UPDATE resource_limits SET memory_mb = 47 WHERE question_id = 1`,
 			checkViolation},
-		{"one resource limit per assignment",
-			`INSERT INTO resource_limits (assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
+		{"one resource limit per question",
+			`INSERT INTO resource_limits (question_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
 				max_output_bytes, tmpfs_size_mb) VALUES (1, 2000, 64, 5, 5, 1048576, 32)`,
 			uniqueViolation},
-		{"external_id is unique per assignment",
-			`INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
+		{"external_id is unique per question",
+			`INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode)
 				VALUES (1, 'tc_01', '', '', 10, 'EXACT')`,
+			uniqueViolation},
+		{"question positions start at 1",
+			`INSERT INTO questions (assignment_id, position, title) VALUES (1, 0, 'Q0')`,
+			checkViolation},
+		{"one question per position",
+			`INSERT INTO questions (assignment_id, position, title) VALUES (1, 1, 'Again')`,
 			uniqueViolation},
 		{"a test case with results cannot be deleted",
 			`DELETE FROM test_cases WHERE id = 1`,
@@ -270,8 +277,8 @@ func TestConstraints(t *testing.T) {
 			`DELETE FROM courses WHERE id = 1`,
 			restrictViolation},
 		{"a submission needs an existing user",
-			`INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
-				VALUES (999, 1, 'f1', 'main.py', 10)`,
+			`INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+				VALUES (999, 1, 1, 'f1', 'main.py', 10)`,
 			foreignKeyViolation},
 		{"submission status is one of the five",
 			`UPDATE submissions SET status = 'DONE' WHERE id = 1`,
@@ -282,20 +289,20 @@ func TestConstraints(t *testing.T) {
 		{"total_score and max_score are set together",
 			`UPDATE submissions SET total_score = 20 WHERE id = 1`,
 			checkViolation},
-		{"an assignment has a known language",
-			`UPDATE assignments SET language = 'cobol' WHERE id = 1`,
+		{"a question has a known language",
+			`UPDATE questions SET language = 'cobol' WHERE id = 1`,
 			checkViolation},
-		{"an assignment has a language",
-			`UPDATE assignments SET language = NULL WHERE id = 1`,
+		{"a question has a language",
+			`UPDATE questions SET language = NULL WHERE id = 1`,
 			notNullViolation},
-		{"an assignment cannot forbid an unknown construct",
-			`UPDATE assignments SET forbidden_constructs = ARRAY['for', 'goto'] WHERE id = 1`,
+		{"a question cannot forbid an unknown construct",
+			`UPDATE questions SET forbidden_constructs = ARRAY['for', 'goto'] WHERE id = 1`,
 			checkViolation},
-		{"an assignment forbids at most 20 names",
-			`UPDATE assignments SET forbidden_names = ARRAY(SELECT 'n' || g FROM generate_series(1, 21) g) WHERE id = 1`,
+		{"a question forbids at most 20 names",
+			`UPDATE questions SET forbidden_names = ARRAY(SELECT 'n' || g FROM generate_series(1, 21) g) WHERE id = 1`,
 			checkViolation},
 		{"the code rules are never NULL",
-			`UPDATE assignments SET forbidden_names = NULL WHERE id = 1`,
+			`UPDATE questions SET forbidden_names = NULL WHERE id = 1`,
 			notNullViolation},
 		{"result status is one of the nine",
 			`UPDATE results SET status = 'OK' WHERE id = 1`,
@@ -350,7 +357,7 @@ func TestCodeRulesDown(t *testing.T) {
 	seed(t, conn)
 	ctx := context.Background()
 
-	if _, err := conn.Exec(ctx, `UPDATE assignments SET forbidden_constructs = ARRAY['for', 'while'],
+	if _, err := conn.Exec(ctx, `UPDATE questions SET forbidden_constructs = ARRAY['for', 'while'],
 		forbidden_names = ARRAY['sorted'] WHERE id = 1`); err != nil {
 		t.Fatalf("set the code rules: %v", err)
 	}
@@ -358,8 +365,8 @@ func TestCodeRulesDown(t *testing.T) {
 		t.Fatalf("RULE_VIOLATION is rejected: %v", err)
 	}
 
-	if err := m.Steps(-6); err != nil { // 000010, 000009, 000008, 000007, 000006, then 000005
-		t.Fatalf("down six steps: %v", err)
+	if err := m.Steps(-7); err != nil { // 000011, 000010, 000009, 000008, 000007, 000006, then 000005
+		t.Fatalf("down seven steps: %v", err)
 	}
 	var status string
 	if err := conn.QueryRow(ctx, `SELECT status FROM results WHERE id = 1`).Scan(&status); err != nil || status != "FAILED" {
@@ -381,16 +388,16 @@ func TestLanguageDown(t *testing.T) {
 	ctx := context.Background()
 
 	var lang string
-	if err := conn.QueryRow(ctx, `SELECT language FROM assignments WHERE id = 1`).Scan(&lang); err != nil || lang != "python" {
+	if err := conn.QueryRow(ctx, `SELECT language FROM questions WHERE id = 1`).Scan(&lang); err != nil || lang != "python" {
 		t.Fatalf("default language = %q, %v; want python", lang, err)
 	}
-	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'javascript' WHERE id = 1`); err != nil {
+	if _, err := conn.Exec(ctx, `UPDATE questions SET language = 'javascript' WHERE id = 1`); err != nil {
 		t.Fatalf("javascript is rejected: %v", err)
 	}
 
 	// golang-migrate reports the server's message as text, not as a *pgconn.PgError.
-	if err := m.Steps(-4); err != nil { // 000010, 000009, 000008 and 000007 have nothing to refuse here
-		t.Fatalf("down 000010, 000009, 000008 and 000007: %v", err)
+	if err := m.Steps(-5); err != nil { // 000011, 000010, 000009, 000008 and 000007 have nothing to refuse here
+		t.Fatalf("down 000011 to 000007: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "assignment(s) are not Python") {
@@ -429,15 +436,15 @@ func TestTypeScriptDown(t *testing.T) {
 	seed(t, conn)
 	ctx := context.Background()
 
-	if _, err := conn.Exec(ctx, `UPDATE assignments SET language = 'typescript' WHERE id = 1`); err != nil {
+	if _, err := conn.Exec(ctx, `UPDATE questions SET language = 'typescript' WHERE id = 1`); err != nil {
 		t.Fatalf("typescript is rejected: %v", err)
 	}
 	if _, err := conn.Exec(ctx, `UPDATE results SET status = 'COMPILE_ERROR', score = 0 WHERE id = 1`); err != nil {
 		t.Fatalf("COMPILE_ERROR is rejected: %v", err)
 	}
 
-	if err := m.Steps(-3); err != nil { // 000010, 000009 and 000008 have nothing to refuse here
-		t.Fatalf("down 000010, 000009 and 000008: %v", err)
+	if err := m.Steps(-4); err != nil { // 000011, 000010, 000009 and 000008 have nothing to refuse here
+		t.Fatalf("down 000011 to 000008: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "assignment(s) are TypeScript") {
@@ -516,8 +523,8 @@ func TestAssignmentKind(t *testing.T) {
 		}
 	}
 
-	// Practice and pre-test rows exist now, so going back is refused.
-	err := m.Steps(-1)
+	// Practice and pre-test rows exist now, so going back past 000010 is refused (000011 goes first).
+	err := m.Steps(-2)
 	if err == nil || !strings.Contains(err.Error(), "are not graded or have no deadline") {
 		t.Fatalf("down with practice assignments: %v, want the refusal", err)
 	}
@@ -559,8 +566,8 @@ func TestUserDisabledDown(t *testing.T) {
 		t.Fatalf("disable the account: %v", err)
 	}
 
-	if err := m.Steps(-1); err != nil { // 000010 has nothing to refuse here
-		t.Fatalf("down 000010: %v", err)
+	if err := m.Steps(-2); err != nil { // 000011 and 000010 have nothing to refuse here
+		t.Fatalf("down 000011 and 000010: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "are still disabled") {
@@ -604,8 +611,8 @@ func TestMustChangePasswordDown(t *testing.T) {
 		t.Fatalf("set the flag: %v", err)
 	}
 
-	if err := m.Steps(-2); err != nil { // 000010 and 000009 have nothing to refuse here
-		t.Fatalf("down 000010 and 000009: %v", err)
+	if err := m.Steps(-3); err != nil { // 000011, 000010 and 000009 have nothing to refuse here
+		t.Fatalf("down 000011 to 000009: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "still have a one-time password") {
@@ -657,5 +664,98 @@ func TestUpdatedAt(t *testing.T) {
 	}
 	if got := updatedAt(); !got.After(before) {
 		t.Errorf("updated_at stayed at %v after a change", got)
+	}
+}
+
+// TestQuestionsBackfill checks that migration 000011 makes every existing assignment its question 1: the
+// title and description move over, a Python assignment keeps its code rules, a non-Python one loses them
+// (the application never allowed them), and its resource limit, test cases and submissions point at it.
+func TestQuestionsBackfill(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Migrate(10); err != nil {
+		t.Fatalf("migrate to 000010: %v", err)
+	}
+	ctx := context.Background()
+	for _, s := range []string{
+		`INSERT INTO users (name, email, password_hash, role) VALUES
+			('Lecturer', 'lecturer@example.test', 'x', 'LECTURER'), ('Student', 'student@example.test', 'x', 'STUDENT')`,
+		`INSERT INTO courses (code, name, lecturer_id, term) VALUES ('C1', 'Course', 1, '2026-1')`,
+		`INSERT INTO assignments (course_id, title, description, language, forbidden_names, deadline_at, late_until_at)
+			VALUES (1, 'A1', 'Read the input.', 'javascript', ARRAY['sorted'], now(), now() + interval '1 day')`,
+		`INSERT INTO assignments (course_id, title, language, forbidden_names, deadline_at, late_until_at)
+			VALUES (1, 'A2', 'python', ARRAY['sorted'], now(), now() + interval '1 day')`,
+		`INSERT INTO resource_limits (assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
+			max_output_bytes, tmpfs_size_mb) VALUES (1, 2000, 64, 5, 5, 1048576, 32)`,
+		`INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
+			VALUES (1, 'tc_01', '', '', 20, 'EXACT')`,
+		`INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
+			VALUES (2, 1, 'f0', 'main.js', 10)`,
+	} {
+		if _, err := conn.Exec(ctx, s); err != nil {
+			t.Fatalf("seed at 000010: %v\n%s", err, s)
+		}
+	}
+
+	if err := m.Up(); err != nil {
+		t.Fatalf("up to 000011: %v", err)
+	}
+	var title, description, language string
+	var names []string
+	if err := conn.QueryRow(ctx, `SELECT title, description, language, forbidden_names FROM questions
+		WHERE assignment_id = 1 AND position = 1`).Scan(&title, &description, &language, &names); err != nil {
+		t.Fatalf("question 1 of A1: %v", err)
+	}
+	if title != "A1" || description != "Read the input." || language != "javascript" || len(names) != 0 {
+		t.Fatalf("question 1 of A1 = %q, %q, %q, %v; want its values without the non-Python rules", title, description, language, names)
+	}
+	if err := conn.QueryRow(ctx, `SELECT forbidden_names FROM questions WHERE assignment_id = 2 AND position = 1`).Scan(&names); err != nil || len(names) != 1 || names[0] != "sorted" {
+		t.Fatalf("question 1 of A2 forbids %v, %v; want its Python rule", names, err)
+	}
+	for _, q := range []string{
+		`SELECT count(*) FROM resource_limits WHERE question_id = 1`,
+		`SELECT count(*) FROM test_cases WHERE question_id = 1`,
+		`SELECT count(*) FROM submissions WHERE question_id = 1 AND assignment_id = 1`,
+	} {
+		if n := count(t, conn, q); n != 1 {
+			t.Fatalf("%s = %d; want 1", q, n)
+		}
+	}
+	if _, err := conn.Exec(ctx, `SELECT language FROM assignments`); err == nil {
+		t.Fatal("the assignment still has a language column")
+	}
+}
+
+// TestQuestionsDown checks that going back before 000011 stops while an assignment has more than one
+// question, and works once each assignment has one.
+func TestQuestionsDown(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Up(); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+	if _, err := conn.Exec(ctx, `INSERT INTO questions (assignment_id, position, title) VALUES (1, 2, 'Q2')`); err != nil {
+		t.Fatalf("second question: %v", err)
+	}
+
+	err := m.Steps(-1)
+	if err == nil || !strings.Contains(err.Error(), "have more than one question") {
+		t.Fatalf("down with two questions: %v, want the refusal", err)
+	}
+	if v, dirty, err := m.Version(); err != nil || !dirty {
+		t.Fatalf("version %d dirty %t, %v; want dirty", v, dirty, err)
+	}
+	if err := m.Force(11); err != nil {
+		t.Fatalf("force: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM questions WHERE position = 2`); err != nil {
+		t.Fatalf("remove the second question: %v", err)
+	}
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down once each assignment has one question: %v", err)
+	}
+	var language string
+	if err := conn.QueryRow(ctx, `SELECT language FROM assignments WHERE id = 1`).Scan(&language); err != nil || language != "python" {
+		t.Fatalf("the language is folded back: %q, %v; want python", language, err)
 	}
 }

@@ -5,6 +5,9 @@ const submissionStatuses = new Set(['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 
 const mockRecap = {
   assignment_id: 1,
   assignment_title: 'Dasar Algoritma',
+  questions: [
+    { id: 1, position: 1, title: 'Dasar Algoritma' },
+  ],
   items: [
     {
       user_id: 10,
@@ -18,15 +21,22 @@ const mockRecap = {
         stale_grade: false,
         submitted_at: '2026-10-04T05:00:00Z',
       },
-      best_submission: {
-        id: 101,
-        status: 'COMPLETED',
-        total_score: 85,
-        max_score: 100,
-        is_late: false,
-        stale_grade: true,
-        submitted_at: '2026-10-04T03:30:00Z',
-      },
+      total_score: 85,
+      max_score: 100,
+      questions: [
+        {
+          question_id: 1,
+          best_submission: {
+            id: 101,
+            status: 'COMPLETED',
+            total_score: 85,
+            max_score: 100,
+            is_late: false,
+            stale_grade: true,
+            submitted_at: '2026-10-04T03:30:00Z',
+          },
+        },
+      ],
     },
     {
       user_id: 11,
@@ -40,7 +50,9 @@ const mockRecap = {
         stale_grade: false,
         submitted_at: '2026-10-05T02:15:00Z',
       },
-      best_submission: null,
+      total_score: null,
+      max_score: null,
+      questions: [{ question_id: 1, best_submission: null }],
     },
     {
       user_id: 12,
@@ -48,7 +60,9 @@ const mockRecap = {
       email: 'citra@example.test',
       submission_count: 0,
       latest_submission: null,
-      best_submission: null,
+      total_score: null,
+      max_score: null,
+      questions: [{ question_id: 1, best_submission: null }],
     },
   ],
   page: 1,
@@ -103,7 +117,10 @@ function readRecapRow(row, formatError) {
     typeof row.email !== 'string' ||
     !Number.isInteger(row.submission_count) ||
     row.submission_count < 0 ||
-    row.latest_submission === undefined
+    row.latest_submission === undefined ||
+    !isOptionalScore(row.total_score) ||
+    !isOptionalScore(row.max_score) ||
+    !Array.isArray(row.questions)
   ) {
     throw new Error(formatError)
   }
@@ -114,9 +131,32 @@ function readRecapRow(row, formatError) {
     email: row.email,
     submissionCount: row.submission_count,
     latestSubmission: readSubmission(row.latest_submission, formatError),
-    // The submission that counts: the graded one with the highest score, null while none is graded.
-    bestSubmission: readSubmission(row.best_submission ?? null, formatError),
+    // The assignment score: the sum over the questions' best graded submissions (null while none).
+    totalScore: row.total_score ?? null,
+    maxScore: row.max_score ?? null,
+    questions: row.questions.map((cell) => {
+      if (!cell || typeof cell !== 'object' || !isIdentifier(cell.question_id)) {
+        throw new Error(formatError)
+      }
+      return {
+        questionId: String(cell.question_id),
+        bestSubmission: readSubmission(cell.best_submission ?? null, formatError),
+      }
+    }),
   }
+}
+
+function readQuestionColumn(column, formatError) {
+  if (
+    !column ||
+    typeof column !== 'object' ||
+    !isIdentifier(column.id) ||
+    !Number.isInteger(column.position) ||
+    typeof column.title !== 'string'
+  ) {
+    throw new Error(formatError)
+  }
+  return { id: String(column.id), position: column.position, title: column.title }
 }
 
 function readRecap(payload, assignmentId, page, pageSize) {
@@ -127,6 +167,7 @@ function readRecap(payload, assignmentId, page, pageSize) {
     !isIdentifier(payload.assignment_id) ||
     String(payload.assignment_id) !== String(assignmentId) ||
     typeof payload.assignment_title !== 'string' ||
+    !Array.isArray(payload.questions) ||
     !Array.isArray(payload.items)
   ) {
     throw new Error(formatError)
@@ -135,6 +176,8 @@ function readRecap(payload, assignmentId, page, pageSize) {
   return {
     assignmentId: String(payload.assignment_id),
     assignmentTitle: payload.assignment_title,
+    // One column per live question, in position order.
+    questions: payload.questions.map((column) => readQuestionColumn(column, formatError)),
     items: payload.items.map((row) => readRecapRow(row, formatError)),
     page: Number.isInteger(payload.page) && payload.page > 0 ? payload.page : page,
     pageSize:
@@ -190,23 +233,29 @@ export async function downloadRecapCsv(assignmentId) {
   let filename = `rekap-assignment-${assignmentId}.csv`
 
   if (import.meta.env.VITE_USE_MOCK === 'true') {
+    const columns = mockRecap.questions
+    const header = [
+      'name',
+      'email',
+      'total_score',
+      'max_score',
+      'latest_status',
+      ...columns.flatMap((column) => [`q${column.position}_score`, `q${column.position}_max`]),
+    ].join(',')
     const rows = mockRecap.items.map((row) => {
-      const latest = row.best_submission ?? row.latest_submission
+      const cells = row.questions.flatMap((cell) => {
+        const best = cell.best_submission
+        return [best?.total_score ?? '', best?.max_score ?? '']
+      })
       return [
         row.name,
         row.email,
-        latest?.id ?? '',
-        latest?.status ?? '',
-        latest?.total_score ?? '',
-        latest?.max_score ?? '',
-        latest?.is_late ?? '',
-        latest?.stale_grade ?? '',
-        latest?.submitted_at ?? '',
+        row.total_score ?? '',
+        row.max_score ?? '',
         row.latest_submission?.status ?? '',
+        ...cells,
       ].join(',')
     })
-    const header =
-      'name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at,latest_status'
     blob = new Blob([[header, ...rows].join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' })
   } else {
     const response = await apiRequest(`/assignments/${encodeURIComponent(assignmentId)}/results/export`)
