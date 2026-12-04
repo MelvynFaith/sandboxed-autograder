@@ -1,23 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { defaultLanguage, languageOf, languageOptions, languages, readLanguage } from './languages.js'
+import {
+  defaultLanguage,
+  isPythonOnly,
+  languageOptions,
+  languages,
+  languagesOf,
+  readLanguages,
+} from './languages.js'
 
-describe('readLanguage', () => {
-  it('reads a known language', () => {
-    expect(readLanguage('python')).toBe('python')
-    expect(readLanguage('javascript')).toBe('javascript')
-    expect(readLanguage('typescript')).toBe('typescript')
+describe('readLanguages', () => {
+  it('reads a known list and returns it in the dashboard order, without repeats', () => {
+    expect(readLanguages(['typescript'])).toEqual(['typescript'])
+    expect(readLanguages(['typescript', 'python'])).toEqual(['python', 'typescript'])
+    expect(readLanguages(['javascript', 'javascript', 'python'])).toEqual(['python', 'javascript'])
   })
 
   it('treats a missing field as the default, which is Python', () => {
     expect(defaultLanguage).toBe('python')
-    expect(readLanguage(undefined)).toBe('python')
-    expect(readLanguage(null)).toBe('python')
+    expect(readLanguages(undefined)).toEqual(['python'])
+    expect(readLanguages(null)).toEqual(['python'])
   })
 
-  it.each(['', 'Python', 'TypeScript', 'go', 3, ['python'], {}, 'constructor', '__proto__'])(
+  it.each([[[]], ['python'], [['Python']], [['go']], [[3]], [[{}]], [['constructor']], [['__proto__']], [['python', 'cobol']]])(
     'refuses %j instead of guessing an editor',
     (value) => {
-      expect(() => readLanguage(value)).toThrow('Bahasa assignment tidak dikenal')
+      expect(() => readLanguages(value)).toThrow('Bahasa soal tidak dikenal')
     },
   )
 })
@@ -33,9 +40,15 @@ describe('languages', () => {
     }
   })
 
-  it('looks a language up by the name the API uses', () => {
-    expect(languageOf('javascript').extension).toBe('.js')
-    expect(languageOf('typescript').extension).toBe('.ts')
-    expect(languageOf(undefined).extension).toBe('.py')
+  it('looks the languages of a question up by the names the API uses', () => {
+    expect(languagesOf(['javascript']).map((item) => item.extension)).toEqual(['.js'])
+    expect(languagesOf(['typescript', 'python']).map((item) => item.extension)).toEqual(['.py', '.ts'])
+    expect(languagesOf(undefined).map((item) => item.extension)).toEqual(['.py'])
+  })
+
+  it('allows code rules only when Python is the one and only language', () => {
+    expect(isPythonOnly(['python'])).toBe(true)
+    expect(isPythonOnly(['python', 'javascript'])).toBe(false)
+    expect(isPythonOnly(['javascript'])).toBe(false)
   })
 })

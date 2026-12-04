@@ -1,8 +1,8 @@
 import { readCodeRules } from './codeRules.js'
-import { readLanguage } from './languages.js'
+import { readLanguages } from './languages.js'
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
 
-// A question is one problem of an assignment: its own statement, language, code rules, resource
+// A question is one problem of an assignment: its own statement, languages, code rules, resource
 // limits and test cases. An assignment has one or more questions, in position order.
 export const resourceLimitFields = [
   'cpu_time_ms',
@@ -20,7 +20,7 @@ const mockQuestions = [
     position: 1,
     title: 'Dasar Algoritma',
     description: 'Buat program Python untuk menyelesaikan soal algoritma dasar.',
-    language: 'python',
+    languages: ['python'],
     code_rules: { constructs: [], names: [] },
     updated_at: '2026-10-01T00:00:00Z',
   },
@@ -30,7 +30,7 @@ const mockQuestions = [
     position: 1,
     title: 'Urutkan Data',
     description: 'Implementasikan pengurutan tanpa fungsi bawaan.',
-    language: 'python',
+    languages: ['python'],
     code_rules: { constructs: ['for', 'while'], names: ['sorted'] },
     updated_at: '2026-10-01T00:00:00Z',
   },
@@ -40,7 +40,7 @@ const mockQuestions = [
     position: 2,
     title: 'Cari Elemen',
     description: 'Cari indeks sebuah nilai dalam daftar terurut.',
-    language: 'python',
+    languages: ['python'],
     code_rules: { constructs: [], names: [] },
     updated_at: '2026-10-01T00:00:00Z',
   },
@@ -50,7 +50,7 @@ const mockQuestions = [
     position: 1,
     title: 'Hitung Kata (JavaScript)',
     description: 'Buat program JavaScript yang menghitung kata dari stdin.',
-    language: 'javascript',
+    languages: ['javascript'],
     code_rules: { constructs: [], names: [] },
     updated_at: '2026-10-01T00:00:00Z',
   },
@@ -60,7 +60,7 @@ const mockQuestions = [
     position: 1,
     title: 'Hitung Kata (TypeScript)',
     description: 'Buat program TypeScript yang menghitung kata dari stdin.',
-    language: 'typescript',
+    languages: ['typescript'],
     code_rules: { constructs: [], names: [] },
     updated_at: '2026-10-01T00:00:00Z',
   },
@@ -99,7 +99,7 @@ export function readQuestion(payload) {
     position: payload.position,
     title: payload.title,
     description: payload.description,
-    language: readLanguage(payload.language),
+    languages: readLanguages(payload.languages),
     codeRules: readCodeRules(payload.code_rules),
   }
 }
@@ -168,8 +168,7 @@ export async function createQuestion(assignmentId, question, resourceLimit) {
   return readQuestion(payload)
 }
 
-// Language and code rules are locked once the question has submissions: the API answers 409
-// language_locked, and the message says so.
+// Removing a language stops new submissions in it; submissions already made keep theirs.
 export async function updateQuestion(questionId, question) {
   let payload
   if (import.meta.env.VITE_USE_MOCK === 'true') {
@@ -186,9 +185,7 @@ export async function updateQuestion(questionId, question) {
       body: JSON.stringify(question),
     })
     if (!response.ok) {
-      await throwApiError(response, `Gagal memperbarui soal (${response.status}).`, {
-        409: 'Bahasa dan aturan kode tidak dapat diubah karena soal ini sudah punya submission.',
-      })
+      await throwApiError(response, `Gagal memperbarui soal (${response.status}).`)
     }
     payload = await response.json()
   }

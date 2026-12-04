@@ -1,5 +1,5 @@
-// The programming languages an assignment can ask for (SRS 2.6). The names are the ones of the API
-// (`language`), of scheduler/internal/language and of grader/harness/languages.py.
+// The programming languages a question can allow (SRS 2.6). The names are the ones of the API
+// (`languages`), of scheduler/internal/language and of grader/harness/languages.py.
 
 export const languages = {
   python: {
@@ -35,18 +35,28 @@ export const languages = {
 export const languageOptions = Object.values(languages)
 export const defaultLanguage = 'python'
 
-// An answer without the field (an older server) is Python. A name this dashboard does not know is
-// an error: showing the wrong editor and upload rules would be worse than showing nothing.
-export function readLanguage(value) {
+// The languages a question allows, in the order the dashboard offers them, without repeats. An answer
+// without the field (an older server) is Python. A name this dashboard does not know is an error:
+// showing the wrong editor and upload rules would be worse than showing nothing.
+export function readLanguages(value) {
   if (value === undefined || value === null) {
-    return defaultLanguage
+    return [defaultLanguage]
   }
-  if (typeof value !== 'string' || !Object.hasOwn(languages, value)) {
-    throw new Error('Bahasa assignment tidak dikenal oleh dashboard ini.')
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.some((name) => typeof name !== 'string' || !Object.hasOwn(languages, name))
+  ) {
+    throw new Error('Bahasa soal tidak dikenal oleh dashboard ini.')
   }
-  return value
+  return languageOptions.map((option) => option.value).filter((name) => value.includes(name))
 }
 
-export function languageOf(value) {
-  return languages[readLanguage(value)]
+export function languagesOf(value) {
+  return readLanguages(value).map((name) => languages[name])
+}
+
+// Code rules read Python syntax only, so they are allowed when Python is the one and only language.
+export function isPythonOnly(names) {
+  return names.length === 1 && names[0] === defaultLanguage
 }

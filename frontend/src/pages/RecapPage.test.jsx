@@ -21,8 +21,8 @@ vi.mock('../api/gradeRecap.js', () => ({
 }))
 
 const questions = [
-  { id: '8', assignmentId: '4', position: 1, title: 'Jumlah', description: '', language: 'python', codeRules: { constructs: [], names: [] } },
-  { id: '9', assignmentId: '4', position: 2, title: 'Rata-rata', description: '', language: 'python', codeRules: { constructs: [], names: [] } },
+  { id: '8', assignmentId: '4', position: 1, title: 'Jumlah', description: '', languages: ['python'], codeRules: { constructs: [], names: [] } },
+  { id: '9', assignmentId: '4', position: 2, title: 'Rata-rata', description: '', languages: ['python'], codeRules: { constructs: [], names: [] } },
 ]
 
 const recap = {

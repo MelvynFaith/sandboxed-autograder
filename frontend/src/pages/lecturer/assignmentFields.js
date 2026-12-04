@@ -1,4 +1,5 @@
-import { formatNames } from '../../api/codeRules.js'
+import { formatNames, parseNames, validateCodeRules } from '../../api/codeRules.js'
+import { isPythonOnly } from '../../api/languages.js'
 
 export const resourceLimitFields = [
   { name: 'cpu_time_ms', label: 'Batas waktu CPU (ms)' },
@@ -20,11 +21,30 @@ export const emptyAssignment = {
   late_until_at: '',
 }
 
-// The language and code rules of a question. A new assignment's first question starts from these.
+// The languages and code rules of a question. A new assignment's first question starts from these.
 export const emptyQuestionForm = {
-  language: 'python',
+  languages: ['python'],
   forbidden_constructs: [],
   forbidden_names: '',
+}
+
+// The code rules of a question form, or the message why they cannot be saved. Rules read Python syntax
+// only, so they need Python to be the one and only language; a question must allow at least one language.
+export function questionCodeRules(form) {
+  if (form.languages.length === 0) {
+    return { error: 'Pilih minimal satu bahasa untuk soal ini.' }
+  }
+  const rules = { constructs: form.forbidden_constructs, names: parseNames(form.forbidden_names) }
+  const error = validateCodeRules(rules)
+  if (error) {
+    return { error }
+  }
+  if (!isPythonOnly(form.languages) && (rules.constructs.length > 0 || rules.names.length > 0)) {
+    return {
+      error: 'Aturan kode hanya bisa dipakai jika Python satu-satunya bahasa soal ini. Kosongkan aturan kode atau pilih hanya Python.',
+    }
+  }
+  return { rules }
 }
 
 // The value of a datetime-local input is local time without a zone.
@@ -54,7 +74,7 @@ export function assignmentToForm(assignment) {
 
 export function questionToForm(question) {
   return {
-    language: question.language,
+    languages: question.languages,
     forbidden_constructs: question.codeRules.constructs,
     forbidden_names: formatNames(question.codeRules.names),
   }

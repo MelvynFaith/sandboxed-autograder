@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { MAX_FILE_SIZE, submitSubmission } from '../../api/submissions.js'
-import { languageOf } from '../../api/languages.js'
+import { languagesOf } from '../../api/languages.js'
 import SubmissionStatus from '../../components/SubmissionStatus.jsx'
 
 // CodeMirror is the largest part of the bundle; it loads only when this view is opened.
@@ -48,16 +48,18 @@ function useCountdown(until) {
   return Math.max(0, Math.ceil((until - now) / 1000))
 }
 
-// Send code for one question of the assignment, typed in the editor or chosen as a file of the
-// question's language. Both reach the API as a file upload (FR-04), so the server applies the same
-// size, deadline and rate-limit checks. The language is the lecturer's choice; the student does not
-// pick it. The question comes from the address (?question=), so a link from a problem opens it.
+// Send code for one question of the assignment, typed in the editor or chosen as a file of the language
+// the student picks from the question's languages (a question with one language fixes it). Both reach the
+// API as a file upload (FR-04), so the server applies the same size, deadline and rate-limit checks. The
+// question comes from the address (?question=), so a link from a problem opens it.
 function SubmitTab() {
   const { assignment, questions, windowState } = useOutletContext()
   const [searchParams, setSearchParams] = useSearchParams()
   const question = questions.find((entry) => String(entry.id) === searchParams.get('question'))
     ?? questions[0]
-  const language = languageOf(question.language)
+  const choices = languagesOf(question.languages)
+  const [picked, setPicked] = useState(null)
+  const language = choices.find((entry) => entry.value === picked) ?? choices[0]
   const fileInputId = useId()
   const [source, setSource] = useState('editor')
   const [code, setCode] = useState('')
@@ -90,7 +92,7 @@ function SubmitTab() {
     setIsSubmitting(true)
     setMessage(null)
     try {
-      const submission = await submitSubmission(assignment.id, question.id, upload)
+      const submission = await submitSubmission(assignment.id, question.id, language.value, upload)
       setSubmissionId(submission.id)
       setMessage({
         type: 'success',
@@ -131,6 +133,7 @@ function SubmitTab() {
             id="submit-question"
             onChange={(event) => {
               setSearchParams({ question: event.target.value }, { replace: true })
+              setPicked(null)
               setCode('')
               setFile(null)
               setMessage(null)
@@ -145,11 +148,36 @@ function SubmitTab() {
           </select>
         </div>
       )}
-      <p>
-        <span className="font-medium">Bahasa: </span>
-        {language.description}
-        <span className="text-muted"> (ditetapkan dosen)</span>
-      </p>
+      {choices.length > 1 ? (
+        <div>
+          <label className="mb-1 block font-medium" htmlFor="submit-language">
+            Bahasa pemrograman
+          </label>
+          <select
+            className="w-full max-w-md rounded-md border border-line-strong bg-surface p-2"
+            id="submit-language"
+            onChange={(event) => {
+              setPicked(event.target.value)
+              setFile(null)
+              setMessage(null)
+            }}
+            value={language.value}
+          >
+            {choices.map((entry) => (
+              <option key={entry.value} value={entry.value}>
+                {entry.label} ({entry.extension})
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-sm text-muted">{language.description}</p>
+        </div>
+      ) : (
+        <p>
+          <span className="font-medium">Bahasa: </span>
+          {language.description}
+          <span className="text-muted"> (ditetapkan dosen)</span>
+        </p>
+      )}
 
       <fieldset>
         <legend className="mb-1 font-medium">Sumber kode</legend>
@@ -196,7 +224,7 @@ function SubmitTab() {
             accept={language.extension}
             className="block w-full min-w-0 rounded-md border border-line-strong bg-surface p-2"
             id={fileInputId}
-            key={question.id}
+            key={`${question.id}-${language.value}`}
             onChange={(event) => {
               setFile(event.target.files?.[0] ?? null)
               setMessage(null)

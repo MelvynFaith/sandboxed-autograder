@@ -41,7 +41,7 @@ beforeEach(() => {
     position: 1,
     title: 'Deret Fibonacci',
     description: 'Hitung deret.',
-    language: 'python',
+    languages: ['python'],
     codeRules: { constructs: [], names: [] },
   }])
   getTestCases.mockResolvedValue([])

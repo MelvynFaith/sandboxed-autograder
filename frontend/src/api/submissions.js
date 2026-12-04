@@ -20,7 +20,9 @@ function readSubmissionResponse(payload) {
   }
 }
 
-export async function submitSubmission(assignmentId, questionId, file) {
+// The language is the one the student chose from the question's languages; the server checks that the
+// file has its extension.
+export async function submitSubmission(assignmentId, questionId, language, file) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     return readSubmissionResponse({
       id: `mock-submission-${Date.now()}`,
@@ -33,6 +35,7 @@ export async function submitSubmission(assignmentId, questionId, file) {
   const body = new FormData()
   body.append('assignment_id', String(assignmentId))
   body.append('question_id', String(questionId))
+  body.append('language', language)
   body.append('file', file)
 
   const response = await apiRequest('/submissions', {

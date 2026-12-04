@@ -27,7 +27,7 @@ describe('submitSubmission', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    await expect(submitSubmission('assignment-1', 'question-1', file)).resolves.toEqual({
+    await expect(submitSubmission('assignment-1', 'question-1', 'python', file)).resolves.toEqual({
       id: 'submission-1',
       status: 'QUEUED',
       isLate: false,
@@ -40,6 +40,7 @@ describe('submitSubmission', () => {
     expect(options.body).toBeInstanceOf(FormData)
     expect(options.body.get('assignment_id')).toBe('assignment-1')
     expect(options.body.get('question_id')).toBe('question-1')
+    expect(options.body.get('language')).toBe('python')
     expect(options.body.get('file')).toBe(file)
     expect(options.headers.has('Content-Type')).toBe(false)
   })
@@ -48,7 +49,7 @@ describe('submitSubmission', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 413 }))
 
     await expect(
-      submitSubmission('assignment-1', 'question-1', new File(['print(1)'], 'solution.py')),
+      submitSubmission('assignment-1', 'question-1', 'python', new File(['print(1)'], 'solution.py')),
     ).rejects.toThrow('Ukuran berkas melebihi batas maksimum 256 KB.')
   })
 
@@ -60,7 +61,7 @@ describe('submitSubmission', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status }))
 
     await expect(
-      submitSubmission('assignment-1', 'question-1', new File(['print(1)'], 'solution.py')),
+      submitSubmission('assignment-1', 'question-1', 'python', new File(['print(1)'], 'solution.py')),
     ).rejects.toThrow(message)
   })
 
@@ -74,7 +75,7 @@ describe('submitSubmission', () => {
     }))
 
     await expect(
-      submitSubmission('assignment-1', 'question-1', new File(['print(1)'], 'solution.py')),
+      submitSubmission('assignment-1', 'question-1', 'python', new File(['print(1)'], 'solution.py')),
     ).rejects.toThrow('Pengumpulan sudah ditutup.')
   })
 
@@ -86,7 +87,7 @@ describe('submitSubmission', () => {
     }))
 
     await expect(
-      submitSubmission('assignment-1', 'question-1', new File(['print(1)'], 'solution.py')),
+      submitSubmission('assignment-1', 'question-1', 'python', new File(['print(1)'], 'solution.py')),
     ).rejects.toThrow('Terlalu sering mengunggah. Coba lagi dalam 30 detik.')
   })
 })
