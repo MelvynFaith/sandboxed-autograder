@@ -18,11 +18,13 @@ function FormFeedback({ error, success, announcementKey }) {
   if (!message) return null
 
   return (
+    // The tints are translucent in dark mode, so the surface sits under them; otherwise a sticky notice
+    // would show the text of the form it covers.
     <p
       className={`sticky top-0 z-10 mt-4 rounded-md border px-4 py-3 focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-blue-700 ${
         isError
-          ? 'border-danger/40 bg-danger-tint text-danger'
-          : 'border-accent/40 bg-accent-tint text-link'
+          ? 'border-danger/40 bg-surface text-danger shadow-[inset_0_0_0_100vmax_var(--danger-tint)]'
+          : 'border-accent/40 bg-surface text-link shadow-[inset_0_0_0_100vmax_var(--accent-tint)]'
       }`}
       ref={noticeRef}
       role={isError ? 'alert' : 'status'}
