@@ -194,7 +194,8 @@ Ubuntu 24.04 (the campus server).
     out of the process list, but it must not contain `"` or `\`, which would break the JSON. `IFS=`
     keeps spaces at either end of the password, which `read` would otherwise drop. Use a password of
     its own, not one of the host's: these are the credentials the handover (SRS Bagian 13.5) passes
-    on.
+    on. If the administrator password is lost later, `autograder reset-password` gives the account a
+    new one-time password (`scheduler/README.md`, "When nobody can log in as an administrator").
 11. **Dashboard and Nginx.** The backend serves only the API, so Nginx serves the dashboard and
     passes `/api/`, `/ws/` and `/healthz` on to the backend; the browser then sees one origin and
     the dashboard's relative URLs need no CORS. Build the dashboard on any machine with Node.js 20 or

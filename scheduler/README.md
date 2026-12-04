@@ -243,6 +243,29 @@ unset ADMIN_PASSWORD
 
 These are the initial credentials that the handover (SRS 13.5, BAST) passes on.
 
+### When nobody can log in as an administrator
+
+`seed-admin` refuses once an administrator exists, and the admin page cannot reset the password of the
+administrator who is signed in, so a forgotten administrator password needs its own way back in. On the
+server, as the service user:
+
+```sh
+sudo -u grader DATABASE_URL='postgres://grader@/autograder?host=/var/run/postgresql'     /usr/local/bin/autograder reset-password --email 'EMAIL'
+```
+
+- It prints a random one-time password once on stdout, for the owner to type at the next login, where the
+  dashboard makes them choose their own. Nothing is chosen on the command line, so no password reaches the
+  shell history or the process list.
+- It revokes every refresh token of the account, so a session that someone else may hold ends.
+- It works for any account, not only an administrator's. An unknown address is an error and changes
+  nothing.
+- It applies the migrations first, like `seed-admin`.
+- The audit log gets `PASSWORD_RESET` with the account as both actor and target. A reset made on the admin
+  page has the administrator as actor and someone else as target, because the page refuses a reset of
+  one's own account, so the two are easy to tell apart.
+- It does not enable a disabled account. If the account is disabled, another administrator enables it
+  first (`PUT /admin/users/{id}/disabled`).
+
 ## Submission file expiry
 
 NFR-13 and SRS 13.4 delete a submission's file one academic year after its assignment closes and

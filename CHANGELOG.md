@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `autograder reset-password --email EMAIL`: the way back in when nobody can log in as an administrator. It gives the account a random one-time password, prints it once, makes the owner choose their own at the next login, revokes the account's refresh tokens and writes `PASSWORD_RESET` to the audit log. Nothing is chosen on the command line, so no password reaches the shell history or the process list. `scheduler/README.md` has the command and `infra/README.md` points to it.
 - HTTPS for the Nginx site (`infra/nginx/autograder-tls.conf`): TLS 1.2 and 1.3 on port 443, port 80 redirects and answers certificate renewals, and a loopback listener keeps the smoke test working on the host. `infra/README.md` has the steps, the checks and the way back; the plain HTTP file stays the starting point of a new install.
 - Repository scaffolding: README, MIT license, contribution guide, security policy, and component
   directories.

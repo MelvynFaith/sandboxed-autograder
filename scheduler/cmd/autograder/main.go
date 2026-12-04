@@ -42,11 +42,13 @@ func main() {
 		err = run()
 	case os.Args[1] == "seed-admin":
 		err = seedAdmin(os.Args[2:], os.Getenv)
+	case os.Args[1] == "reset-password":
+		err = resetPassword(os.Args[2:], os.Getenv, os.Stdout)
 	case os.Args[1] == "expire-code":
 		err = expireCode(os.Args[2:], os.Getenv)
 	default:
-		err = fmt.Errorf("unknown command %q: run autograder without arguments to serve; %s; %s",
-			os.Args[1], seedAdminUsage, expireCodeUsage)
+		err = fmt.Errorf("unknown command %q: run autograder without arguments to serve; %s; %s; %s",
+			os.Args[1], seedAdminUsage, resetPasswordUsage, expireCodeUsage)
 	}
 	if err != nil {
 		slog.Error(err.Error())
