@@ -77,6 +77,8 @@ function readUser(user) {
     role: user.role,
     // True while the user has not yet replaced a one-time password.
     mustChangePassword: user.must_change_password === true,
+    // True while an administrator has disabled the account.
+    disabled: user.disabled === true,
   }
 }
 
@@ -162,6 +164,28 @@ export async function updateUserRole(userId, role) {
   })
   if (!response.ok) {
     await throwApiError(response, `Gagal mengubah peran pengguna (${response.status}).`)
+  }
+  return readUser(await response.json())
+}
+
+// Disables or enables an account (an administrator). Nothing is deleted; a disabled account cannot log in.
+// Returns the user in its new state.
+export async function setUserDisabled(userId, disabled) {
+  if (import.meta.env.VITE_USE_MOCK === 'true') {
+    const user = mockUsers.find((entry) => entry.id === userId)
+    if (!user) {
+      throw new Error('Pengguna tidak ditemukan.')
+    }
+    return readUser({ ...user, disabled })
+  }
+
+  const response = await apiRequest(`/admin/users/${encodeURIComponent(userId)}/disabled`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ disabled }),
+  })
+  if (!response.ok) {
+    await throwApiError(response, `Gagal mengubah status akun (${response.status}).`)
   }
   return readUser(await response.json())
 }

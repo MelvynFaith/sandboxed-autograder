@@ -117,6 +117,7 @@ func (a *API) routes() {
 	a.mux.HandleFunc("GET /api/v1/admin/users", a.requireAdmin(a.listUsers))
 	a.mux.HandleFunc("POST /api/v1/admin/users/import", a.requireAdmin(a.importUsers))
 	a.mux.HandleFunc("POST /api/v1/admin/users/{id}/password-reset", a.requireAdmin(a.resetUserPassword))
+	a.mux.HandleFunc("PUT /api/v1/admin/users/{id}/disabled", a.requireAdmin(a.setUserDisabled))
 	a.mux.HandleFunc("GET /api/v1/admin/audit-logs", a.requireAdmin(a.listAuditLogs))
 	a.mux.HandleFunc("GET /api/v1/admin/queue", a.requireAdmin(a.getQueue))
 	a.mux.HandleFunc("GET /api/v1/admin/rate-limits", a.requireAdmin(a.getRateLimits))
@@ -148,6 +149,12 @@ func (a *API) requireAuth(next authenticatedHandler) http.HandlerFunc {
 		}
 		if err != nil {
 			internalError(w, "load authenticated user", err)
+			return
+		}
+		if user.Disabled {
+			// 401, not 403: the dashboard then tries to renew the session, which fails, and it
+			// returns to the login page.
+			writeError(w, http.StatusUnauthorized, "account_disabled", "Akun ini dinonaktifkan.")
 			return
 		}
 		if user.MustChangePassword && !allowedBeforePasswordChange(r) {
@@ -256,6 +263,11 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 	valid, hashErr := auth.VerifyPasswordContext(r.Context(), passwordHash, request.Password)
 	if err != nil || hashErr != nil || !valid {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau kata sandi tidak valid.")
+		return
+	}
+	// Said only after the password was right, so it does not tell anyone which addresses exist.
+	if user.Disabled {
+		writeError(w, http.StatusForbidden, "account_disabled", "Akun Anda dinonaktifkan. Hubungi administrator.")
 		return
 	}
 	accessToken, refreshToken, err := a.issueSession(r, user)
