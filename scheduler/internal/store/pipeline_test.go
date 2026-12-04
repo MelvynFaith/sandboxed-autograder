@@ -79,8 +79,8 @@ func (e *env) count(t *testing.T, query string, args ...any) int {
 // submission inserts a submission in the given status, submitted at the given time.
 func (e *env) submission(t *testing.T, status string, at time.Time) int64 {
 	t.Helper()
-	return e.insert(t, `INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, submitted_at)
-		VALUES ($1, $2, $3, 'stored.py', 'main.py', 10, $4, $5) RETURNING id`, e.student, e.assignment, e.question, status, at)
+	return e.insert(t, `INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, submitted_at, language)
+		VALUES ($1, $2, $3, 'stored.py', 'main.py', 10, $4, $5, 'python') RETURNING id`, e.student, e.assignment, e.question, status, at)
 }
 
 func (e *env) status(t *testing.T, id int64) string {
@@ -192,18 +192,29 @@ func TestClaimSendsTheCodeRulesOnlyWhenThereAreSome(t *testing.T) {
 	}
 }
 
-func TestClaimSendsTheLanguageOfTheAssignment(t *testing.T) {
+func TestClaimSendsTheLanguageOfTheSubmission(t *testing.T) {
 	e := setup(t)
-	_, c := e.claimed(t)
-	if c.Definition.Language != "python" {
-		t.Errorf("language = %q, want python (the default)", c.Definition.Language)
+	// The question allows both languages, and this submission was made in javascript.
+	e.exec(t, `UPDATE questions SET languages = ARRAY['python', 'javascript'] WHERE id = $1`, e.question)
+	id := e.submission(t, "QUEUED", time.Now())
+	e.exec(t, `UPDATE submissions SET language = 'javascript' WHERE id = $1`, id)
+	c, err := e.p.Claim(context.Background(), id)
+	if err != nil {
+		t.Fatalf("Claim: %v", err)
 	}
-
-	e.exec(t, `UPDATE questions SET language = 'javascript' WHERE id = $1`, e.question)
-	e.exec(t, `UPDATE submissions SET status = 'QUEUED'`)
-	_, c = e.claimed(t)
 	if c.Definition.Language != "javascript" {
 		t.Errorf("language = %q, want javascript", c.Definition.Language)
+	}
+
+	// The lecturer removes javascript afterwards: the submission is still graded in the language it was made in.
+	e.exec(t, `UPDATE questions SET languages = ARRAY['python'] WHERE id = $1`, e.question)
+	e.exec(t, `UPDATE submissions SET status = 'QUEUED' WHERE id = $1`, id)
+	c, err = e.p.Claim(context.Background(), id)
+	if err != nil {
+		t.Fatalf("second Claim: %v", err)
+	}
+	if c.Definition.Language != "javascript" {
+		t.Errorf("language after the removal = %q, want javascript", c.Definition.Language)
 	}
 	raw, err := json.Marshal(c.Definition)
 	if err != nil {

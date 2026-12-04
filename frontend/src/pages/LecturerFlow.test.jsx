@@ -140,7 +140,7 @@ beforeEach(() => {
     position: 1,
     title: 'Latihan UAT',
     description: 'Latihan alur dosen',
-    language: 'python',
+    languages: ['python'],
     codeRules: { constructs: [], names: [] },
   }])
   getTestCases.mockResolvedValue([])

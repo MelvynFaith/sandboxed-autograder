@@ -22,19 +22,16 @@ var codeConstructs = []string{"for", "while", "comprehension", "import"}
 // ErrInvalidCodeRules is wrapped by every error NormalizeCodeRules returns.
 var ErrInvalidCodeRules = errors.New("invalid code rules")
 
-var (
-	// ErrCodeRulesNotSupported means code rules were given for a language other than Python: the
-	// Harness reads Python syntax only.
-	ErrCodeRulesNotSupported = errors.New("code rules exist for python only")
+// ErrCodeRulesNotSupported means code rules were given for a question that allows a language other than
+// Python alone: the Harness reads Python syntax only, and a student must not dodge a rule by switching
+// language.
+var ErrCodeRulesNotSupported = errors.New("code rules exist for a question whose only language is python")
 
-	// ErrLanguageLocked means the language of an assignment that already has submissions was changed.
-	ErrLanguageLocked = errors.New("the language cannot change once the assignment has submissions")
-)
-
-// CheckRulesForLanguage returns ErrCodeRulesNotSupported if the rules are not empty and the language is
-// not Python.
-func CheckRulesForLanguage(lang string, rules CodeRules) error {
-	if lang != language.Default && (len(rules.Constructs) > 0 || len(rules.Names) > 0) {
+// CheckRulesForLanguages returns ErrCodeRulesNotSupported if the rules are not empty and the question's
+// languages are not exactly Python.
+func CheckRulesForLanguages(languages []string, rules CodeRules) error {
+	pythonOnly := len(languages) == 1 && languages[0] == language.Default
+	if !pythonOnly && (len(rules.Constructs) > 0 || len(rules.Names) > 0) {
 		return ErrCodeRulesNotSupported
 	}
 	return nil

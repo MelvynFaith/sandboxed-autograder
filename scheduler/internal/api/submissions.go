@@ -74,13 +74,17 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 	}
 	fileHeader := fileHeaders[0]
 	filename := filepath.Base(strings.ReplaceAll(fileHeader.Filename, "\\", "/"))
-	lang, err := a.submissions.Language(r.Context(), user.ID, questionID)
+	languages, err := a.submissions.Languages(r.Context(), user.ID, questionID)
 	if errors.Is(err, submissions.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "Soal tidak ditemukan.")
 		return
 	}
 	if err != nil {
-		internalError(w, "read assignment language", err)
+		internalError(w, "read question languages", err)
+		return
+	}
+	lang, ok := chooseLanguage(w, r, languages)
+	if !ok {
 		return
 	}
 	ext, _ := language.Extension(lang)
@@ -158,7 +162,7 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 		MaxPerAssignment: currentSettings.MaxSubmissionsPerAssignment,
 	}
 	submission, err := a.submissions.Create(
-		r.Context(), user.ID, questionID, filename, codePath, len(data), limits,
+		r.Context(), user.ID, questionID, lang, filename, codePath, len(data), limits,
 	)
 	if err != nil {
 		if removeErr := os.Remove(uploaded.Name()); removeErr != nil {
@@ -169,8 +173,8 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 			writeError(w, http.StatusNotFound, "not_found", "Soal tidak ditemukan.")
 			return
 		}
-		if errors.Is(err, submissions.ErrLanguageMismatch) {
-			writeError(w, http.StatusConflict, "language_changed", "Bahasa soal berubah saat berkas diunggah; unggah ulang berkas dengan ekstensi yang sesuai.")
+		if errors.Is(err, submissions.ErrLanguageMismatch) || errors.Is(err, submissions.ErrLanguageNotAllowed) {
+			writeError(w, http.StatusConflict, "language_changed", "Bahasa soal berubah saat berkas diunggah; pilih bahasa dan berkas lagi.")
 			return
 		}
 		if errors.Is(err, submissions.ErrDeadlinePassed) {
@@ -368,4 +372,27 @@ func submissionRateLimitMessage(limitErr *ratelimit.Error) string {
 	default:
 		return "Batas pengumpulan tercapai. Silakan coba lagi nanti."
 	}
+}
+
+// chooseLanguage returns the language a submission is made in: the one the form names, which must be one
+// the question allows, or the question's only language when the form names none. A question with several
+// languages needs the form to name one.
+func chooseLanguage(w http.ResponseWriter, r *http.Request, languages []string) (string, bool) {
+	values := r.MultipartForm.Value["language"]
+	if len(values) > 1 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Field language hanya boleh diisi sekali.")
+		return "", false
+	}
+	if len(values) == 1 && values[0] != "" {
+		if !language.Contains(languages, values[0]) {
+			writeError(w, http.StatusBadRequest, "language_not_allowed", "Bahasa itu tidak dipakai untuk soal ini; pilih salah satu bahasa soal.")
+			return "", false
+		}
+		return values[0], true
+	}
+	if len(languages) == 1 {
+		return languages[0], true
+	}
+	writeError(w, http.StatusBadRequest, "language_required", "Pilih bahasa pemrograman untuk berkas ini.")
+	return "", false
 }

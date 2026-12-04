@@ -26,8 +26,8 @@ func insertQuestionSubmission(t *testing.T, env *testEnvironment, userID, assign
 	t.Helper()
 	if _, err := env.pool.Exec(t.Context(), `
 		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes,
-			status, total_score, max_score, submitted_at)
-		VALUES ($1, $2, $3, $4, 'solution.py', 1, $5, $6, $7, $8)`,
+			status, total_score, max_score, submitted_at, language)
+		VALUES ($1, $2, $3, $4, 'solution.py', 1, $5, $6, $7, $8, 'python')`,
 		userID, assignmentID, questionID, fmt.Sprintf("test/recap/%d/%d", questionID, at.UnixNano()),
 		status, score, max, at); err != nil {
 		t.Fatalf("insert question submission: %v", err)

@@ -71,9 +71,9 @@ func (f *fixture) submission(t *testing.T, assignment int64, status, path string
 		score = 80
 	}
 	id := f.id(t, `INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename,
-		size_bytes, status, total_score, max_score)
+		size_bytes, status, total_score, max_score, language)
 		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'main.py', 1, $4, $5,
-		CASE WHEN $5::int IS NULL THEN NULL ELSE 100 END)
+		CASE WHEN $5::int IS NULL THEN NULL ELSE 100 END, 'python')
 		RETURNING id`, f.student, assignment, path, status, score)
 	if withFile {
 		f.write(t, filepath.Join(f.codeDir, path))

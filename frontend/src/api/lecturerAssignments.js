@@ -28,7 +28,7 @@ function readAssignment(payload) {
   }
 }
 
-// The body carries the assignment fields and the first question's language, code rules and
+// The body carries the assignment fields and the first question's languages, code rules and
 // resource limits: the API creates both in one transaction (SRS 7.1) and rejects a body without
 // `resource_limit`. Later questions are added through questions.js.
 export async function createLecturerAssignment(courseId, assignment, resourceLimit) {
@@ -58,7 +58,7 @@ export async function createLecturerAssignment(courseId, assignment, resourceLim
   return readAssignment(payload)
 }
 
-// The body holds only the assignment fields. The API rejects language and code_rules here (they
+// The body holds only the assignment fields. The API rejects languages and code_rules here (they
 // belong to a question) and rejects unknown fields such as `course_id`.
 export async function updateLecturerAssignment(assignmentId, assignment) {
   let payload

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App.jsx'
 import { subscribeToSubmissionStatus } from '../../api/submissionStatus.js'
+import { updateQuestion } from '../../api/questions.js'
 import { submitSubmission } from '../../api/submissions.js'
 
 vi.mock('../../api/submissions.js', async (importOriginal) => ({
@@ -132,14 +133,14 @@ describe('problem page', () => {
     open('/assignments/assignment-3')
 
     expect(await screen.findByRole('heading', { level: 1, name: /JavaScript/ })).toBeInTheDocument()
-    expect(screen.getByText(/Bahasa: JavaScript \(Node\.js 24\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Bahasa: JavaScript \(Node\.js\)\./)).toBeInTheDocument()
   })
 
   it('names TypeScript on the problem page and says the types are checked', async () => {
     open('/assignments/assignment-4')
 
     expect(await screen.findByRole('heading', { level: 1, name: /TypeScript/ })).toBeInTheDocument()
-    expect(screen.getByText(/Bahasa: TypeScript 5/)).toBeInTheDocument()
+    expect(screen.getByText(/Bahasa: TypeScript \(Node\.js\)\./)).toBeInTheDocument()
   })
 
   it('lists the code rules of an assignment that has them, and none otherwise', async () => {
@@ -219,7 +220,8 @@ describe('submit view', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim dan sedang diantrekan untuk dinilai.')
     expect(submitSubmission).toHaveBeenCalledTimes(1)
-    const [assignmentId, questionId, upload] = submitSubmission.mock.calls[0]
+    const [assignmentId, questionId, language, upload] = submitSubmission.mock.calls[0]
+    expect(language).toBe('python')
     expect(questionId).toBe('1')
     expect(assignmentId).toBe('assignment-1')
     expect(upload.name).toBe('main.py')
@@ -255,7 +257,7 @@ describe('submit view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    expect(submitSubmission).toHaveBeenCalledWith('assignment-1', '1', file)
+    expect(submitSubmission).toHaveBeenCalledWith('assignment-1', '1', 'python', file)
   })
 
   it('sends code for a JavaScript assignment as main.js', async () => {
@@ -269,7 +271,8 @@ describe('submit view', () => {
     await typeCode('console.log(1)\n')
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    const [assignmentId, questionId, upload] = submitSubmission.mock.calls[0]
+    const [assignmentId, questionId, language, upload] = submitSubmission.mock.calls[0]
+    expect(language).toBe('javascript')
     expect(questionId).toBe('4')
     expect(assignmentId).toBe('assignment-3')
     expect(upload.name).toBe('main.js')
@@ -291,7 +294,7 @@ describe('submit view', () => {
     fireEvent.change(input, { target: { files: [file] } })
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    expect(submitSubmission).toHaveBeenCalledWith('assignment-3', '4', file)
+    expect(submitSubmission).toHaveBeenCalledWith('assignment-3', '4', 'javascript', file)
   })
 
   it('sends code for a TypeScript assignment as main.ts', async () => {
@@ -301,7 +304,8 @@ describe('submit view', () => {
     await typeCode('const n: number = 1\n')
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
-    const [assignmentId, questionId, upload] = submitSubmission.mock.calls[0]
+    const [assignmentId, questionId, language, upload] = submitSubmission.mock.calls[0]
+    expect(language).toBe('typescript')
     expect(questionId).toBe('5')
     expect(assignmentId).toBe('assignment-4')
     expect(upload.name).toBe('main.ts')
@@ -318,6 +322,35 @@ describe('submit view', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Pilih berkas dengan ekstensi .ts.')
     expect(submitSubmission).not.toHaveBeenCalled()
+  })
+
+  it('lets the student pick one of two languages, and sends the one picked', async () => {
+    await updateQuestion('1', { languages: ['python', 'javascript'] })
+    try {
+      open('/assignments/assignment-1/submit')
+      const picker = await screen.findByRole('combobox', { name: 'Bahasa pemrograman' })
+      expect(picker).toHaveValue('python')
+      expect(screen.getByRole('option', { name: 'JavaScript (Node.js) (.js)' })).toBeInTheDocument()
+      expect(screen.queryByText(/ditetapkan dosen/)).not.toBeInTheDocument()
+
+      fireEvent.change(picker, { target: { value: 'javascript' } })
+      fireEvent.click(screen.getByRole('radio', { name: 'Unggah berkas .js' }))
+      const input = screen.getByLabelText('Berkas kode JavaScript (Node.js)')
+      expect(input).toHaveAttribute('accept', '.js')
+
+      fireEvent.change(input, { target: { files: [new File(['print(1)'], 'solusi.py')] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Pilih berkas dengan ekstensi .js.')
+      expect(submitSubmission).not.toHaveBeenCalled()
+
+      const file = new File(['console.log(9)'], 'solusi.js')
+      fireEvent.change(input, { target: { files: [file] } })
+      fireEvent.click(screen.getByRole('button', { name: 'Kirim' }))
+      expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
+      expect(submitSubmission).toHaveBeenCalledWith('assignment-1', '1', 'javascript', file)
+    } finally {
+      await updateQuestion('1', { languages: ['python'] })
+    }
   })
 
   it('counts down after a rate-limit refusal', async () => {

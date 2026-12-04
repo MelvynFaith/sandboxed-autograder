@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { parseNames, validateCodeRules } from '../../api/codeRules.js'
 import {
   createQuestion,
   getQuestionResourceLimit,
@@ -10,13 +9,14 @@ import {
   emptyLimits,
   emptyQuestionForm,
   limitsToForm,
+  questionCodeRules,
   questionToForm,
   validateResourceLimits,
 } from './assignmentFields.js'
 import DescriptionField from './DescriptionField.jsx'
 import QuestionFields from './QuestionFields.jsx'
 
-// Creates a question of `assignmentId`, or changes `question`: its title, statement, language, code
+// Creates a question of `assignmentId`, or changes `question`: its title, statement, languages, code
 // rules and resource limits. The limits of an existing question are read first, so the form never
 // saves over values it has not shown.
 function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, setSuccess }) {
@@ -61,11 +61,7 @@ function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, set
       setError('Judul dan deskripsi soal wajib diisi.')
       return
     }
-    // Code rules read Python syntax only, so another language always sends none.
-    const codeRules = form.language === 'python'
-      ? { constructs: form.forbidden_constructs, names: parseNames(form.forbidden_names) }
-      : { constructs: [], names: [] }
-    const codeRulesError = validateCodeRules(codeRules)
+    const { rules: codeRules, error: codeRulesError } = questionCodeRules(form)
     if (codeRulesError) {
       setError(codeRulesError)
       return
@@ -82,7 +78,7 @@ function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, set
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
-      language: form.language,
+      languages: form.languages,
       code_rules: codeRules,
     }
     try {
@@ -95,10 +91,6 @@ function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, set
       onSaved(saved, isEditing ? 'Soal berhasil diperbarui.' : 'Soal berhasil ditambahkan.')
     } catch (saveError) {
       setError(saveError.message)
-      // A refused language change must not stay in the select, or it looks as if it were pending.
-      if (isEditing && saveError.status === 409) {
-        setForm((current) => ({ ...current, ...questionToForm(question) }))
-      }
     }
   }
 

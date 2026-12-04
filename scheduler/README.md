@@ -194,21 +194,25 @@ The client contract is:
   demoted owners lose management access.
 - `POST /courses/{id}/assignments` accepts
   `{ "title", "description", "deadline_at", "late_until_at", "resource_limit" }` plus the first
-  question's optional `language` (default `python`) and `code_rules`, with RFC3339 timestamps,
+  question's optional `languages` (default `["python"]`) and `code_rules`, with RFC3339 timestamps,
   `late_until_at >= deadline_at`, and all six required resource-limit fields: `cpu_time_ms`,
   `memory_mb`, `max_processes`, `timeout_s`, `max_output_bytes`, and `tmpfs_size_mb`. The assignment,
   its first question and that question's resource limit are created in one transaction. The SRS does
   not define these request bodies.
   `PUT /assignments/{id}` accepts `{ "title", "description", "deadline_at", "late_until_at" }`; a
-  request that sends `language` or `code_rules` gets `400 invalid_request`, because they belong to a
+  request that sends `languages` or `code_rules` gets `400 invalid_request`, because they belong to a
   question.
 - `GET /assignments?page=N&page_size=N` lists assignments visible to the caller. Individual
   assignment reads and writes follow course ownership/enrollment checks. Only a course owner or
   administrator can create, update, or delete assignments.
 - `GET` and `POST /assignments/{id}/questions` list and create the questions of an assignment, in
   position order. `GET`, `PUT` and `DELETE /questions/{id}` read, change and delete one question. A
-  question has its own `title`, `description`, `language`, and `code_rules`; `language` cannot change
-  once a submission exists (409).
+  question has its own `title`, `description`, `languages` (one to three of `python`, `javascript`,
+  `typescript`), and `code_rules`. Code rules need `python` to be the only language (400
+  `invalid_code_rules`). Removing a language stops new submissions in it; submissions already made keep
+  their own `language`. `POST /submissions` takes the `language` form field: required when the question
+  accepts several languages, and it must be one of them (400 `language_required` or
+  `language_not_allowed`).
 - `GET` and `PUT /questions/{id}/resource-limit` read or save
   `{ "cpu_time_ms", "memory_mb", "max_processes", "timeout_s", "max_output_bytes", "tmpfs_size_mb" }`.
   The API validates both sandbox invariants before saving; PUT updates the question's limit and does

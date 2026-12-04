@@ -155,41 +155,61 @@ func TestQuestionCodeRules(t *testing.T) {
 	}
 }
 
-func TestQuestionLanguage(t *testing.T) {
+// languageList reads a "languages" field of a response.
+func languageList(t *testing.T, value any) string {
+	t.Helper()
+	items, ok := value.([]any)
+	if !ok {
+		t.Fatalf("languages = %#v, want a list", value)
+	}
+	names := make([]string, 0, len(items))
+	for _, item := range items {
+		name, _ := item.(string)
+		names = append(names, name)
+	}
+	return strings.Join(names, ",")
+}
+
+func TestQuestionLanguages(t *testing.T) {
 	env := newTestEnvironment(t)
 	fixture := newSubmissionFixture(t, env)
 	disableSubmissionRateLimits(t, env)
 	fixturePath := fmt.Sprintf("/api/v1/assignments/%d", fixture.assignmentID)
 
-	// The fixture's question was created without a language: it is Python.
+	// The fixture's question was created without languages: it allows Python only.
 	_, existing := env.request(t, http.MethodGet, questionOf(t, env, fixturePath), nil, fixture.studentAccess)
-	if existing["language"] != "python" {
-		t.Fatalf("language without the field = %#v, want python", existing["language"])
+	if got := languageList(t, existing["languages"]); got != "python" {
+		t.Fatalf("languages without the field = %q, want python", got)
 	}
 
-	// A new assignment whose first question is JavaScript. It keeps one question, so a submission can name it.
+	// A new assignment whose first question allows JavaScript only. It keeps one question, so a submission can name it.
 	created, payload := env.request(t, http.MethodPost, fixture.coursePath+"/assignments",
-		assignmentBody(map[string]any{"language": "javascript"}), fixture.lecturerAccess)
+		assignmentBody(map[string]any{"languages": []string{"javascript"}}), fixture.lecturerAccess)
 	if created.StatusCode != http.StatusCreated {
 		t.Fatalf("create javascript = %d, %#v", created.StatusCode, payload)
 	}
 	jsAssignmentID := int64Field(t, payload, "id")
 	jsAssignmentPath := fmt.Sprintf("/api/v1/assignments/%d", jsAssignmentID)
 	jsQuestionPath := questionOf(t, env, jsAssignmentPath)
-	if _, question := env.request(t, http.MethodGet, jsQuestionPath, nil, fixture.lecturerAccess); question["language"] != "javascript" {
-		t.Fatalf("question 1 language = %#v, want javascript", question["language"])
+	if _, question := env.request(t, http.MethodGet, jsQuestionPath, nil, fixture.lecturerAccess); languageList(t, question["languages"]) != "javascript" {
+		t.Fatalf("question 1 languages = %#v, want javascript", question["languages"])
 	}
 
-	// A new question is refused with an unknown language, a wrong case, an empty language, or rules.
+	// A new question is refused with an unknown language, a wrong case, an empty list, or rules that need Python alone.
 	for _, tc := range []struct {
 		name  string
 		extra map[string]any
 		code  string
 	}{
-		{"an unknown language", map[string]any{"language": "cobol"}, "invalid_language"},
-		{"a language with the wrong case", map[string]any{"language": "JavaScript"}, "invalid_language"},
-		{"an empty language", map[string]any{"language": ""}, "invalid_language"},
-		{"code rules for javascript", map[string]any{"language": "javascript", "code_rules": map[string]any{"constructs": []string{"for"}}}, "invalid_code_rules"},
+		{"an unknown language", map[string]any{"languages": []string{"cobol"}}, "invalid_language"},
+		{"a language with the wrong case", map[string]any{"languages": []string{"JavaScript"}}, "invalid_language"},
+		{"an empty list", map[string]any{"languages": []string{}}, "invalid_language"},
+		{"code rules for javascript", map[string]any{
+			"languages": []string{"javascript"}, "code_rules": map[string]any{"constructs": []string{"for"}},
+		}, "invalid_code_rules"},
+		{"code rules for python and javascript", map[string]any{
+			"languages": []string{"javascript", "python"}, "code_rules": map[string]any{"constructs": []string{"for"}},
+		}, "invalid_code_rules"},
 	} {
 		if r, p := env.request(t, http.MethodPost, fixturePath+"/questions", questionBody(tc.extra), fixture.lecturerAccess); r.StatusCode != http.StatusBadRequest {
 			t.Errorf("create with %s = %d, %#v; want 400", tc.name, r.StatusCode, p)
@@ -198,74 +218,84 @@ func TestQuestionLanguage(t *testing.T) {
 		}
 	}
 
-	// Changing the language is free while nobody has submitted; the rules must fit the new language.
-	switched, switchedPayload := env.request(t, http.MethodPut, jsQuestionPath, questionBody(map[string]any{"language": "python"}), fixture.lecturerAccess)
-	if switched.StatusCode != http.StatusOK || switchedPayload["language"] != "python" {
-		t.Fatalf("switch to python = %d, %#v", switched.StatusCode, switchedPayload)
+	// Adding Python makes two languages. The list is returned in the order of the language package.
+	both, bothPayload := env.request(t, http.MethodPut, jsQuestionPath,
+		questionBody(map[string]any{"languages": []string{"javascript", "python"}}), fixture.lecturerAccess)
+	if both.StatusCode != http.StatusOK || languageList(t, bothPayload["languages"]) != "python,javascript" {
+		t.Fatalf("add python = %d, %#v; want python,javascript", both.StatusCode, bothPayload)
 	}
-	if rules, rulesPayload := env.request(t, http.MethodPut, jsQuestionPath, questionBody(map[string]any{
-		"code_rules": map[string]any{"constructs": []string{"for"}},
-	}), fixture.lecturerAccess); rules.StatusCode != http.StatusOK {
-		t.Fatalf("rules on python = %d, %#v", rules.StatusCode, rulesPayload)
-	}
-	blocked, blockedPayload := env.request(t, http.MethodPut, jsQuestionPath, questionBody(map[string]any{"language": "javascript"}), fixture.lecturerAccess)
-	if blocked.StatusCode != http.StatusBadRequest {
-		t.Fatalf("switch to javascript with rules = %d, %#v; want 400", blocked.StatusCode, blockedPayload)
-	}
-	assertError(t, blockedPayload, "invalid_code_rules")
+	// Code rules need Python to be the only language.
 	if r, p := env.request(t, http.MethodPut, jsQuestionPath, questionBody(map[string]any{
-		"language": "javascript", "code_rules": map[string]any{"constructs": []string{}, "names": []string{}},
-	}), fixture.lecturerAccess); r.StatusCode != http.StatusOK || p["language"] != "javascript" {
-		t.Fatalf("switch to javascript and clear the rules = %d, %#v", r.StatusCode, p)
+		"code_rules": map[string]any{"constructs": []string{"for"}},
+	}), fixture.lecturerAccess); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("rules with two languages = %d, %#v; want 400", r.StatusCode, p)
+	} else {
+		assertError(t, p, "invalid_code_rules")
 	}
 
-	// An update that does not mention the language keeps it.
-	if r, p := env.request(t, http.MethodPut, jsQuestionPath, questionBody(nil), fixture.lecturerAccess); r.StatusCode != http.StatusOK || p["language"] != "javascript" {
-		t.Fatalf("update without the language = %d, %#v; want it kept", r.StatusCode, p)
+	// A student who submits must choose: two languages, no language named.
+	if r, p := env.upload(t, jsAssignmentID, "solution.js", []byte("console.log(1)"), fixture.studentAccess); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("no language for two languages = %d, %#v; want 400", r.StatusCode, p)
+	} else {
+		assertError(t, p, "language_required")
 	}
-
-	// The extension must be the language's, and a student sees which one it is.
-	wrong, wrongPayload := env.upload(t, jsAssignmentID, "solution.py", []byte("console.log(1)"), fixture.studentAccess)
+	// A language the question does not allow is refused, even with a matching extension.
+	if r, p := env.uploadIn(t, jsAssignmentID, "typescript", "solution.ts", []byte("console.log(1)"), fixture.studentAccess); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("typescript on a python and javascript question = %d, %#v; want 400", r.StatusCode, p)
+	} else {
+		assertError(t, p, "language_not_allowed")
+	}
+	// The file must have the extension of the language the student chose.
+	wrong, wrongPayload := env.uploadIn(t, jsAssignmentID, "javascript", "solution.py", []byte("console.log(1)"), fixture.studentAccess)
 	if wrong.StatusCode != http.StatusBadRequest {
-		t.Fatalf("a .py file for a javascript question = %d, %#v; want 400", wrong.StatusCode, wrongPayload)
+		t.Fatalf("a .py file sent as javascript = %d, %#v; want 400", wrong.StatusCode, wrongPayload)
 	}
 	assertError(t, wrongPayload, "invalid_file")
 	if message := errorMessage(t, wrongPayload); !strings.Contains(message, ".js") {
 		t.Errorf("the message %q does not name .js", message)
 	}
-	pyWrong, pyWrongPayload := env.upload(t, fixture.assignmentID, "solution.js", []byte("print(1)"), fixture.studentAccess)
-	if pyWrong.StatusCode != http.StatusBadRequest {
-		t.Fatalf("a .js file for a python question = %d, %#v; want 400", pyWrong.StatusCode, pyWrongPayload)
-	}
-	if message := errorMessage(t, pyWrongPayload); !strings.Contains(message, ".py") {
-		t.Errorf("the message %q does not name .py", message)
-	}
 
-	// The matching extension is accepted and the file is stored with it.
-	accepted, acceptedPayload := env.upload(t, jsAssignmentID, "solution.JS", []byte("console.log(1)"), fixture.studentAccess)
-	if accepted.StatusCode != http.StatusAccepted {
-		t.Fatalf("a .js file for a javascript question = %d, %#v; want 202", accepted.StatusCode, acceptedPayload)
+	// Each submission is stored in the language it was sent in: the same question takes both.
+	js, jsPayload := env.uploadIn(t, jsAssignmentID, "javascript", "solution.JS", []byte("console.log(1)"), fixture.studentAccess)
+	if js.StatusCode != http.StatusAccepted {
+		t.Fatalf("a .js file as javascript = %d, %#v; want 202", js.StatusCode, jsPayload)
 	}
-	var codePath string
-	if err := env.pool.QueryRow(t.Context(), `SELECT code_path FROM submissions WHERE id = $1`, int64Field(t, acceptedPayload, "id")).Scan(&codePath); err != nil {
+	py, pyPayload := env.uploadIn(t, jsAssignmentID, "python", "solution.py", []byte("print(1)"), fixture.studentAccess)
+	if py.StatusCode != http.StatusAccepted {
+		t.Fatalf("a .py file as python = %d, %#v; want 202", py.StatusCode, pyPayload)
+	}
+	var codePath, jsLanguage, pyLanguage string
+	if err := env.pool.QueryRow(t.Context(), `SELECT code_path, language FROM submissions WHERE id = $1`,
+		int64Field(t, jsPayload, "id")).Scan(&codePath, &jsLanguage); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(codePath, ".js") {
-		t.Errorf("stored name %q does not end in .js", codePath)
+	if !strings.HasSuffix(codePath, ".js") || jsLanguage != "javascript" {
+		t.Errorf("javascript submission stored as %q in %q, want a .js file in javascript", codePath, jsLanguage)
+	}
+	if err := env.pool.QueryRow(t.Context(), `SELECT language FROM submissions WHERE id = $1`,
+		int64Field(t, pyPayload, "id")).Scan(&pyLanguage); err != nil || pyLanguage != "python" {
+		t.Fatalf("python submission language = %q, %v; want python", pyLanguage, err)
 	}
 
-	// Now it is locked, but saying the same language again is not a change.
-	locked, lockedPayload := env.request(t, http.MethodPut, jsQuestionPath, questionBody(map[string]any{"language": "python"}), fixture.lecturerAccess)
-	if locked.StatusCode != http.StatusConflict {
-		t.Fatalf("change after a submission = %d, %#v; want 409", locked.StatusCode, lockedPayload)
+	// Removing javascript is allowed even though submissions exist: they keep their language, new uploads do not get it.
+	if r, p := env.request(t, http.MethodPut, jsQuestionPath, questionBody(map[string]any{
+		"languages": []string{"python"}, "code_rules": map[string]any{"constructs": []string{}, "names": []string{}},
+	}), fixture.lecturerAccess); r.StatusCode != http.StatusOK || languageList(t, p["languages"]) != "python" {
+		t.Fatalf("remove javascript after submissions = %d, %#v; want 200 with python only", r.StatusCode, p)
 	}
-	assertError(t, lockedPayload, "language_locked")
-	if r, p := env.request(t, http.MethodPut, jsQuestionPath, questionBody(map[string]any{"language": "javascript"}), fixture.lecturerAccess); r.StatusCode != http.StatusOK {
-		t.Fatalf("the same language after a submission = %d, %#v; want 200", r.StatusCode, p)
+	if err := env.pool.QueryRow(t.Context(), `SELECT language FROM submissions WHERE id = $1`,
+		int64Field(t, jsPayload, "id")).Scan(&jsLanguage); err != nil || jsLanguage != "javascript" {
+		t.Fatalf("the earlier submission language = %q, %v after the removal; want javascript", jsLanguage, err)
 	}
-	var stored string
-	if err := env.pool.QueryRow(t.Context(), `SELECT language FROM questions WHERE id = $1`, firstQuestionID(t, env, jsAssignmentPath)).Scan(&stored); err != nil || stored != "javascript" {
-		t.Fatalf("stored language = %q, %v after the refused change", stored, err)
+	if r, p := env.uploadIn(t, jsAssignmentID, "javascript", "again.js", []byte("console.log(2)"), fixture.studentAccess); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("javascript after its removal = %d, %#v; want 400", r.StatusCode, p)
+	} else {
+		assertError(t, p, "language_not_allowed")
+	}
+
+	// An update that does not mention the languages keeps them.
+	if r, p := env.request(t, http.MethodPut, jsQuestionPath, questionBody(nil), fixture.lecturerAccess); r.StatusCode != http.StatusOK || languageList(t, p["languages"]) != "python" {
+		t.Fatalf("update without the languages = %d, %#v; want them kept", r.StatusCode, p)
 	}
 }
 
@@ -276,24 +306,24 @@ func TestQuestionTypeScript(t *testing.T) {
 
 	// A TypeScript assignment takes no code rules, on create or as a question.
 	if r, p := env.request(t, http.MethodPost, fixture.coursePath+"/assignments",
-		assignmentBody(map[string]any{"language": "typescript", "code_rules": map[string]any{"constructs": []string{"for"}}}),
+		assignmentBody(map[string]any{"languages": []string{"typescript"}, "code_rules": map[string]any{"constructs": []string{"for"}}}),
 		fixture.lecturerAccess); r.StatusCode != http.StatusBadRequest {
 		t.Errorf("code rules for typescript on create = %d, %#v; want 400", r.StatusCode, p)
 	} else {
 		assertError(t, p, "invalid_code_rules")
 	}
 	created, got := env.request(t, http.MethodPost, fixture.coursePath+"/assignments",
-		assignmentBody(map[string]any{"language": "typescript"}), fixture.lecturerAccess)
+		assignmentBody(map[string]any{"languages": []string{"typescript"}}), fixture.lecturerAccess)
 	if created.StatusCode != http.StatusCreated {
 		t.Fatalf("create typescript = %d, %#v", created.StatusCode, got)
 	}
 	id := int64Field(t, got, "id")
 	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", id)
-	if _, question := env.request(t, http.MethodGet, questionOf(t, env, assignmentPath), nil, fixture.lecturerAccess); question["language"] != "typescript" {
-		t.Fatalf("question 1 language = %#v, want typescript", question["language"])
+	if _, question := env.request(t, http.MethodGet, questionOf(t, env, assignmentPath), nil, fixture.lecturerAccess); languageList(t, question["languages"]) != "typescript" {
+		t.Fatalf("question 1 languages = %#v, want typescript", question["languages"])
 	}
 	if r, p := env.request(t, http.MethodPost, assignmentPath+"/questions", questionBody(map[string]any{
-		"language": "typescript", "code_rules": map[string]any{"constructs": []string{"for"}, "names": []string{}},
+		"languages": []string{"typescript"}, "code_rules": map[string]any{"constructs": []string{"for"}, "names": []string{}},
 	}), fixture.lecturerAccess); r.StatusCode != http.StatusBadRequest {
 		t.Errorf("code rules for typescript question = %d, %#v; want 400", r.StatusCode, p)
 	} else {

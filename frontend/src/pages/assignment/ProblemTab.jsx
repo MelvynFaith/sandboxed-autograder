@@ -5,7 +5,7 @@ import { getTestCases } from '../../api/testcases.js'
 import AssignmentDescription from '../../components/AssignmentDescription.jsx'
 import CopyButton from '../../components/CopyButton.jsx'
 import { describeCodeRules, hasCodeRules } from '../../api/codeRules.js'
-import { languageOf } from '../../api/languages.js'
+import { languagesOf } from '../../api/languages.js'
 import { describeLimits } from './assignmentInfo.js'
 
 const matchModeNotes = {
@@ -70,12 +70,12 @@ function QuestionPanel({ question, windowState }) {
           </dl>
         )}
         <p className="mt-2 text-sm text-muted">
-          Bahasa: {languageOf(question.language).description}. Input dibaca dari stdin, keluaran
+          Bahasa: {languagesOf(question.languages).map((item) => item.label).join(', ')}. Input dibaca dari stdin, keluaran
           ditulis ke stdout.
         </p>
       </div>
 
-      {question.language === 'python' && hasCodeRules(question.codeRules) && (
+      {hasCodeRules(question.codeRules) && (
         <section aria-label={`Aturan kode soal ${question.position}`} className="rounded-lg border border-line bg-surface p-4">
           <h3 className="text-base font-semibold">Aturan kode</h3>
           <ul className="mt-2 list-disc space-y-1 pl-6 text-sm">

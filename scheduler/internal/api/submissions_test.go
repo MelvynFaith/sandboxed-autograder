@@ -342,7 +342,7 @@ func TestSubmissionDeadlineBoundaries(t *testing.T) {
 				t.Fatalf("set assignment deadlines: %v", err)
 			}
 			created, err := store.CreateAt(
-				t.Context(), fixture.student.ID, fixture.assignmentID, "boundary.py",
+				t.Context(), fixture.student.ID, fixture.assignmentID, "python", "boundary.py",
 				fmt.Sprintf("%s-%d.py", strings.ReplaceAll(tc.name, " ", "-"), tc.at.UnixNano()),
 				1, tc.at, ratelimit.Limits{},
 			)

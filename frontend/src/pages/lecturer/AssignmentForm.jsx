@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { parseNames, validateCodeRules } from '../../api/codeRules.js'
 import { kindLabels } from '../../api/assignmentSchedule.js'
 import {
   createLecturerAssignment,
@@ -10,13 +9,14 @@ import {
   emptyAssignment,
   emptyLimits,
   emptyQuestionForm,
+  questionCodeRules,
   validateResourceLimits,
 } from './assignmentFields.js'
 import DescriptionField from './DescriptionField.jsx'
 import QuestionFields from './QuestionFields.jsx'
 
 // The settings of an assignment. Without `assignment` it creates one in `courseId`, together with
-// its first question (the API needs the question's language, code rules and resource limits for
+// its first question (the API needs the question's languages, code rules and resource limits for
 // that, SRS 7.1). With `assignment` it changes the assignment's own settings only: questions are
 // edited on the Soal page.
 function AssignmentForm({ assignment, courseId, onSaved, setError, setSuccess }) {
@@ -88,17 +88,13 @@ function AssignmentForm({ assignment, courseId, onSaved, setError, setSuccess })
     }
 
     if (!isEditing) {
-      // Code rules read Python syntax only, so another language always sends none.
-      const codeRules = form.language === 'python'
-        ? { constructs: form.forbidden_constructs, names: parseNames(form.forbidden_names) }
-        : { constructs: [], names: [] }
-      const codeRulesError = validateCodeRules(codeRules)
+      const { rules: codeRules, error: codeRulesError } = questionCodeRules(form)
       if (codeRulesError) {
         setError(codeRulesError)
         return
       }
       payload.code_rules = codeRules
-      payload.language = form.language
+      payload.languages = form.languages
     }
 
     try {

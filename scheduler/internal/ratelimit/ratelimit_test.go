@@ -50,8 +50,8 @@ func setup(t *testing.T) *env {
 func (e *env) submit(t *testing.T, user, question int64, status string, ago time.Duration) {
 	t.Helper()
 	_, err := e.pool.Exec(context.Background(), `
-		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, submitted_at)
-		VALUES ($1, (SELECT assignment_id FROM questions WHERE id = $2), $2, 'f', 'main.py', 1, $3, now() - make_interval(secs => $4))`,
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, submitted_at, language)
+		VALUES ($1, (SELECT assignment_id FROM questions WHERE id = $2), $2, 'f', 'main.py', 1, $3, now() - make_interval(secs => $4), 'python')`,
 		user, question, status, ago.Seconds())
 	if err != nil {
 		t.Fatal(err)
@@ -197,8 +197,8 @@ func TestSimultaneousUploadsCannotBothPass(t *testing.T) {
 				}
 				time.Sleep(50 * time.Millisecond) // widen the window between the check and the insert
 				_, err := tx.Exec(ctx, `
-					INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
-					VALUES ($1, (SELECT assignment_id FROM questions WHERE id = $2), $2, 'f', 'main.py', 1)`, e.student, e.question)
+					INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, language)
+					VALUES ($1, (SELECT assignment_id FROM questions WHERE id = $2), $2, 'f', 'main.py', 1, 'python')`, e.student, e.question)
 				return err
 			})
 			mu.Lock()

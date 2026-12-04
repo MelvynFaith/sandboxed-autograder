@@ -203,10 +203,21 @@ func (e *testEnvironment) request(t *testing.T, method, path string, body any, t
 
 func (e *testEnvironment) upload(t *testing.T, assignmentID int64, filename string, data []byte, token string) (*http.Response, map[string]any) {
 	t.Helper()
+	return e.uploadIn(t, assignmentID, "", filename, data, token)
+}
+
+// uploadIn posts a submission that names its language in the form. An empty language sends no field.
+func (e *testEnvironment) uploadIn(t *testing.T, assignmentID int64, lang, filename string, data []byte, token string) (*http.Response, map[string]any) {
+	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 	if err := writer.WriteField("assignment_id", strconv.FormatInt(assignmentID, 10)); err != nil {
 		t.Fatal(err)
+	}
+	if lang != "" {
+		if err := writer.WriteField("language", lang); err != nil {
+			t.Fatal(err)
+		}
 	}
 	part, err := writer.CreateFormFile("file", filename)
 	if err != nil {
@@ -571,8 +582,8 @@ func TestWebSocketTicketIsBoundToOwnerAndSingleUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = env.pool.QueryRow(context.Background(), `
-		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
-		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'private/main.py', 'main.py', 10) RETURNING id
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, language)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'private/main.py', 'main.py', 10, 'python') RETURNING id
 	`, studentID, assignmentID).Scan(&submissionID)
 	if err != nil {
 		t.Fatal(err)

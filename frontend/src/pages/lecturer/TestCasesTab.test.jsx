@@ -49,7 +49,7 @@ beforeEach(() => {
     position: 1,
     title: 'Deret Fibonacci',
     description: 'Hitung deret.',
-    language: 'python',
+    languages: ['python'],
     codeRules: { constructs: [], names: [] },
   }])
   window.history.pushState({}, '', '/lecturer/assignments/7/testcases?courseId=3')

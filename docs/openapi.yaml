@@ -17,7 +17,7 @@ security:
   - bearerAuth: []
 tags:
   - name: Questions
-    description: Problems within an assignment, each with its own language, code rules, limits and test cases.
+    description: Problems within an assignment, each with its own languages, code rules, limits and test cases.
   - name: Authentication
     description: Registration, login, refresh, and logout.
   - name: Users
@@ -862,9 +862,12 @@ paths:
         question_id names the question. Without it, assignment_id alone works only while the assignment
         has exactly one question; otherwise the answer is 400 question_required.
         The original filename is retained as metadata; the server generates the stored filename.
-        The file must have the extension of the assignment's language (.py for python, .js for
-        javascript, .ts for typescript); another extension returns 400 invalid_file and the message names the right one.
-        If a lecturer changes the language while the upload is in flight the answer is 409 language_changed.
+        The language is one of the question's languages, sent in the language field. It is required when the
+        question allows more than one language (400 language_required otherwise) and optional when it allows one.
+        A language the question does not allow returns 400 language_not_allowed. The file must have the extension
+        of the chosen language (.py for python, .js for javascript, .ts for typescript); another extension returns
+        400 invalid_file and the message names the right one. If the lecturer changes the question's languages
+        while the upload is in flight and the chosen language is no longer allowed, the answer is 409 language_changed.
         A submission after deadline_at and at or before late_until_at is accepted with is_late=true.
         An assignment without deadlines is always open. A PRACTICE assignment has no per-assignment quota;
         a PRETEST refuses an attempt past max_attempts with 429 rate_limit_exceeded.
@@ -886,10 +889,13 @@ paths:
                   type: string
                   pattern: '^[1-9][0-9]*$'
                   description: Positive question ID; takes precedence over assignment_id.
+                language:
+                  $ref: '#/components/schemas/Language'
+                  description: The language of the file. Required when the question allows more than one language; optional when it allows one.
                 file:
                   type: string
                   format: binary
-                  description: A source file in the language of the assignment, no larger than 256 KiB.
+                  description: A source file in the chosen language, no larger than 256 KiB.
       responses:
         '202':
           description: Submission queued.
@@ -898,7 +904,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Submission'
         '400':
-          description: Invalid multipart request, or a filename that is not valid or does not have the extension of the assignment language.
+          description: Invalid multipart request, a language the question does not allow or a missing language, or a filename that is not valid or does not have the extension of the chosen language.
           content:
             application/json:
               schema:
@@ -912,7 +918,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Submission window has closed or a related submission constraint conflicts.
+          description: Submission window has closed, a related submission constraint conflicts, or the question's languages changed during the upload (language_changed).
           content:
             application/json:
               schema:
@@ -1334,7 +1340,7 @@ paths:
       summary: Add a question to an assignment
       description: |
         Only the current Course owner or ADMIN may add a question; other users receive 404. The question
-        takes the next position. Its resource limit is required; its language defaults to python.
+        takes the next position. Its resource limit is required; its languages default to python.
       requestBody:
         required: true
         content:
@@ -1349,7 +1355,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Question'
         '400':
-          description: Invalid title, language, code rules, or resource limit.
+          description: Invalid title, languages, code rules, or resource limit. Code rules are refused (invalid_code_rules) unless Python is the only language.
           content:
             application/json:
               schema:
@@ -1395,9 +1401,9 @@ paths:
       summary: Update a question
       description: |
         Only the current Course owner or ADMIN may update a question; other users receive 404. The title and
-        description are required. Language and code rules are optional and keep their current value when
-        absent. The language can change only while the question has no submission (409 language_locked),
-        and not while its code rules are ones the new language cannot keep (400 invalid_code_rules).
+        description are required. Languages and code rules are optional and keep their current value when
+        absent. Removing a language stops new submissions in it; submissions already made keep their own language.
+        Code rules are refused (400 invalid_code_rules) unless Python is the only language of the question.
         Resource limits are changed through /questions/{id}/resource-limit.
       requestBody:
         required: true
@@ -1413,7 +1419,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Question'
         '400':
-          description: Invalid title, language, or code rules.
+          description: Invalid title, languages, or code rules.
           content:
             application/json:
               schema:
@@ -1422,12 +1428,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           description: Question is missing or not manageable by the caller.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: language_locked. The question already has submissions in another language.
           content:
             application/json:
               schema:
@@ -2297,6 +2297,7 @@ components:
         - assignment_id
         - assignment_title
         - question_id
+        - language
         - original_filename
         - size_bytes
         - status
@@ -2318,6 +2319,9 @@ components:
         question_id:
           type: integer
           format: int64
+        language:
+          $ref: '#/components/schemas/Language'
+          description: The language the file was submitted in. It does not change when the question's languages change.
         original_filename:
           type: string
         size_bytes:
@@ -2420,11 +2424,11 @@ components:
       type: string
       enum: [python, javascript, typescript]
       description: |
-        The programming language of an assignment. A submission must be a file with its extension
+        A programming language a question can allow. A submission must be a file with its extension
         (.py, .js, .ts). Python runs under python3 with the standard library only; JavaScript runs under
         Node.js with its built-in modules only (no npm). TypeScript is type-checked and compiled once, then runs
         as JavaScript; a type or syntax error gives every test case the status COMPILE_ERROR with score 0 and the
-        first problem with its line as the message (the submission is still COMPLETED). Code rules (CodeRules) exist for python only.
+        first problem with its line as the message (the submission is still COMPLETED). Code rules (CodeRules) are allowed only on a question whose sole language is python.
     CodeRules:
       type: object
       additionalProperties: false
@@ -2529,15 +2533,19 @@ components:
         code_rules:
           $ref: '#/components/schemas/CodeRules'
           description: Optional. Becomes the code rules of question 1; a create without it has none.
-        language:
-          $ref: '#/components/schemas/Language'
-          description: Optional; python when absent. Becomes the language of question 1. Code rules are refused for any language but python.
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Language'
+          description: Optional; [python] when absent. The languages of question 1. Code rules are refused unless python is the only one.
         resource_limit:
           $ref: '#/components/schemas/ResourceLimitRequest'
     AssignmentUpdateRequest:
       type: object
       additionalProperties: false
-      description: The language and the code rules are refused here (400 invalid_request); change them on a question.
+      description: The languages and the code rules are refused here (400 invalid_request); change them on a question.
       required: [title]
       properties:
         title:
@@ -2566,7 +2574,7 @@ components:
           description: Accepted by the decoder but not applied by this operation; update limits separately.
     Question:
       type: object
-      required: [id, assignment_id, position, title, description, language, code_rules, updated_at]
+      required: [id, assignment_id, position, title, description, languages, code_rules, updated_at]
       properties:
         id:
           type: integer
@@ -2582,8 +2590,12 @@ components:
           type: string
         description:
           type: string
-        language:
-          $ref: '#/components/schemas/Language'
+        languages:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Language'
+          description: The languages a student may submit in, in the order python, javascript, typescript.
         code_rules:
           $ref: '#/components/schemas/CodeRules'
         updated_at:
@@ -2613,9 +2625,12 @@ components:
           description: Required; NUL characters are refused.
         description:
           type: string
-        language:
-          $ref: '#/components/schemas/Language'
-          description: Optional; python when absent on create, unchanged when absent on update.
+        languages:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Language'
+          description: Optional; [python] when absent on create, unchanged when absent on update.
         code_rules:
           $ref: '#/components/schemas/CodeRules'
           description: Optional. On create a missing value has no rule; on update it keeps the current rules, and empty lists clear them.

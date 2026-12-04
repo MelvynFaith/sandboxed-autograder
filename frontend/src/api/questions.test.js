@@ -25,7 +25,7 @@ const questionPayload = {
   position: 1,
   title: 'Jumlah',
   description: 'Jumlahkan dua bilangan.',
-  language: 'python',
+  languages: ['python'],
   code_rules: { constructs: ['for'], names: ['sum'] },
   updated_at: '2026-10-05T00:00:00Z',
 }
@@ -66,7 +66,7 @@ describe('getQuestions', () => {
         position: 1,
         title: 'Jumlah',
         description: 'Jumlahkan dua bilangan.',
-        language: 'python',
+        languages: ['python'],
         codeRules: { constructs: ['for'], names: ['sum'] },
       },
       {
@@ -75,7 +75,7 @@ describe('getQuestions', () => {
         position: 2,
         title: 'Rata-rata',
         description: 'Jumlahkan dua bilangan.',
-        language: 'python',
+        languages: ['python'],
         codeRules: { constructs: ['for'], names: ['sum'] },
       },
     ])
@@ -99,7 +99,7 @@ describe('question writes', () => {
     const question = {
       title: 'Jumlah',
       description: 'Jumlahkan dua bilangan.',
-      language: 'python',
+      languages: ['python'],
       code_rules: { constructs: ['for'], names: ['sum'] },
     }
     await expect(createQuestion('4', question, resourceLimit)).resolves.toMatchObject({ id: '8' })
@@ -110,25 +110,29 @@ describe('question writes', () => {
     expect(JSON.parse(options.body)).toEqual({ ...question, resource_limit: resourceLimit })
   })
 
-  it('puts only the question fields and explains a locked language', async () => {
+  it('puts only the question fields, and a removed language is an ordinary update', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => questionPayload })
       .mockResolvedValueOnce({
-        ok: false,
-        status: 409,
-        json: async () => ({ error: { code: 'language_locked', message: 'Bahasa terkunci.' } }),
+        ok: true,
+        json: async () => ({ ...questionPayload, languages: ['python'] }),
       })
     vi.stubGlobal('fetch', fetchMock)
 
-    const fields = { title: 'Jumlah', description: 'Jumlahkan dua bilangan.', language: 'python', code_rules: { constructs: [], names: [] } }
+    const fields = {
+      title: 'Jumlah',
+      description: 'Jumlahkan dua bilangan.',
+      languages: ['python', 'javascript'],
+      code_rules: { constructs: [], names: [] },
+    }
     await updateQuestion('8', fields)
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/questions/8')
     expect(fetchMock.mock.calls[0][1].method).toBe('PUT')
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(fields)
 
-    await expect(updateQuestion('8', { ...fields, language: 'javascript' })).rejects.toMatchObject({
-      status: 409,
-      message: 'Bahasa terkunci.',
+    // Removing javascript after submissions exist is accepted; the answer lists the languages left.
+    await expect(updateQuestion('8', { ...fields, languages: ['python'] })).resolves.toMatchObject({
+      languages: ['python'],
     })
   })
 

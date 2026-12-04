@@ -2,13 +2,13 @@ import { useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { hasCodeRules } from '../../api/codeRules.js'
 import { deleteQuestion } from '../../api/questions.js'
-import { languages } from '../../api/languages.js'
+import { isPythonOnly, languages } from '../../api/languages.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
 import QuestionForm from './QuestionForm.jsx'
 import { useFeedback } from './useFeedback.js'
 
-// The questions of an assignment, in order. Each one has its own statement, language, code rules,
+// The questions of an assignment, in order. Each one has its own statement, languages, code rules,
 // resource limits and test cases; a student submits to one question at a time.
 function QuestionsTab() {
   const { assignment, questions, onQuestionsChanged } = useOutletContext()
@@ -84,9 +84,11 @@ function QuestionsTab() {
                 >
                   <th className={`${tableCell} font-medium`} scope="row">{question.position}</th>
                   <td className={tableCell}>{question.title}</td>
-                  <td className={tableCell}>{languages[question.language]?.label}</td>
                   <td className={tableCell}>
-                    {question.language !== 'python'
+                    {question.languages.map((name) => languages[name].label).join(', ')}
+                  </td>
+                  <td className={tableCell}>
+                    {!isPythonOnly(question.languages)
                       ? 'Tidak berlaku'
                       : hasCodeRules(question.codeRules) ? 'Ada' : 'Tidak ada'}
                   </td>
