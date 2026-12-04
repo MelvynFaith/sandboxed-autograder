@@ -123,7 +123,7 @@ func (a *API) importTestCases(w http.ResponseWriter, r *http.Request, user auth.
 		return
 	}
 
-	result, err := a.courses.ImportTestCases(r.Context(), assignmentID, limit, testCases)
+	result, err := a.courses.ImportTestCases(r.Context(), assignmentID, limit, testCases, user.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
 		return

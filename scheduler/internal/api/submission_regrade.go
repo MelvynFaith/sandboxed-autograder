@@ -37,7 +37,7 @@ func (a *API) regradeSubmission(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 
-	job, err := a.submissions.Regrade(r.Context(), submissionID)
+	job, err := a.submissions.Regrade(r.Context(), submissionID, user.ID)
 	switch {
 	case errors.Is(err, submissions.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "Submission tidak ditemukan.")
@@ -90,7 +90,7 @@ func (a *API) regradeAssignment(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 
-	jobs, skipped, err := a.submissions.RegradeAssignment(r.Context(), assignmentID)
+	jobs, skipped, err := a.submissions.RegradeAssignment(r.Context(), assignmentID, user.ID)
 	if err != nil {
 		internalError(w, "regrade assignment", err)
 		return

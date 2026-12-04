@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/audit"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/queue"
 )
 
@@ -34,7 +35,7 @@ var (
 // row is locked while its state is checked, so two regrades, or a regrade and the retention job,
 // cannot both act on it. ErrNotFound, ErrRegradeStatus and ErrRegradeCodeDeleted leave it unchanged;
 // the status is checked first, because only a graded submission has a grade to redo.
-func (s *Store) Regrade(ctx context.Context, submissionID int64) (queue.Job, error) {
+func (s *Store) Regrade(ctx context.Context, submissionID, actorID int64) (queue.Job, error) {
 	job := queue.Job{SubmissionID: submissionID}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var status string
@@ -55,7 +56,12 @@ func (s *Store) Regrade(ctx context.Context, submissionID int64) (queue.Job, err
 		if codeDeleted {
 			return ErrRegradeCodeDeleted
 		}
-		return requeueForRegrade(ctx, tx, []int64{submissionID})
+		if err := requeueForRegrade(ctx, tx, []int64{submissionID}); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, actorID, audit.EventSubmissionRegraded, map[string]any{
+			"submission_id": submissionID, "student_id": job.UserID,
+		}, submissionID)
 	})
 	switch {
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrRegradeStatus), errors.Is(err, ErrRegradeCodeDeleted):
@@ -71,7 +77,7 @@ func (s *Store) Regrade(ctx context.Context, submissionID int64) (queue.Job, err
 // submission first, and how many COMPLETED or FAILED submissions were skipped because retention
 // deleted their code. Submissions that are QUEUED, RUNNING or CANCELLED are not graded results and
 // are not counted.
-func (s *Store) RegradeAssignment(ctx context.Context, assignmentID int64) (jobs []queue.Job, skipped int, err error) {
+func (s *Store) RegradeAssignment(ctx context.Context, assignmentID, actorID int64) (jobs []queue.Job, skipped int, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Rows are locked in id order, the order a bulk UPDATE of the assignment tends to take them in,
 		// so a test-case edit that marks them stale at the same time does not deadlock with this.
@@ -107,7 +113,12 @@ func (s *Store) RegradeAssignment(ctx context.Context, assignmentID int64) (jobs
 		if len(ids) == 0 {
 			return nil
 		}
-		return requeueForRegrade(ctx, tx, ids)
+		if err := requeueForRegrade(ctx, tx, ids); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, actorID, audit.EventAssignmentRegraded, map[string]any{
+			"assignment_id": assignmentID, "queued": len(ids), "skipped": skipped,
+		}, 0)
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("submission: regrade assignment %d: %w", assignmentID, err)

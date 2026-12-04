@@ -164,6 +164,11 @@ func TestAdminAuditLogsAreNewestFirstAndPaginated(t *testing.T) {
 	env := newTestEnvironment(t)
 	fixture := newSubmissionFixture(t, env)
 	const path = "/api/v1/admin/audit-logs"
+	// Setting the fixture up wrote its own rows (course, enrollment, assignment); this test counts
+	// the rows of the writers it names, so it starts from an empty log.
+	if _, err := env.pool.Exec(t.Context(), `DELETE FROM audit_logs`); err != nil {
+		t.Fatalf("clear the fixture's audit rows: %v", err)
+	}
 
 	empty, emptyPayload := env.request(t, http.MethodGet, path, nil, fixture.adminAccess)
 	if empty.StatusCode != http.StatusOK || len(pageItems(t, emptyPayload)) != 0 || emptyPayload["has_next"] != false ||
@@ -187,6 +192,10 @@ func TestAdminAuditLogsAreNewestFirstAndPaginated(t *testing.T) {
 	}
 	submissionID := int64Field(t, uploadedPayload, "id")
 
+	// The test cases above wrote rows too; the writers this test checks come next.
+	if _, err := env.pool.Exec(t.Context(), `DELETE FROM audit_logs`); err != nil {
+		t.Fatalf("clear the setup's audit rows: %v", err)
+	}
 	pipeline := store.NewPipeline(env.pool)
 	claim, err := pipeline.Claim(t.Context(), submissionID)
 	if err != nil {

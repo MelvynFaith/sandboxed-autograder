@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/audit"
 )
 
 // TestCaseExport is what the YAML export of an assignment (SRS 7.3) is made of.
@@ -83,7 +85,7 @@ func (s *Store) ExportTestCases(ctx context.Context, assignmentID int64) (TestCa
 //
 // Like every other test case change, a created or updated test case marks the submissions of the
 // assignment stale (SRS 7.1). Nothing is written if any statement fails.
-func (s *Store) ImportTestCases(ctx context.Context, assignmentID int64, limit *ResourceLimit, testCases []TestCase) (TestCaseImportResult, error) {
+func (s *Store) ImportTestCases(ctx context.Context, assignmentID int64, limit *ResourceLimit, testCases []TestCase, actorID int64) (TestCaseImportResult, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return TestCaseImportResult{}, fmt.Errorf("begin import test cases: %w", err)
@@ -96,11 +98,21 @@ func (s *Store) ImportTestCases(ctx context.Context, assignmentID int64, limit *
 	if err := tx.QueryRow(ctx, `SELECT id FROM assignments WHERE id = $1 FOR UPDATE`, assignmentID).Scan(&lockedID); err != nil {
 		return TestCaseImportResult{}, fmt.Errorf("lock assignment for import: %w", err)
 	}
+	limitChanged := false
 	if limit != nil {
 		limit.AssignmentID = assignmentID
+		var before ResourceLimit
+		if err := tx.QueryRow(ctx, `
+			SELECT assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb
+			FROM resource_limits WHERE assignment_id = $1
+		`, assignmentID).Scan(&before.AssignmentID, &before.CPUTimeMS, &before.MemoryMB, &before.MaxProcesses,
+			&before.TimeoutS, &before.MaxOutputBytes, &before.TmpfsSizeMB); err != nil {
+			return TestCaseImportResult{}, fmt.Errorf("read resource limit for import: %w", err)
+		}
 		if _, err := updateResourceLimit(ctx, tx, *limit); err != nil {
 			return TestCaseImportResult{}, err
 		}
+		limitChanged = before != *limit
 	}
 
 	type storedTestCase struct {
@@ -169,6 +181,14 @@ func (s *Store) ImportTestCases(ctx context.Context, assignmentID int64, limit *
 			return TestCaseImportResult{}, fmt.Errorf("close imported test case batch: %w", err)
 		}
 		if err := markAssignmentSubmissionsStale(ctx, tx, assignmentID); err != nil {
+			return TestCaseImportResult{}, err
+		}
+	}
+	if batch.Len() > 0 || limitChanged {
+		if err := audit.Record(ctx, tx, actorID, audit.EventTestCasesImported, map[string]any{
+			"assignment_id": assignmentID, "created": result.Created, "updated": result.Updated,
+			"resource_limit_changed": limitChanged,
+		}, 0); err != nil {
 			return TestCaseImportResult{}, err
 		}
 	}

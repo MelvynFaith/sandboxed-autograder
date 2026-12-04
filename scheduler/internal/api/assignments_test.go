@@ -325,7 +325,7 @@ func assertNoHiddenTestCaseData(t *testing.T, value any) {
 
 func TestCreateAssignmentRollsBackWhenResourceLimitInsertFails(t *testing.T) {
 	env := newTestEnvironment(t)
-	_, lecturerAccess := createCourseTestUser(t, env, "Lecturer", "lecturer@example.test", auth.RoleLecturer)
+	lecturer, lecturerAccess := createCourseTestUser(t, env, "Lecturer", "lecturer@example.test", auth.RoleLecturer)
 	courseResponse, course := env.request(t, http.MethodPost, "/api/v1/courses", map[string]string{
 		"name": "Algorithms", "code": "CS101", "term": "2026",
 	}, lecturerAccess)
@@ -343,6 +343,7 @@ func TestCreateAssignmentRollsBackWhenResourceLimitInsertFails(t *testing.T) {
 			CPUTimeMS: 1000, MemoryMB: 64, MaxProcesses: 5, TimeoutS: 5,
 			MaxOutputBytes: 1 << 20, TmpfsSizeMB: 49,
 		},
+		lecturer.ID,
 	)
 	if err == nil {
 		t.Fatal("create assignment with database-invalid resource limit succeeded")
