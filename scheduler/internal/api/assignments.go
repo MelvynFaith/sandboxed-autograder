@@ -46,6 +46,7 @@ func (a *API) createAssignment(w http.ResponseWriter, r *http.Request, user auth
 			TimeoutS:     request.ResourceLimit.TimeoutS, MaxOutputBytes: request.ResourceLimit.MaxOutputBytes,
 			TmpfsSizeMB: request.ResourceLimit.TmpfsSizeMB,
 		},
+		user.ID,
 	)
 	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
 		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
@@ -108,7 +109,7 @@ func (a *API) updateAssignment(w http.ResponseWriter, r *http.Request, user auth
 	}
 	updated, err := a.courses.UpdateAssignment(
 		r.Context(), assignmentID, request.Title, request.Description, request.DeadlineAt, request.LateUntilAt,
-		request.CodeRules, request.Language,
+		request.CodeRules, request.Language, user.ID,
 	)
 	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
 		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
@@ -143,7 +144,7 @@ func (a *API) deleteAssignment(w http.ResponseWriter, r *http.Request, user auth
 	if !a.requireAssignmentManager(w, r, user, assignmentID) {
 		return
 	}
-	deleted, err := a.courses.DeleteAssignment(r.Context(), assignmentID)
+	deleted, err := a.courses.DeleteAssignment(r.Context(), assignmentID, user.ID)
 	if err != nil {
 		internalError(w, "delete assignment", err)
 		return
@@ -194,7 +195,7 @@ func (a *API) putResourceLimit(w http.ResponseWriter, r *http.Request, user auth
 		AssignmentID: assignmentID, CPUTimeMS: request.CPUTimeMS, MemoryMB: request.MemoryMB,
 		MaxProcesses: request.MaxProcesses, TimeoutS: request.TimeoutS,
 		MaxOutputBytes: request.MaxOutputBytes, TmpfsSizeMB: request.TmpfsSizeMB,
-	})
+	}, user.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
 		return
@@ -250,7 +251,7 @@ func (a *API) createTestCase(w http.ResponseWriter, r *http.Request, user auth.U
 		AssignmentID: assignmentID, ExternalID: request.ExternalID, Input: request.Input,
 		ExpectedOutput: request.ExpectedOutput, Weight: request.Weight,
 		IsHidden: request.IsHidden, MatchMode: request.MatchMode,
-	})
+	}, user.ID)
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "test_case_external_id_exists", "ID eksternal test case sudah digunakan pada assignment ini.")
@@ -284,7 +285,7 @@ func (a *API) updateTestCase(w http.ResponseWriter, r *http.Request, user auth.U
 	updated, found, err := a.courses.UpdateTestCase(r.Context(), courses.TestCase{
 		ID: testCaseID, ExternalID: request.ExternalID, Input: request.Input, ExpectedOutput: request.ExpectedOutput,
 		Weight: request.Weight, IsHidden: request.IsHidden, MatchMode: request.MatchMode,
-	})
+	}, user.ID)
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "test_case_external_id_exists", "ID eksternal test case sudah digunakan pada assignment ini.")
@@ -315,7 +316,7 @@ func (a *API) deleteTestCase(w http.ResponseWriter, r *http.Request, user auth.U
 		writeError(w, http.StatusNotFound, "not_found", "Test case tidak ditemukan.")
 		return
 	}
-	deleted, err := a.courses.DeleteTestCase(r.Context(), testCaseID)
+	deleted, err := a.courses.DeleteTestCase(r.Context(), testCaseID, user.ID)
 	if err != nil {
 		internalError(w, "delete test case", err)
 		return
