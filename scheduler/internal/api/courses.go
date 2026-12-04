@@ -142,7 +142,7 @@ func (a *API) createEnrollment(w http.ResponseWriter, r *http.Request, user auth
 		writeError(w, http.StatusBadRequest, "invalid_request", "Alamat email tidak valid.")
 		return
 	}
-	err := a.courses.CreateEnrollmentByEmail(r.Context(), courseID, request.Email)
+	err := a.courses.CreateEnrollmentByEmail(r.Context(), courseID, request.Email, user.ID)
 	if errors.Is(err, courses.ErrUserNotFound) {
 		writeError(w, http.StatusNotFound, "user_not_found", "Pengguna dengan email tersebut tidak ditemukan.")
 		return
@@ -176,7 +176,7 @@ func (a *API) deleteEnrollment(w http.ResponseWriter, r *http.Request, user auth
 	if !a.requireCourseManager(w, r, user, courseID) {
 		return
 	}
-	deleted, err := a.courses.DeleteEnrollment(r.Context(), courseID, userID)
+	deleted, err := a.courses.DeleteEnrollment(r.Context(), courseID, userID, user.ID)
 	if err != nil {
 		internalError(w, "delete course enrollment", err)
 		return

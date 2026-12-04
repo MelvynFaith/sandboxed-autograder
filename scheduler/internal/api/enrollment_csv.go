@@ -124,7 +124,7 @@ func (a *API) importEnrollments(w http.ResponseWriter, r *http.Request, user aut
 		writeError(w, http.StatusBadRequest, "invalid_csv", err.Error())
 		return
 	}
-	result, err := a.courses.ImportEnrollments(r.Context(), courseID, parsed.Emails)
+	result, err := a.courses.ImportEnrollments(r.Context(), courseID, parsed.Emails, user.ID)
 	if err != nil {
 		internalError(w, "import course enrollments", err)
 		return

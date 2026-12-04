@@ -3,6 +3,8 @@ package courses
 import (
 	"context"
 	"fmt"
+
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/audit"
 )
 
 // EnrollmentImportResult is what happened to the e-mail addresses of one CSV import (FR-18).
@@ -19,7 +21,7 @@ type EnrollmentImportResult struct {
 // one course, in one transaction. An address without an account, or with an account that is not a
 // STUDENT, is reported and skipped, so one wrong line does not undo the others; a student who is
 // enrolled already is counted, so uploading the same file again changes nothing.
-func (s *Store) ImportEnrollments(ctx context.Context, courseID int64, emails []string) (EnrollmentImportResult, error) {
+func (s *Store) ImportEnrollments(ctx context.Context, courseID int64, emails []string, actorID int64) (EnrollmentImportResult, error) {
 	result := EnrollmentImportResult{NotFound: []string{}, NotStudent: []string{}}
 	if len(emails) == 0 {
 		return result, nil
@@ -75,6 +77,14 @@ func (s *Store) ImportEnrollments(ctx context.Context, courseID int64, emails []
 		}
 		result.Enrolled = int(tag.RowsAffected())
 		result.AlreadyEnrolled = len(students) - result.Enrolled
+		if result.Enrolled > 0 {
+			if err := audit.Record(ctx, tx, actorID, audit.EventEnrollmentsImported, map[string]any{
+				"course_id": courseID, "enrolled": result.Enrolled,
+				"already_enrolled": result.AlreadyEnrolled,
+			}, 0); err != nil {
+				return result, err
+			}
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return result, fmt.Errorf("commit enrollment import: %w", err)
