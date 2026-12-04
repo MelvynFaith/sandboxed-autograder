@@ -137,6 +137,13 @@ The client contract is:
   `PUT /admin/users/{id}/role` accepts `{ "role" }`. Only `ADMIN` can use these routes; role changes
   revoke every refresh token for the target user and write a `ROLE_CHANGED` audit row in the same
   transaction. A non-admin role-change attempt returns 403 and writes `ROLE_CHANGE_DENIED`.
+- Changes by lecturers and administrators write audit rows (`GET /admin/audit-logs`), each in the same
+  transaction as the change and with the actor in `user_id`: `COURSE_CREATED`, `ENROLLMENT_ADDED`,
+  `ENROLLMENT_REMOVED`, `ENROLLMENTS_IMPORTED`, `ASSIGNMENT_CREATED`, `ASSIGNMENT_UPDATED`,
+  `ASSIGNMENT_DELETED`, `RESOURCE_LIMIT_CHANGED`, `TESTCASE_CREATED`, `TESTCASE_UPDATED`,
+  `TESTCASE_DELETED`, `TESTCASES_IMPORTED`, `SUBMISSION_REGRADED` (with `submission_id`) and
+  `ASSIGNMENT_REGRADED`. `detail` is a JSON object of identifiers, names and counts; it never holds a
+  test case's input or expected output. A request that changes nothing writes nothing.
 - `POST /admin/users/import` creates accounts from a CSV body (columns `name` and `email`, optional `role`
   of `student`/`mahasiswa` or `lecturer`/`dosen`; at most 200 rows and 1 MiB; never an administrator).
   Each new account gets a random one-time password (12 symbols, 60 bits, `crypto/rand`) and

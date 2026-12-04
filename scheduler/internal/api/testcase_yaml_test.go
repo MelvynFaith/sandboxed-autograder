@@ -15,6 +15,7 @@ import (
 // yamlFixture is a course with one lecturer, an enrolled student and an assignment.
 type yamlFixture struct {
 	env                 *testEnvironment
+	lecturerID          int64
 	lecturerAccess      string
 	otherLecturerAccess string
 	studentAccess       string
@@ -30,7 +31,8 @@ func newYAMLFixture(t *testing.T) *yamlFixture {
 	t.Helper()
 	env := newTestEnvironment(t)
 	f := &yamlFixture{env: env}
-	_, f.lecturerAccess = createCourseTestUser(t, env, "Lecturer", "lecturer@example.test", auth.RoleLecturer)
+	lecturer, lecturerAccess := createCourseTestUser(t, env, "Lecturer", "lecturer@example.test", auth.RoleLecturer)
+	f.lecturerID, f.lecturerAccess = lecturer.ID, lecturerAccess
 	_, f.otherLecturerAccess = createCourseTestUser(t, env, "Other Lecturer", "other@example.test", auth.RoleLecturer)
 	student, studentAccess := createCourseTestUser(t, env, "Student", "student@example.test", auth.RoleStudent)
 	f.studentID, f.studentAccess = student.ID, studentAccess
@@ -393,7 +395,7 @@ test_cases:
 				{ExternalID: "tc_01", Input: "changed", ExpectedOutput: "b", Weight: 10, MatchMode: "EXACT"},
 				{ExternalID: "tc_new", Input: "x", ExpectedOutput: "y", Weight: 10, MatchMode: "EXACT"},
 				{ExternalID: "tc_nul", Input: "x\x00", ExpectedOutput: "y", Weight: 10, MatchMode: "EXACT"},
-			})
+			}, f.lecturerID)
 		if err == nil {
 			t.Fatal("import with a NUL byte succeeded")
 		}

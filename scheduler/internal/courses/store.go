@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/audit"
 )
 
 var (
@@ -159,6 +161,11 @@ func (s *Store) CreateCourse(ctx context.Context, name, code, term, role string,
 	if err != nil {
 		return Course{}, fmt.Errorf("create course: %w", err)
 	}
+	if err := audit.Record(ctx, tx, actorID, audit.EventCourseCreated, map[string]any{
+		"course_id": course.ID, "name": course.Name, "lecturer_id": course.LecturerID,
+	}, 0); err != nil {
+		return Course{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return Course{}, fmt.Errorf("commit create course: %w", err)
 	}
@@ -261,7 +268,7 @@ func (s *Store) CanViewAssignments(ctx context.Context, courseID, userID int64, 
 	return allowed, nil
 }
 
-func (s *Store) CreateEnrollmentByEmail(ctx context.Context, courseID int64, email string) error {
+func (s *Store) CreateEnrollmentByEmail(ctx context.Context, courseID int64, email string, actorID int64) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin course enrollment: %w", err)
@@ -286,6 +293,11 @@ func (s *Store) CreateEnrollmentByEmail(ctx context.Context, courseID int64, ema
 		INSERT INTO enrollments (course_id, user_id) VALUES ($1, $2)
 	`, courseID, userID); err != nil {
 		return fmt.Errorf("create enrollment: %w", err)
+	}
+	if err := audit.Record(ctx, tx, actorID, audit.EventEnrollmentAdded, map[string]any{
+		"course_id": courseID, "user_id": userID,
+	}, 0); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit course enrollment: %w", err)
@@ -328,14 +340,27 @@ func (s *Store) ListEnrollments(ctx context.Context, courseID int64, page, pageS
 	return EnrollmentPage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
 }
 
-func (s *Store) DeleteEnrollment(ctx context.Context, courseID, userID int64) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `
-		DELETE FROM enrollments WHERE course_id = $1 AND user_id = $2
-	`, courseID, userID)
+func (s *Store) DeleteEnrollment(ctx context.Context, courseID, userID, actorID int64) (bool, error) {
+	deleted := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			DELETE FROM enrollments WHERE course_id = $1 AND user_id = $2
+		`, courseID, userID)
+		if err != nil {
+			return fmt.Errorf("delete enrollment: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return nil
+		}
+		deleted = true
+		return audit.Record(ctx, tx, actorID, audit.EventEnrollmentRemoved, map[string]any{
+			"course_id": courseID, "user_id": userID,
+		}, 0)
+	})
 	if err != nil {
-		return false, fmt.Errorf("delete enrollment: %w", err)
+		return false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return deleted, nil
 }
 
 func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageSize int) (AssignmentPage, error) {
@@ -374,7 +399,7 @@ func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageS
 	return AssignmentPage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
 }
 
-func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules CodeRules, lang string, limit ResourceLimit) (Assignment, error) {
+func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules CodeRules, lang string, limit ResourceLimit, actorID int64) (Assignment, error) {
 	if err := CheckRulesForLanguage(lang, rules); err != nil {
 		return Assignment{}, err
 	}
@@ -407,6 +432,11 @@ func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, des
 	`, limit.AssignmentID, limit.CPUTimeMS, limit.MemoryMB, limit.MaxProcesses, limit.TimeoutS,
 		limit.MaxOutputBytes, limit.TmpfsSizeMB); err != nil {
 		return Assignment{}, fmt.Errorf("create assignment resource limit: %w", err)
+	}
+	if err := audit.Record(ctx, tx, actorID, audit.EventAssignmentCreated, map[string]any{
+		"assignment_id": assignment.ID, "course_id": courseID, "title": title, "language": lang,
+	}, 0); err != nil {
+		return Assignment{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Assignment{}, fmt.Errorf("commit create assignment: %w", err)
@@ -480,7 +510,7 @@ func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID 
 // submission is a source file in the language the assignment had when it was made. The row is locked
 // first, and a submission takes a shared lock on it when it is created, so the two cannot interleave.
 // Code rules exist for Python only (ErrCodeRulesNotSupported).
-func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules *CodeRules, lang *string) (bool, error) {
+func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title, description string, deadlineAt, lateUntilAt time.Time, rules *CodeRules, lang *string, actorID int64) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("begin update assignment: %w", err)
@@ -534,18 +564,38 @@ func (s *Store) UpdateAssignment(ctx context.Context, assignmentID int64, title,
 	`, assignmentID, title, description, deadlineAt, lateUntilAt, constructs, names, next); err != nil {
 		return false, fmt.Errorf("update assignment: %w", err)
 	}
+	if err := audit.Record(ctx, tx, actorID, audit.EventAssignmentUpdated, map[string]any{
+		"assignment_id": assignmentID, "title": title, "language": next,
+		"code_rules_changed": rules != nil,
+	}, 0); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("commit update assignment: %w", err)
 	}
 	return true, nil
 }
 
-func (s *Store) DeleteAssignment(ctx context.Context, assignmentID int64) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM assignments WHERE id = $1`, assignmentID)
+func (s *Store) DeleteAssignment(ctx context.Context, assignmentID, actorID int64) (bool, error) {
+	deleted := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var title string
+		err := tx.QueryRow(ctx, `DELETE FROM assignments WHERE id = $1 RETURNING title`, assignmentID).Scan(&title)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("delete assignment: %w", err)
+		}
+		deleted = true
+		return audit.Record(ctx, tx, actorID, audit.EventAssignmentDeleted, map[string]any{
+			"assignment_id": assignmentID, "title": title,
+		}, 0)
+	})
 	if err != nil {
-		return false, fmt.Errorf("delete assignment: %w", err)
+		return false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return deleted, nil
 }
 
 func (s *Store) CanAccessAssignment(ctx context.Context, assignmentID, userID int64, role string) (bool, error) {
@@ -601,8 +651,24 @@ func (s *Store) GetResourceLimit(ctx context.Context, assignmentID int64) (Resou
 	return limit, nil
 }
 
-func (s *Store) UpdateResourceLimit(ctx context.Context, limit ResourceLimit) (ResourceLimit, error) {
-	return updateResourceLimit(ctx, s.pool, limit)
+func (s *Store) UpdateResourceLimit(ctx context.Context, limit ResourceLimit, actorID int64) (ResourceLimit, error) {
+	var updated ResourceLimit
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if updated, err = updateResourceLimit(ctx, tx, limit); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, actorID, audit.EventResourceLimitChanged, map[string]any{
+			"assignment_id": updated.AssignmentID, "cpu_time_ms": updated.CPUTimeMS,
+			"memory_mb": updated.MemoryMB, "max_processes": updated.MaxProcesses,
+			"timeout_s": updated.TimeoutS, "max_output_bytes": updated.MaxOutputBytes,
+			"tmpfs_size_mb": updated.TmpfsSizeMB,
+		}, 0)
+	})
+	if err != nil {
+		return ResourceLimit{}, err
+	}
+	return updated, nil
 }
 
 // rowQuerier is what updateResourceLimit needs from a pool or a transaction.
@@ -668,7 +734,7 @@ func (s *Store) ListTestCases(ctx context.Context, assignmentID int64, includeHi
 	return TestCasePage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
 }
 
-func (s *Store) CreateTestCase(ctx context.Context, testCase TestCase) (TestCase, error) {
+func (s *Store) CreateTestCase(ctx context.Context, testCase TestCase, actorID int64) (TestCase, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return TestCase{}, fmt.Errorf("begin create test case: %w", err)
@@ -713,13 +779,16 @@ func (s *Store) CreateTestCase(ctx context.Context, testCase TestCase) (TestCase
 	if err := markAssignmentSubmissionsStale(ctx, tx, testCase.AssignmentID); err != nil {
 		return TestCase{}, err
 	}
+	if err := recordTestCase(ctx, tx, actorID, audit.EventTestCaseCreated, testCase); err != nil {
+		return TestCase{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return TestCase{}, fmt.Errorf("commit create test case: %w", err)
 	}
 	return testCase, nil
 }
 
-func (s *Store) UpdateTestCase(ctx context.Context, testCase TestCase) (TestCase, bool, error) {
+func (s *Store) UpdateTestCase(ctx context.Context, testCase TestCase, actorID int64) (TestCase, bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return TestCase{}, false, fmt.Errorf("begin update test case: %w", err)
@@ -753,13 +822,16 @@ func (s *Store) UpdateTestCase(ctx context.Context, testCase TestCase) (TestCase
 	if err := markAssignmentSubmissionsStale(ctx, tx, testCase.AssignmentID); err != nil {
 		return TestCase{}, false, err
 	}
+	if err := recordTestCase(ctx, tx, actorID, audit.EventTestCaseUpdated, testCase); err != nil {
+		return TestCase{}, false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return TestCase{}, false, fmt.Errorf("commit update test case: %w", err)
 	}
 	return testCase, true, nil
 }
 
-func (s *Store) DeleteTestCase(ctx context.Context, testCaseID int64) (bool, error) {
+func (s *Store) DeleteTestCase(ctx context.Context, testCaseID, actorID int64) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("begin delete test case: %w", err)
@@ -767,9 +839,10 @@ func (s *Store) DeleteTestCase(ctx context.Context, testCaseID int64) (bool, err
 	defer tx.Rollback(ctx)
 
 	var assignmentID int64
+	var externalID string
 	err = tx.QueryRow(ctx, `
-		SELECT assignment_id FROM test_cases WHERE id = $1 AND NOT is_deleted FOR UPDATE
-	`, testCaseID).Scan(&assignmentID)
+		SELECT assignment_id, external_id FROM test_cases WHERE id = $1 AND NOT is_deleted FOR UPDATE
+	`, testCaseID).Scan(&assignmentID, &externalID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -794,10 +867,24 @@ func (s *Store) DeleteTestCase(ctx context.Context, testCaseID int64) (bool, err
 	if err := markAssignmentSubmissionsStale(ctx, tx, assignmentID); err != nil {
 		return false, err
 	}
+	if err := recordTestCase(ctx, tx, actorID, audit.EventTestCaseDeleted, TestCase{
+		ID: testCaseID, AssignmentID: assignmentID, ExternalID: externalID,
+	}); err != nil {
+		return false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("commit delete test case: %w", err)
 	}
 	return true, nil
+}
+
+// recordTestCase writes the audit row of a test case change. It names the test case and its weight
+// and visibility, never the input or the expected output: a hidden test case must stay hidden.
+func recordTestCase(ctx context.Context, tx pgx.Tx, actorID int64, event string, testCase TestCase) error {
+	return audit.Record(ctx, tx, actorID, event, map[string]any{
+		"assignment_id": testCase.AssignmentID, "testcase_id": testCase.ID,
+		"external_id": testCase.ExternalID, "weight": testCase.Weight, "is_hidden": testCase.IsHidden,
+	}, 0)
 }
 
 func markAssignmentSubmissionsStale(ctx context.Context, tx pgx.Tx, assignmentID int64) error {

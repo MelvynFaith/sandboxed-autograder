@@ -3,8 +3,9 @@
 // Rows are written where the events happen, each in the same transaction as the change it records:
 // the grading pipeline (internal/store) logs sandbox violations, with the denied syscall number when
 // the sandbox reported one, and exceeded resource limits; internal/auth logs role changes and denied
-// role changes; internal/settings logs changed rate limits; internal/seed logs the first admin. The
-// table is append-only, so this package only reads it.
+// role changes; internal/settings logs changed rate limits; internal/seed logs the first admin;
+// internal/courses and internal/submissions log what lecturers and administrators change, through
+// Record. The table is append-only, so apart from Record this package only reads it.
 package audit
 
 import (
