@@ -83,8 +83,8 @@ func TestAssignmentResourceLimitAndTestCaseLifecycle(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		var submissionID int64
 		err := env.pool.QueryRow(t.Context(), `
-			INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
-			VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'solution.py', 1) RETURNING id
+			INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, language)
+			VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'solution.py', 1, 'python') RETURNING id
 		`, student.ID, assignmentID, fmt.Sprintf("test/path/%d", i)).Scan(&submissionID)
 		if err != nil {
 			t.Fatalf("insert submission %d: %v", i, err)
@@ -336,7 +336,7 @@ func TestCreateAssignmentRollsBackWhenResourceLimitInsertFails(t *testing.T) {
 	_, err := courses.NewStore(env.pool).CreateAssignment(
 		t.Context(), courseID, "Invalid resource limit", "",
 		courses.Schedule{Kind: courses.KindGraded, DeadlineAt: &deadline, LateUntilAt: &lateUntil},
-		"python",
+		[]string{"python"},
 		courses.CodeRules{},
 		courses.ResourceLimit{
 			CPUTimeMS: 1000, MemoryMB: 64, MaxProcesses: 5, TimeoutS: 5,
@@ -385,8 +385,8 @@ func TestDeleteTestCaseDuringRunningSubmissionSoftDeletes(t *testing.T) {
 	assignmentID := int64Field(t, assignment, "id")
 	var submissionID int64
 	err := env.pool.QueryRow(t.Context(), `
-		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status)
-		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path/running', 'solution.py', 1, 'RUNNING')
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, language)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path/running', 'solution.py', 1, 'RUNNING', 'python')
 		RETURNING id
 	`, student.ID, assignmentID).Scan(&submissionID)
 	if err != nil {
@@ -585,8 +585,8 @@ func TestAssignmentValidationAndProtectedDelete(t *testing.T) {
 		t.Fatalf("enroll student = %d; want 204", studentEnrollment.StatusCode)
 	}
 	submissionInsert, err := env.pool.Exec(t.Context(), `
-		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
-		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path', 'solution.py', 1)
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, language)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path', 'solution.py', 1, 'python')
 	`, student.ID, assignmentID)
 	if err != nil || submissionInsert.RowsAffected() != 1 {
 		t.Fatalf("insert submission for protected delete: rows=%d err=%v", submissionInsert.RowsAffected(), err)

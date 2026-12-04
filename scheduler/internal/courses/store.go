@@ -406,13 +406,13 @@ func (s *Store) ListAssignments(ctx context.Context, courseID int64, page, pageS
 }
 
 // CreateAssignment stores an assignment and its first question in one transaction. The question takes
-// the assignment's title and description and gets the language, code rules and resource limit given here;
+// the assignment's title and description and gets the languages, code rules and resource limit given here;
 // a lecturer adds more questions afterwards (CreateQuestion).
-func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, schedule Schedule, lang string, rules CodeRules, limit ResourceLimit, actorID int64) (Assignment, error) {
+func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, description string, schedule Schedule, languages []string, rules CodeRules, limit ResourceLimit, actorID int64) (Assignment, error) {
 	if err := schedule.Validate(); err != nil {
 		return Assignment{}, err
 	}
-	if err := CheckRulesForLanguage(lang, rules); err != nil {
+	if err := CheckRulesForLanguages(languages, rules); err != nil {
 		return Assignment{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -435,7 +435,7 @@ func (s *Store) CreateAssignment(ctx context.Context, courseID int64, title, des
 		return Assignment{}, fmt.Errorf("create assignment: %w", err)
 	}
 	question, err := insertQuestion(ctx, tx, Question{
-		AssignmentID: assignment.ID, Title: title, Description: description, Language: lang, CodeRules: rules,
+		AssignmentID: assignment.ID, Title: title, Description: description, Languages: languages, CodeRules: rules,
 	}, 1)
 	if err != nil {
 		return Assignment{}, err
@@ -515,14 +515,6 @@ func (s *Store) ListVisibleAssignments(ctx context.Context, role string, userID 
 	return AssignmentPage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
 }
 
-// UpdateAssignment replaces the editable fields. A nil rules leaves the code rules as they are, so a
-// client that does not know the field cannot clear them by accident; a nil lang does the same for the
-// language. It returns false when the assignment does not exist.
-//
-// The language can change only while the assignment has no submission (ErrLanguageLocked), because a
-// submission is a source file in the language the assignment had when it was made. The row is locked
-// first, and a submission takes a shared lock on it when it is created, so the two cannot interleave.
-// Code rules exist for Python only (ErrCodeRulesNotSupported).
 // UpdateAssignment changes the title, description and schedule of an assignment. Its questions, their
 // languages and code rules, and their resource limits are changed with the question functions. It returns
 // false when the assignment does not exist.

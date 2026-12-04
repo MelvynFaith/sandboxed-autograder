@@ -69,8 +69,8 @@ type Claim struct {
 	Definition *harness.Definition
 }
 
-// Claim moves a QUEUED submission to RUNNING and reads what is needed to grade it: the resource limit,
-// language and code rules of its question, and the question's test cases that are not soft-deleted,
+// Claim moves a QUEUED submission to RUNNING and reads what is needed to grade it: the resource limit and
+// code rules of its question, the language the submission was made in, and the question's test cases that are not soft-deleted,
 // oldest first.
 //
 // It returns ErrNotQueued if the submission is in any other state. For any other error the caller
@@ -129,12 +129,16 @@ func (p *Pipeline) definition(ctx context.Context, c *Claim) (*harness.Definitio
 		return nil, fmt.Errorf("store: read limits of question %d: %w", c.QuestionID, err)
 	}
 
+	// The language is the one the submission was made in, not one the question allows now: a language
+	// removed from the question after the upload still grades the file that was uploaded in it.
 	var rules harness.CodeRules
 	err = tx.QueryRow(ctx, `
-		SELECT forbidden_constructs, forbidden_names, language FROM questions WHERE id = $1`, c.QuestionID,
+		SELECT q.forbidden_constructs, q.forbidden_names, s.language
+		FROM submissions s JOIN questions q ON q.id = s.question_id
+		WHERE s.id = $1`, c.SubmissionID,
 	).Scan(&rules.Constructs, &rules.Names, &def.Language)
 	if err != nil {
-		return nil, fmt.Errorf("store: read code rules and language of question %d: %w", c.QuestionID, err)
+		return nil, fmt.Errorf("store: read code rules and language of submission %d: %w", c.SubmissionID, err)
 	}
 	if len(rules.Constructs) > 0 || len(rules.Names) > 0 {
 		def.CodeRules = &rules

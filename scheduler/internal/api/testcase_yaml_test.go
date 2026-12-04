@@ -156,8 +156,8 @@ func (f *yamlFixture) insertSubmission(t *testing.T) int64 {
 	t.Helper()
 	var id int64
 	if err := f.env.pool.QueryRow(t.Context(), `
-		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
-		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path', 'solution.py', 1) RETURNING id
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, language)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'test/path', 'solution.py', 1, 'python') RETURNING id
 	`, f.studentID, f.assignmentID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}

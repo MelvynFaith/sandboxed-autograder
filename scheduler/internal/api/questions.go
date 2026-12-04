@@ -49,12 +49,12 @@ func (a *API) requireQuestionManager(w http.ResponseWriter, r *http.Request, use
 	return true
 }
 
-// questionRequest is the body of creating and updating a question. Language and code rules are optional:
+// questionRequest is the body of creating and updating a question. Languages and code rules are optional:
 // a create without them takes the defaults, an update without them keeps the current ones.
 type questionRequest struct {
 	Title         string
 	Description   string
-	Language      *string
+	Languages     []string
 	CodeRules     *courses.CodeRules
 	ResourceLimit *resourceLimitRequest
 }
@@ -65,7 +65,7 @@ func decodeQuestionRequest(w http.ResponseWriter, r *http.Request, withLimit boo
 	var payload struct {
 		Title         string                `json:"title"`
 		Description   string                `json:"description"`
-		Language      *string               `json:"language"`
+		Languages     *[]string             `json:"languages"`
 		CodeRules     *courses.CodeRules    `json:"code_rules"`
 		ResourceLimit *resourceLimitRequest `json:"resource_limit"`
 	}
@@ -78,8 +78,8 @@ func decodeQuestionRequest(w http.ResponseWriter, r *http.Request, withLimit boo
 		writeError(w, http.StatusBadRequest, "invalid_question", "Judul soal wajib diisi dan tidak boleh mengandung karakter NUL.")
 		return questionRequest{}, false
 	}
-	if payload.Language != nil && !language.Valid(*payload.Language) {
-		writeError(w, http.StatusBadRequest, "invalid_language", invalidLanguageMessage())
+	languages, ok := decodeLanguages(w, payload.Languages)
+	if !ok {
 		return questionRequest{}, false
 	}
 	var rules *courses.CodeRules
@@ -97,7 +97,7 @@ func decodeQuestionRequest(w http.ResponseWriter, r *http.Request, withLimit boo
 	}
 	return questionRequest{
 		Title: payload.Title, Description: payload.Description,
-		Language: payload.Language, CodeRules: rules, ResourceLimit: payload.ResourceLimit,
+		Languages: languages, CodeRules: rules, ResourceLimit: payload.ResourceLimit,
 	}, true
 }
 
@@ -134,9 +134,9 @@ func (a *API) createQuestion(w http.ResponseWriter, r *http.Request, user auth.U
 	if !ok {
 		return
 	}
-	lang := language.Default
-	if request.Language != nil {
-		lang = *request.Language
+	languages := []string{language.Default}
+	if request.Languages != nil {
+		languages = request.Languages
 	}
 	rules := courses.CodeRules{Constructs: []string{}, Names: []string{}}
 	if request.CodeRules != nil {
@@ -144,7 +144,7 @@ func (a *API) createQuestion(w http.ResponseWriter, r *http.Request, user auth.U
 	}
 	limit := request.ResourceLimit
 	question, err := a.courses.CreateQuestion(r.Context(), assignmentID, request.Title, request.Description,
-		lang, rules, courses.ResourceLimit{
+		languages, rules, courses.ResourceLimit{
 			CPUTimeMS: limit.CPUTimeMS, MemoryMB: limit.MemoryMB, MaxProcesses: limit.MaxProcesses,
 			TimeoutS: limit.TimeoutS, MaxOutputBytes: limit.MaxOutputBytes, TmpfsSizeMB: limit.TmpfsSizeMB,
 		}, user.ID)
@@ -181,8 +181,7 @@ func (a *API) getQuestion(w http.ResponseWriter, r *http.Request, user auth.User
 	writeJSON(w, http.StatusOK, question)
 }
 
-// updateQuestion answers PUT /questions/{id}. A language change is refused with 409 language_locked once
-// the question has submissions.
+// updateQuestion answers PUT /questions/{id}. Removing a language only stops new submissions in it.
 func (a *API) updateQuestion(w http.ResponseWriter, r *http.Request, user auth.User) {
 	questionID, ok := coursePathID(r, "id")
 	if !ok {
@@ -197,13 +196,9 @@ func (a *API) updateQuestion(w http.ResponseWriter, r *http.Request, user auth.U
 		return
 	}
 	updated, err := a.courses.UpdateQuestion(r.Context(), questionID, request.Title, request.Description,
-		request.Language, request.CodeRules, user.ID)
+		request.Languages, request.CodeRules, user.ID)
 	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
 		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
-		return
-	}
-	if errors.Is(err, courses.ErrLanguageLocked) {
-		writeError(w, http.StatusConflict, "language_locked", "Bahasa tidak dapat diubah setelah ada submission pada soal ini.")
 		return
 	}
 	if err != nil {

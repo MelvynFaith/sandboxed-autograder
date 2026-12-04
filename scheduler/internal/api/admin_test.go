@@ -312,8 +312,8 @@ func TestAdminQueueReportsHealthNumbersAndActiveSubmissions(t *testing.T) {
 
 	for i, status := range []string{"QUEUED", "QUEUED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"} {
 		if _, err := env.pool.Exec(t.Context(), `
-			INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status)
-			VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'main.py', 1, $4)`,
+			INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status, language)
+			VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'main.py', 1, $4, 'python')`,
 			fixture.student.ID, fixture.assignmentID, fmt.Sprintf("queue-%d.py", i), status); err != nil {
 			t.Fatalf("insert %s submission: %v", status, err)
 		}

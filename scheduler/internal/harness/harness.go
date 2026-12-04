@@ -78,7 +78,7 @@ const DefinitionVersion = 1
 type Definition struct {
 	SchemaVersion int   `json:"schema_version"`
 	SubmissionID  int64 `json:"submission_id"`
-	// Language is the assignment's language ("python", "javascript", "typescript"). The Harness treats an absent
+	// Language is the language the submission was made in ("python", "javascript", "typescript"). The Harness treats an absent
 	// field as "python", so a definition written before migration 000006 still works.
 	Language      string        `json:"language"`
 	ResourceLimit ResourceLimit `json:"resource_limit"`

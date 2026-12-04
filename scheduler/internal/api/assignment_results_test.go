@@ -47,7 +47,7 @@ func resultsTestInsertSubmission(
 		INSERT INTO submissions (
 			user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status,
 			is_late, stale_grade, total_score, max_score, submitted_at
-		) VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'solution.py', 1, $4, $5, $6, $7, $8, $9)
+		, language) VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'solution.py', 1, $4, $5, $6, $7, $8, $9, 'python')
 		RETURNING id
 	`, userID, assignmentID, fmt.Sprintf("test/results/%d/%d", userID, submittedAt.UnixNano()), status,
 		isLate, staleGrade, totalScore, maxScore, submittedAt).Scan(&id)

@@ -11,7 +11,7 @@ import (
 )
 
 // Question is one problem of an assignment. It is graded on its own: its test cases, resource limit,
-// language and code rules belong to it, and a submission is made to one question. The deadlines are the
+// languages and code rules belong to it, and a submission is made to one question. The deadlines are the
 // assignment's.
 type Question struct {
 	ID           int64     `json:"id"`
@@ -19,7 +19,7 @@ type Question struct {
 	Position     int       `json:"position"`
 	Title        string    `json:"title"`
 	Description  string    `json:"description"`
-	Language     string    `json:"language"`
+	Languages    []string  `json:"languages"`
 	CodeRules    CodeRules `json:"code_rules"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }
@@ -35,7 +35,7 @@ type QuestionPage struct {
 // ListQuestions returns the questions of an assignment that are not deleted, in position order.
 func (s *Store) ListQuestions(ctx context.Context, assignmentID int64) ([]Question, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, assignment_id, position, title, description, language,
+		SELECT id, assignment_id, position, title, description, languages,
 			forbidden_constructs, forbidden_names, updated_at
 		FROM questions WHERE assignment_id = $1 AND NOT is_deleted
 		ORDER BY position
@@ -47,7 +47,7 @@ func (s *Store) ListQuestions(ctx context.Context, assignmentID int64) ([]Questi
 	questions := []Question{}
 	for rows.Next() {
 		var q Question
-		if err := rows.Scan(&q.ID, &q.AssignmentID, &q.Position, &q.Title, &q.Description, &q.Language,
+		if err := rows.Scan(&q.ID, &q.AssignmentID, &q.Position, &q.Title, &q.Description, &q.Languages,
 			&q.CodeRules.Constructs, &q.CodeRules.Names, &q.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan question: %w", err)
 		}
@@ -63,10 +63,10 @@ func (s *Store) ListQuestions(ctx context.Context, assignmentID int64) ([]Questi
 func (s *Store) QuestionByID(ctx context.Context, questionID int64) (Question, error) {
 	var q Question
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, assignment_id, position, title, description, language,
+		SELECT id, assignment_id, position, title, description, languages,
 			forbidden_constructs, forbidden_names, updated_at
 		FROM questions WHERE id = $1 AND NOT is_deleted
-	`, questionID).Scan(&q.ID, &q.AssignmentID, &q.Position, &q.Title, &q.Description, &q.Language,
+	`, questionID).Scan(&q.ID, &q.AssignmentID, &q.Position, &q.Title, &q.Description, &q.Languages,
 		&q.CodeRules.Constructs, &q.CodeRules.Names, &q.UpdatedAt)
 	if err != nil {
 		return Question{}, fmt.Errorf("get question: %w", err)
@@ -77,11 +77,11 @@ func (s *Store) QuestionByID(ctx context.Context, questionID int64) (Question, e
 // insertQuestion stores a question at the given position inside tx.
 func insertQuestion(ctx context.Context, tx pgx.Tx, q Question, position int) (Question, error) {
 	err := tx.QueryRow(ctx, `
-		INSERT INTO questions (assignment_id, position, title, description, language,
+		INSERT INTO questions (assignment_id, position, title, description, languages,
 			forbidden_constructs, forbidden_names)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, position
-	`, q.AssignmentID, position, q.Title, q.Description, q.Language, q.CodeRules.Constructs, q.CodeRules.Names,
+	`, q.AssignmentID, position, q.Title, q.Description, q.Languages, q.CodeRules.Constructs, q.CodeRules.Names,
 	).Scan(&q.ID, &q.Position)
 	if err != nil {
 		return Question{}, fmt.Errorf("create question: %w", err)
@@ -90,9 +90,10 @@ func insertQuestion(ctx context.Context, tx pgx.Tx, q Question, position int) (Q
 }
 
 // CreateQuestion adds a question after the last one of the assignment, with its resource limit, in one
-// transaction. The assignment row is locked so two lecturers cannot both take the same position.
-func (s *Store) CreateQuestion(ctx context.Context, assignmentID int64, title, description, lang string, rules CodeRules, limit ResourceLimit, actorID int64) (Question, error) {
-	if err := CheckRulesForLanguage(lang, rules); err != nil {
+// transaction. The assignment row is locked so two lecturers cannot both take the same position. The
+// languages must be a normalized, non-empty list (language.Normalize).
+func (s *Store) CreateQuestion(ctx context.Context, assignmentID int64, title, description string, languages []string, rules CodeRules, limit ResourceLimit, actorID int64) (Question, error) {
+	if err := CheckRulesForLanguages(languages, rules); err != nil {
 		return Question{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -110,7 +111,7 @@ func (s *Store) CreateQuestion(ctx context.Context, assignmentID int64, title, d
 		return Question{}, fmt.Errorf("next question position: %w", err)
 	}
 	question, err := insertQuestion(ctx, tx, Question{
-		AssignmentID: assignmentID, Title: title, Description: description, Language: lang, CodeRules: rules,
+		AssignmentID: assignmentID, Title: title, Description: description, Languages: languages, CodeRules: rules,
 	}, next)
 	if err != nil {
 		return Question{}, err
@@ -120,33 +121,35 @@ func (s *Store) CreateQuestion(ctx context.Context, assignmentID int64, title, d
 		return Question{}, err
 	}
 	if err := audit.Record(ctx, tx, actorID, audit.EventQuestionCreated, map[string]any{
-		"assignment_id": assignmentID, "question_id": question.ID, "position": next, "title": title, "language": lang,
+		"assignment_id": assignmentID, "question_id": question.ID, "position": next, "title": title, "languages": languages,
 	}, 0); err != nil {
 		return Question{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Question{}, fmt.Errorf("commit create question: %w", err)
 	}
-	question.Title, question.Description, question.Language, question.CodeRules = title, description, lang, rules
+	question.Title, question.Description, question.Languages, question.CodeRules = title, description, languages, rules
 	return question, nil
 }
 
-// UpdateQuestion changes the title, description, language and code rules of a question. A nil language
-// or rules keeps the current one. The language can change only while the question has no submission
-// (ErrLanguageLocked): a submission is a source file in the language the question had when it was made.
-// Code rules exist for Python only (ErrCodeRulesNotSupported). It returns false when the question does not
-// exist or is deleted.
-func (s *Store) UpdateQuestion(ctx context.Context, questionID int64, title, description string, lang *string, rules *CodeRules, actorID int64) (bool, error) {
+// UpdateQuestion changes the title, description, languages and code rules of a question. A nil languages or
+// rules keeps the current ones. Removing a language only stops new submissions in it: every submission
+// keeps the language it was made in, and the grader runs that one. Code rules exist for Python alone
+// (ErrCodeRulesNotSupported). It returns false when the question does not exist or is deleted.
+//
+// The question row is locked first. A submission takes a shared lock on it when it is created, so a
+// submission in a language that is being removed cannot slip in between the check and the update.
+func (s *Store) UpdateQuestion(ctx context.Context, questionID int64, title, description string, languages []string, rules *CodeRules, actorID int64) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("begin update question: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	var current string
+	var current []string
 	var stored CodeRules
 	err = tx.QueryRow(ctx, `
-		SELECT language, forbidden_constructs, forbidden_names FROM questions
+		SELECT languages, forbidden_constructs, forbidden_names FROM questions
 		WHERE id = $1 AND NOT is_deleted FOR UPDATE
 	`, questionID).Scan(&current, &stored.Constructs, &stored.Names)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -157,24 +160,15 @@ func (s *Store) UpdateQuestion(ctx context.Context, questionID int64, title, des
 	}
 
 	next := current
-	if lang != nil {
-		next = *lang
+	if languages != nil {
+		next = languages
 	}
 	effective := stored
 	if rules != nil {
 		effective = *rules
 	}
-	if err := CheckRulesForLanguage(next, effective); err != nil {
+	if err := CheckRulesForLanguages(next, effective); err != nil {
 		return false, err
-	}
-	if next != current {
-		var used bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM submissions WHERE question_id = $1)`, questionID).Scan(&used); err != nil {
-			return false, fmt.Errorf("check question submissions: %w", err)
-		}
-		if used {
-			return false, ErrLanguageLocked
-		}
 	}
 
 	var constructs, names []string // nil is NULL, which COALESCE turns into "keep"
@@ -183,7 +177,7 @@ func (s *Store) UpdateQuestion(ctx context.Context, questionID int64, title, des
 	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE questions
-		SET title = $2, description = $3, language = $4,
+		SET title = $2, description = $3, languages = $4,
 			forbidden_constructs = COALESCE($5::text[], forbidden_constructs),
 			forbidden_names = COALESCE($6::text[], forbidden_names),
 			updated_at = now()
@@ -192,7 +186,7 @@ func (s *Store) UpdateQuestion(ctx context.Context, questionID int64, title, des
 		return false, fmt.Errorf("update question: %w", err)
 	}
 	if err := audit.Record(ctx, tx, actorID, audit.EventQuestionUpdated, map[string]any{
-		"question_id": questionID, "title": title, "language": next, "code_rules_changed": rules != nil,
+		"question_id": questionID, "title": title, "languages": next, "code_rules_changed": rules != nil,
 	}, 0); err != nil {
 		return false, err
 	}

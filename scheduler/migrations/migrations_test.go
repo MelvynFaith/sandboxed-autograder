@@ -197,6 +197,25 @@ func TestUpRejectsOtherAddresses(t *testing.T) {
 
 // seed inserts one complete, valid graph. The constraint tests refer to its rows by id: a fresh
 // schema numbers the first row of every table 1, and the student is user 2.
+// submissionSeed inserts the one submission of seed. From migration 000012 on a submission names its
+// language, so the insert depends on the version the schema is at.
+func submissionSeed(t *testing.T, conn *pgx.Conn) string {
+	t.Helper()
+	var hasLanguage bool
+	if err := conn.QueryRow(context.Background(), `
+		SELECT EXISTS (SELECT 1 FROM information_schema.columns
+			WHERE table_schema = current_schema() AND table_name = 'submissions' AND column_name = 'language')
+	`).Scan(&hasLanguage); err != nil {
+		t.Fatal(err)
+	}
+	if hasLanguage {
+		return `INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, language)
+			VALUES (2, 1, 1, 'f0', 'main.py', 10, 'python')`
+	}
+	return `INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+			VALUES (2, 1, 1, 'f0', 'main.py', 10)`
+}
+
 func seed(t *testing.T, conn *pgx.Conn) {
 	t.Helper()
 	stmts := []string{
@@ -212,8 +231,7 @@ func seed(t *testing.T, conn *pgx.Conn) {
 			max_output_bytes, tmpfs_size_mb) VALUES (1, 2000, 64, 5, 5, 1048576, 32)`,
 		`INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode)
 			VALUES (1, 'tc_01', '', '', 20, 'EXACT')`,
-		`INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
-			VALUES (2, 1, 1, 'f0', 'main.py', 10)`,
+		submissionSeed(t, conn),
 		`INSERT INTO results (submission_id, testcase_id, status, exec_time_ms, memory_kb, memory_source, score)
 			VALUES (1, 1, 'PASSED', 5, 1024, 'CGROUP_PEAK', 20)`,
 		`INSERT INTO audit_logs (user_id, submission_id, event_type, syscall_nr) VALUES (2, 1, 'SANDBOX_VIOLATION', 41)`,
@@ -277,8 +295,8 @@ func TestConstraints(t *testing.T) {
 			`DELETE FROM courses WHERE id = 1`,
 			restrictViolation},
 		{"a submission needs an existing user",
-			`INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
-				VALUES (999, 1, 1, 'f1', 'main.py', 10)`,
+			`INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes, language)
+				VALUES (999, 1, 1, 'f1', 'main.py', 10, 'python')`,
 			foreignKeyViolation},
 		{"submission status is one of the five",
 			`UPDATE submissions SET status = 'DONE' WHERE id = 1`,
@@ -289,11 +307,23 @@ func TestConstraints(t *testing.T) {
 		{"total_score and max_score are set together",
 			`UPDATE submissions SET total_score = 20 WHERE id = 1`,
 			checkViolation},
-		{"a question has a known language",
-			`UPDATE questions SET language = 'cobol' WHERE id = 1`,
+		{"a question has known languages",
+			`UPDATE questions SET languages = ARRAY['cobol'] WHERE id = 1`,
 			checkViolation},
-		{"a question has a language",
-			`UPDATE questions SET language = NULL WHERE id = 1`,
+		{"a question allows at least one language",
+			`UPDATE questions SET languages = '{}' WHERE id = 1`,
+			checkViolation},
+		{"a question's languages are not NULL",
+			`UPDATE questions SET languages = NULL WHERE id = 1`,
+			notNullViolation},
+		{"code rules need python to be the only language",
+			`UPDATE questions SET languages = ARRAY['python', 'javascript'], forbidden_constructs = ARRAY['for'] WHERE id = 1`,
+			checkViolation},
+		{"a submission has a known language",
+			`UPDATE submissions SET language = 'cobol' WHERE id = 1`,
+			checkViolation},
+		{"a submission has a language",
+			`UPDATE submissions SET language = NULL WHERE id = 1`,
 			notNullViolation},
 		{"a question cannot forbid an unknown construct",
 			`UPDATE questions SET forbidden_constructs = ARRAY['for', 'goto'] WHERE id = 1`,
@@ -351,8 +381,8 @@ func TestConstraints(t *testing.T) {
 // before migration 000005 rewrites it as FAILED instead of failing on the narrower CHECK.
 func TestCodeRulesDown(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
@@ -381,8 +411,8 @@ func TestCodeRulesDown(t *testing.T) {
 // rather than deleting it or relabelling it, and works once only Python ones are left.
 func TestLanguageDown(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
@@ -430,8 +460,8 @@ func TestLanguageDown(t *testing.T) {
 // migration 000007 stops while a TypeScript assignment exists, and that it then rewrites COMPILE_ERROR as FAILED.
 func TestTypeScriptDown(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
@@ -480,8 +510,8 @@ func TestTypeScriptDown(t *testing.T) {
 // not graded (it would silently become graded) and works once none is.
 func TestAssignmentKind(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
@@ -552,8 +582,8 @@ func TestAssignmentKind(t *testing.T) {
 // stops while an account is disabled (dropping the column would enable it again), and works once none is.
 func TestUserDisabledDown(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
@@ -594,8 +624,8 @@ func TestUserDisabledDown(t *testing.T) {
 // migration 000008 stops while an account still has a one-time password, and works once none does.
 func TestMustChangePasswordDown(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
@@ -696,7 +726,7 @@ func TestQuestionsBackfill(t *testing.T) {
 		}
 	}
 
-	if err := m.Up(); err != nil {
+	if err := m.Migrate(11); err != nil {
 		t.Fatalf("up to 000011: %v", err)
 	}
 	var title, description, language string
@@ -729,8 +759,8 @@ func TestQuestionsBackfill(t *testing.T) {
 // question, and works once each assignment has one.
 func TestQuestionsDown(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
@@ -757,5 +787,73 @@ func TestQuestionsDown(t *testing.T) {
 	var language string
 	if err := conn.QueryRow(ctx, `SELECT language FROM assignments WHERE id = 1`).Scan(&language); err != nil || language != "python" {
 		t.Fatalf("the language is folded back: %q, %v; want python", language, err)
+	}
+}
+
+// TestQuestionLanguagesBackfill checks that migration 000012 turns each question's language into a list of
+// one and gives each submission the language of its question.
+func TestQuestionLanguagesBackfill(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Migrate(11); err != nil {
+		t.Fatalf("migrate to 000011: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+	if _, err := conn.Exec(ctx, `UPDATE questions SET language = 'javascript' WHERE id = 1`); err != nil {
+		t.Fatalf("javascript question: %v", err)
+	}
+
+	if err := m.Up(); err != nil {
+		t.Fatalf("up to 000012: %v", err)
+	}
+	var languages []string
+	if err := conn.QueryRow(ctx, `SELECT languages FROM questions WHERE id = 1`).Scan(&languages); err != nil ||
+		len(languages) != 1 || languages[0] != "javascript" {
+		t.Fatalf("languages of question 1 = %v, %v; want [javascript]", languages, err)
+	}
+	var lang string
+	if err := conn.QueryRow(ctx, `SELECT language FROM submissions WHERE id = 1`).Scan(&lang); err != nil || lang != "javascript" {
+		t.Fatalf("language of submission 1 = %q, %v; want javascript", lang, err)
+	}
+}
+
+// TestQuestionLanguagesDown checks that going back before 000012 stops while a question allows more than
+// one language, and works once each question allows one.
+func TestQuestionLanguagesDown(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Up(); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+	if _, err := conn.Exec(ctx, `UPDATE questions SET languages = ARRAY['python', 'javascript'] WHERE id = 1`); err != nil {
+		t.Fatalf("two languages: %v", err)
+	}
+
+	err := m.Steps(-1)
+	if err == nil || !strings.Contains(err.Error(), "allow more than one language") {
+		t.Fatalf("down with two languages: %v, want the refusal", err)
+	}
+	if v, dirty, err := m.Version(); err != nil || !dirty {
+		t.Fatalf("version %d dirty %t, %v; want dirty", v, dirty, err)
+	}
+	if err := m.Force(12); err != nil {
+		t.Fatalf("force: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `UPDATE questions SET languages = ARRAY['python'] WHERE id = 1`); err != nil {
+		t.Fatalf("one language: %v", err)
+	}
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down once each question allows one language: %v", err)
+	}
+	var lang string
+	if err := conn.QueryRow(ctx, `SELECT language FROM questions WHERE id = 1`).Scan(&lang); err != nil || lang != "python" {
+		t.Fatalf("the language is folded back: %q, %v; want python", lang, err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT language FROM submissions`); err == nil {
+		t.Fatal("the submission language column survives the down migration")
+	}
+	if _, err := conn.Exec(ctx, `SELECT languages FROM questions`); err == nil {
+		t.Fatal("the languages column survives the down migration")
 	}
 }
