@@ -1,3 +1,4 @@
+import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
 import { readCodeRules } from './codeRules.js'
 import { readLanguage } from './languages.js'
 import { apiRequest, throwApiError } from './client.js'
@@ -23,10 +24,7 @@ function readAssignment(payload) {
     (typeof payload.course_id !== 'string' && typeof payload.course_id !== 'number') ||
     typeof payload.title !== 'string' ||
     typeof payload.description !== 'string' ||
-    typeof payload.deadline_at !== 'string' ||
-    !Number.isFinite(Date.parse(payload.deadline_at)) ||
-    typeof payload.late_until_at !== 'string' ||
-    !Number.isFinite(Date.parse(payload.late_until_at))
+    !hasValidSchedule(payload)
   ) {
     throw new Error('Respons assignment tidak sesuai format yang diharapkan.')
   }
@@ -36,8 +34,7 @@ function readAssignment(payload) {
     courseId: String(payload.course_id),
     title: payload.title,
     description: payload.description,
-    deadlineAt: payload.deadline_at,
-    lateUntilAt: payload.late_until_at,
+    ...readSchedule(payload),
     codeRules: readCodeRules(payload.code_rules),
     language: readLanguage(payload.language),
   }

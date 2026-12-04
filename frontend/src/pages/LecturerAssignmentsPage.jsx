@@ -5,7 +5,9 @@ import { getAssignments } from '../api/assignments.js'
 import { getCourses } from '../api/courses.js'
 import { deleteLecturerAssignment } from '../api/lecturerAssignments.js'
 import ConfirmDeleteDialog from '../components/ConfirmDeleteDialog.jsx'
+import DeadlineTime from '../components/DeadlineTime.jsx'
 import FormFeedback from '../components/FormFeedback.jsx'
+import KindBadge from '../components/KindBadge.jsx'
 import { dateFormatter } from '../components/submissionLabels.js'
 import { useFeedback } from './lecturer/useFeedback.js'
 
@@ -138,17 +140,18 @@ function LecturerAssignmentsPage() {
                   <tbody className="divide-y divide-line">
                     {assignments.map((assignment) => (
                       <tr className="align-top" key={assignment.id}>
-                        <th className="px-4 py-3 font-medium" scope="row">{assignment.title}</th>
+                        <th className="px-4 py-3 font-medium" scope="row">
+                          {assignment.title}
+                          <span className="mt-1 flex"><KindBadge assignment={assignment} /></span>
+                        </th>
                         <td className="px-4 py-3">{languages[assignment.language]?.label}</td>
                         <td className="px-4 py-3">
-                          <time dateTime={assignment.deadlineAt}>
-                            {dateFormatter.format(new Date(assignment.deadlineAt))}
-                          </time>
+                          <DeadlineTime formatter={dateFormatter} value={assignment.deadlineAt} />
                         </td>
                         <td className="px-4 py-3">
-                          <time dateTime={assignment.lateUntilAt}>
-                            {dateFormatter.format(new Date(assignment.lateUntilAt))}
-                          </time>
+                          {assignment.lateUntilAt && (
+                            <DeadlineTime formatter={dateFormatter} value={assignment.lateUntilAt} />
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-2">

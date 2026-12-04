@@ -1,3 +1,4 @@
+import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
 import { readLanguage } from './languages.js'
 
@@ -129,10 +130,7 @@ function readAssignments(payload) {
               typeof assignment.course_id !== 'number') ||
             typeof assignment.title !== 'string' ||
             typeof assignment.description !== 'string' ||
-            typeof assignment.deadline_at !== 'string' ||
-            !Number.isFinite(Date.parse(assignment.deadline_at)) ||
-            typeof assignment.late_until_at !== 'string' ||
-            !Number.isFinite(Date.parse(assignment.late_until_at)),
+            !hasValidSchedule(assignment),
         )
       ) {
         throw new Error('Respons daftar assignment tidak sesuai format yang diharapkan.')
@@ -143,8 +141,7 @@ function readAssignments(payload) {
         courseId: String(assignment.course_id),
         title: assignment.title,
         description: assignment.description,
-        deadlineAt: assignment.deadline_at,
-        lateUntilAt: assignment.late_until_at,
+        ...readSchedule(assignment),
         language: readLanguage(assignment.language),
       }))
     },

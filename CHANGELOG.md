@@ -143,6 +143,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   dumps to a group-readable directory when it exists, and `infra/offsite-pull.sh`, run on the
   administrator's computer, pulls them over ssh into a git-ignored folder, checks them, and warns
   when the newest dump is over 36 hours old.
+- Practice assignments and pre-tests (migration 000010, `assignments.kind`, `max_attempts`): an assignment is `GRADED` (every existing one), `PRACTICE` (latihan: not graded, any number of attempts) or `PRETEST` (not graded, at most `max_attempts` per student, whatever the administrator's per-assignment quota is). A practice assignment or a pre-test may have no deadline and is then always open; a graded one still needs both. The lecturer form has a "Jenis" section, and the assignment lists and pages say when an assignment is not graded. `deadline_at` and `late_until_at` are null together for an assignment that is always open.
 
 ### Fixed
 

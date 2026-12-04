@@ -862,6 +862,8 @@ paths:
         javascript, .ts for typescript); another extension returns 400 invalid_file and the message names the right one.
         If a lecturer changes the language while the upload is in flight the answer is 409 language_changed.
         A submission after deadline_at and at or before late_until_at is accepted with is_late=true.
+        An assignment without deadlines is always open. A PRACTICE assignment has no per-assignment quota;
+        a PRETEST refuses an attempt past max_attempts with 429 rate_limit_exceeded.
         A request from a non-student role or for an assignment the caller cannot submit to returns
         404. Rate-limit rejections identify the violated rule in the error message.
       requestBody:
@@ -2046,7 +2048,7 @@ components:
           type: boolean
     CourseAssignment:
       type: object
-      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules, language]
+      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, code_rules, language]
       properties:
         id:
           type: integer
@@ -2058,12 +2060,19 @@ components:
           type: string
         description:
           type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
         deadline_at:
-          type: string
+          type: [string, 'null']
           format: date-time
+          description: Null for a practice assignment or a pre-test that is always open.
         late_until_at:
-          type: string
+          type: [string, 'null']
           format: date-time
+          description: Null together with deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          description: Attempts a student has on a PRETEST; null for every other kind.
         code_rules:
           $ref: '#/components/schemas/CodeRules'
         language:
@@ -2274,7 +2283,7 @@ components:
             pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
     Assignment:
       type: object
-      required: [id, course_id, title, description, deadline_at, late_until_at, code_rules, language]
+      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, code_rules, language]
       properties:
         id:
           type: integer
@@ -2286,16 +2295,30 @@ components:
           type: string
         description:
           type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
         deadline_at:
-          type: string
+          type: [string, 'null']
           format: date-time
+          description: Null for a practice assignment or a pre-test that is always open.
         late_until_at:
-          type: string
+          type: [string, 'null']
           format: date-time
+          description: Null together with deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          description: Attempts a student has on a PRETEST; null for every other kind.
         code_rules:
           $ref: '#/components/schemas/CodeRules'
         language:
           $ref: '#/components/schemas/Language'
+    AssignmentKind:
+      type: string
+      enum: [GRADED, PRACTICE, PRETEST]
+      description: |
+        What the assignment is for. Only GRADED counts toward the grade. A PRACTICE assignment (latihan)
+        takes any number of attempts and may have no deadline. A PRETEST takes at most max_attempts
+        submissions per student and may have no deadline.
     AssignmentPage:
       type: object
       required: [items, page, page_size, has_next]
@@ -2313,20 +2336,29 @@ components:
     AssignmentCreateRequest:
       type: object
       additionalProperties: false
-      required: [title, deadline_at, late_until_at, resource_limit]
+      required: [title, resource_limit]
       properties:
         title:
           type: string
           minLength: 1
         description:
           type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
+          description: Optional; GRADED when absent.
         deadline_at:
-          type: string
+          type: [string, 'null']
           format: date-time
+          description: Required for GRADED. Both deadline_at and late_until_at are given or both are left out; an assignment without them is always open (PRACTICE and PRETEST only).
         late_until_at:
-          type: string
+          type: [string, 'null']
           format: date-time
           description: Must be equal to or later than deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000
+          description: Required for PRETEST and refused for the other kinds. It counts toward the limit whatever the administrator's per-assignment quota is.
         code_rules:
           $ref: '#/components/schemas/CodeRules'
           description: Optional. A create without it has no rule.
@@ -2338,20 +2370,29 @@ components:
     AssignmentUpdateRequest:
       type: object
       additionalProperties: false
-      required: [title, deadline_at, late_until_at]
+      required: [title]
       properties:
         title:
           type: string
           minLength: 1
         description:
           type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
+          description: Optional. Without it the kind and max_attempts stay as they are; with it both are replaced.
         deadline_at:
-          type: string
+          type: [string, 'null']
           format: date-time
+          description: Required for GRADED. Both deadline_at and late_until_at are given or both are left out; an assignment without them is always open (PRACTICE and PRETEST only).
         late_until_at:
-          type: string
+          type: [string, 'null']
           format: date-time
           description: Must be equal to or later than deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000
+          description: Required for PRETEST and refused for the other kinds. It counts toward the limit whatever the administrator's per-assignment quota is.
         code_rules:
           $ref: '#/components/schemas/CodeRules'
           description: Optional. Without it the rules stay as they are; with it they are replaced, and empty lists clear them.

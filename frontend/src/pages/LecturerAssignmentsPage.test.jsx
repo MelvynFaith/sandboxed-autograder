@@ -58,18 +58,20 @@ function setUser(role = 'dosen') {
   )
 }
 
-async function fillAssignmentForm() {
+async function fillAssignmentForm({ deadlines = true } = {}) {
   await screen.findByLabelText('Judul')
   fireEvent.change(screen.getByLabelText('Judul'), { target: { value: 'Latihan Algoritma' } })
   fireEvent.change(screen.getByLabelText('Deskripsi'), {
     target: { value: 'Latihan dasar' },
   })
-  fireEvent.change(screen.getByLabelText('Deadline'), {
-    target: { value: '2026-10-12T23:59' },
-  })
-  fireEvent.change(screen.getByLabelText('Batas akhir keterlambatan'), {
-    target: { value: '2026-10-13T23:59' },
-  })
+  if (deadlines) {
+    fireEvent.change(screen.getByLabelText('Deadline'), {
+      target: { value: '2026-10-12T23:59' },
+    })
+    fireEvent.change(screen.getByLabelText('Batas akhir keterlambatan'), {
+      target: { value: '2026-10-13T23:59' },
+    })
+  }
   fireEvent.change(screen.getByLabelText('Batas waktu CPU (ms)'), {
     target: { value: '1000' },
   })
@@ -142,6 +144,47 @@ afterEach(() => {
 })
 
 describe('lecturer assignment pages', () => {
+  it('creates a practice assignment that is always open and not graded', async () => {
+    setUser()
+    render(<App />)
+    await screen.findByLabelText('Judul')
+    // A graded assignment has to have deadlines: there is no way to leave them out.
+    expect(screen.queryByLabelText('Tanpa deadline (selalu dibuka)')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /Latihan/ }))
+    expect(screen.getByLabelText('Tanpa deadline (selalu dibuka)')).toBeChecked()
+    expect(screen.queryByLabelText('Deadline')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Jumlah percobaan per mahasiswa')).not.toBeInTheDocument()
+    await fillAssignmentForm({ deadlines: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+
+    await waitFor(() => expect(createLecturerAssignment).toHaveBeenCalledTimes(1))
+    const [, payload] = createLecturerAssignment.mock.calls[0]
+    expect(payload).toMatchObject({ kind: 'PRACTICE', deadline_at: null, late_until_at: null })
+    expect(payload).not.toHaveProperty('max_attempts')
+  })
+
+  it('needs an attempt limit for a pre-test and sends it with the deadlines', async () => {
+    setUser()
+    render(<App />)
+    await screen.findByLabelText('Judul')
+    fireEvent.click(screen.getByRole('radio', { name: /Pre-test/ }))
+    // The lecturer chooses to give it deadlines after all.
+    fireEvent.click(screen.getByLabelText('Tanpa deadline (selalu dibuka)'))
+    await fillAssignmentForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+    expect(createLecturerAssignment).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText(/Jumlah percobaan per mahasiswa/), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
+    await waitFor(() => expect(createLecturerAssignment).toHaveBeenCalledTimes(1))
+    expect(createLecturerAssignment.mock.calls[0][1]).toMatchObject({
+      kind: 'PRETEST',
+      max_attempts: 3,
+      deadline_at: deadlineAt,
+      late_until_at: lateUntilAt,
+    })
+  })
+
   it('creates an assignment together with its resource limits', async () => {
     setUser()
     render(<App />)
@@ -155,6 +198,7 @@ describe('lecturer assignment pages', () => {
         title: 'Latihan Algoritma',
         description: 'Latihan dasar',
         deadline_at: deadlineAt,
+        kind: 'GRADED',
         late_until_at: lateUntilAt,
         code_rules: { constructs: [], names: [] },
         language: 'python',
@@ -445,6 +489,7 @@ describe('lecturer assignment pages', () => {
       title: 'Latihan Algoritma',
       description: 'Latihan dasar',
       deadline_at: deadlineAt,
+      kind: 'GRADED',
       late_until_at: lateUntilAt,
       code_rules: { constructs: [], names: [] },
       language: 'python',
