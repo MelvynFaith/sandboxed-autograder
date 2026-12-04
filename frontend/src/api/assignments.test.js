@@ -38,6 +38,8 @@ describe('getAssignments', () => {
         description: 'Deskripsi',
         deadlineAt: '2026-10-12T16:59:00Z',
         lateUntilAt: '2026-10-13T16:59:00Z',
+        kind: 'GRADED',
+        maxAttempts: null,
         codeRules: { constructs: [], names: [] },
         language: 'python',
       },
@@ -96,6 +98,8 @@ describe('getAssignment', () => {
       description: '# Soal',
       deadlineAt: '2026-10-12T16:59:00Z',
       lateUntilAt: '2026-10-13T16:59:00Z',
+      kind: 'GRADED',
+      maxAttempts: null,
       codeRules: { constructs: [], names: [] },
       language: 'python',
     })

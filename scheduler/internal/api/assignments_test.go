@@ -333,10 +333,10 @@ func TestCreateAssignmentRollsBackWhenResourceLimitInsertFails(t *testing.T) {
 		t.Fatalf("create course = %d, %#v", courseResponse.StatusCode, course)
 	}
 	courseID := int64Field(t, course, "id")
+	deadline, lateUntil := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC), time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
 	_, err := courses.NewStore(env.pool).CreateAssignment(
 		t.Context(), courseID, "Invalid resource limit", "",
-		time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC),
-		time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC),
+		courses.Schedule{Kind: courses.KindGraded, DeadlineAt: &deadline, LateUntilAt: &lateUntil},
 		courses.CodeRules{},
 		"python",
 		courses.ResourceLimit{

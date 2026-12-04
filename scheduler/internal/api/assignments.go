@@ -26,6 +26,17 @@ func (a *API) createAssignment(w http.ResponseWriter, r *http.Request, user auth
 	if !ok {
 		return
 	}
+	kind := courses.KindGraded
+	if request.Kind != nil {
+		kind = *request.Kind
+	}
+	schedule := courses.Schedule{
+		Kind: kind, DeadlineAt: request.DeadlineAt, LateUntilAt: request.LateUntilAt, MaxAttempts: request.MaxAttempts,
+	}
+	if err := schedule.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_assignment", scheduleMessage)
+		return
+	}
 	if request.ResourceLimit == nil || !request.ResourceLimit.valid() {
 		writeError(w, http.StatusBadRequest, "invalid_request", "resource_limit wajib diisi dengan batas sumber daya yang valid.")
 		return
@@ -39,7 +50,7 @@ func (a *API) createAssignment(w http.ResponseWriter, r *http.Request, user auth
 		lang = *request.Language
 	}
 	assignment, err := a.courses.CreateAssignment(
-		r.Context(), courseID, request.Title, request.Description, request.DeadlineAt, request.LateUntilAt,
+		r.Context(), courseID, request.Title, request.Description, schedule,
 		rules, lang, courses.ResourceLimit{
 			CPUTimeMS: request.ResourceLimit.CPUTimeMS, MemoryMB: request.ResourceLimit.MemoryMB,
 			MaxProcesses: request.ResourceLimit.MaxProcesses,
@@ -107,8 +118,29 @@ func (a *API) updateAssignment(w http.ResponseWriter, r *http.Request, user auth
 	if !ok {
 		return
 	}
+	// A request without "kind" keeps the kind and the attempt limit the assignment has; one with "kind"
+	// sets both, so a limit that no longer fits the kind is dropped by leaving it out.
+	schedule := courses.Schedule{DeadlineAt: request.DeadlineAt, LateUntilAt: request.LateUntilAt}
+	if request.Kind != nil {
+		schedule.Kind, schedule.MaxAttempts = *request.Kind, request.MaxAttempts
+	} else {
+		current, err := a.courses.AssignmentByID(r.Context(), assignmentID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
+			return
+		}
+		if err != nil {
+			internalError(w, "get assignment to update", err)
+			return
+		}
+		schedule.Kind, schedule.MaxAttempts = current.Kind, current.MaxAttempts
+	}
+	if err := schedule.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_assignment", scheduleMessage)
+		return
+	}
 	updated, err := a.courses.UpdateAssignment(
-		r.Context(), assignmentID, request.Title, request.Description, request.DeadlineAt, request.LateUntilAt,
+		r.Context(), assignmentID, request.Title, request.Description, schedule,
 		request.CodeRules, request.Language, user.ID,
 	)
 	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
@@ -329,10 +361,14 @@ func (a *API) deleteTestCase(w http.ResponseWriter, r *http.Request, user auth.U
 }
 
 type assignmentRequest struct {
-	Title         string
-	Description   string
-	DeadlineAt    time.Time
-	LateUntilAt   time.Time
+	Title       string
+	Description string
+	// Kind and MaxAttempts are nil when the request does not mention them (see updateAssignment).
+	Kind        *string
+	MaxAttempts *int
+	// DeadlineAt and LateUntilAt are nil for an assignment that is always open.
+	DeadlineAt    *time.Time
+	LateUntilAt   *time.Time
 	ResourceLimit *resourceLimitRequest
 	// CodeRules is nil when the request does not mention them, which an update reads as "keep".
 	CodeRules *courses.CodeRules
@@ -345,8 +381,10 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 	var payload struct {
 		Title         string                `json:"title"`
 		Description   string                `json:"description"`
-		DeadlineAt    string                `json:"deadline_at"`
-		LateUntilAt   string                `json:"late_until_at"`
+		Kind          *string               `json:"kind"`
+		MaxAttempts   *int                  `json:"max_attempts"`
+		DeadlineAt    *string               `json:"deadline_at"`
+		LateUntilAt   *string               `json:"late_until_at"`
 		ResourceLimit *resourceLimitRequest `json:"resource_limit"`
 		CodeRules     *courses.CodeRules    `json:"code_rules"`
 		Language      *string               `json:"language"`
@@ -355,12 +393,11 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 		return assignmentRequest{}, false
 	}
 	payload.Title = strings.TrimSpace(payload.Title)
-	deadlineAt, deadlineErr := time.Parse(time.RFC3339, payload.DeadlineAt)
-	lateUntilAt, lateUntilErr := time.Parse(time.RFC3339, payload.LateUntilAt)
+	deadlineAt, deadlineOK := parseOptionalTime(payload.DeadlineAt)
+	lateUntilAt, lateUntilOK := parseOptionalTime(payload.LateUntilAt)
 	if payload.Title == "" || strings.ContainsRune(payload.Title, '\x00') ||
-		strings.ContainsRune(payload.Description, '\x00') || deadlineErr != nil ||
-		lateUntilErr != nil || lateUntilAt.Before(deadlineAt) {
-		writeError(w, http.StatusBadRequest, "invalid_assignment", "Judul wajib diisi; deadline harus berupa waktu RFC3339 dan late_until_at harus sama dengan atau setelah deadline_at.")
+		strings.ContainsRune(payload.Description, '\x00') || !deadlineOK || !lateUntilOK {
+		writeError(w, http.StatusBadRequest, "invalid_assignment", "Judul wajib diisi; deadline_at dan late_until_at harus berupa waktu RFC3339 atau kosong.")
 		return assignmentRequest{}, false
 	}
 	if payload.Language != nil && !language.Valid(*payload.Language) {
@@ -378,10 +415,29 @@ func decodeAssignmentRequest(w http.ResponseWriter, r *http.Request) (assignment
 	}
 	return assignmentRequest{
 		Title: payload.Title, Description: payload.Description,
+		Kind: payload.Kind, MaxAttempts: payload.MaxAttempts,
 		DeadlineAt: deadlineAt, LateUntilAt: lateUntilAt, ResourceLimit: payload.ResourceLimit,
 		CodeRules: rules, Language: payload.Language,
 	}, true
 }
+
+// parseOptionalTime reads an RFC3339 time. A missing or empty value is nil and fine; a value that is
+// not a time is not ok.
+func parseOptionalTime(value *string) (*time.Time, bool) {
+	if value == nil || *value == "" {
+		return nil, true
+	}
+	parsed, err := time.Parse(time.RFC3339, *value)
+	if err != nil {
+		return nil, false
+	}
+	return &parsed, true
+}
+
+// scheduleMessage states the rules that courses.Schedule.Validate enforces.
+const scheduleMessage = "kind harus GRADED, PRACTICE atau PRETEST. Assignment GRADED wajib punya deadline_at dan late_until_at. " +
+	"deadline_at dan late_until_at diisi bersamaan, dan late_until_at tidak boleh sebelum deadline_at. " +
+	"max_attempts (1 sampai 1000) wajib untuk PRETEST dan tidak boleh ada pada jenis lain."
 
 // codeRulesLanguageMessage explains why code rules were refused for an assignment that is not Python.
 const codeRulesLanguageMessage = "Aturan kode hanya tersedia untuk assignment Python; kosongkan code_rules atau pilih bahasa Python."

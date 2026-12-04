@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 // The two deadlines of FR-04: before deadline_at a submission is on time, until late_until_at it is
 // accepted and marked late, after that it is refused. The server decides; this only labels it.
 export function submissionWindow(assignment, now) {
-  if (now <= Date.parse(assignment.deadlineAt)) {
+  // An assignment without deadlines (a practice assignment or a pre-test) is always open.
+  if (!assignment.deadlineAt || now <= Date.parse(assignment.deadlineAt)) {
     return 'open'
   }
   if (now <= Date.parse(assignment.lateUntilAt)) {

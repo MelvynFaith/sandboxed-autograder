@@ -358,8 +358,8 @@ func TestCodeRulesDown(t *testing.T) {
 		t.Fatalf("RULE_VIOLATION is rejected: %v", err)
 	}
 
-	if err := m.Steps(-5); err != nil { // 000009, 000008, 000007, 000006, then 000005
-		t.Fatalf("down five steps: %v", err)
+	if err := m.Steps(-6); err != nil { // 000010, 000009, 000008, 000007, 000006, then 000005
+		t.Fatalf("down six steps: %v", err)
 	}
 	var status string
 	if err := conn.QueryRow(ctx, `SELECT status FROM results WHERE id = 1`).Scan(&status); err != nil || status != "FAILED" {
@@ -389,8 +389,8 @@ func TestLanguageDown(t *testing.T) {
 	}
 
 	// golang-migrate reports the server's message as text, not as a *pgconn.PgError.
-	if err := m.Steps(-3); err != nil { // 000009, 000008 and 000007 have nothing to refuse here
-		t.Fatalf("down 000009, 000008 and 000007: %v", err)
+	if err := m.Steps(-4); err != nil { // 000010, 000009, 000008 and 000007 have nothing to refuse here
+		t.Fatalf("down 000010, 000009, 000008 and 000007: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "assignment(s) are not Python") {
@@ -436,8 +436,8 @@ func TestTypeScriptDown(t *testing.T) {
 		t.Fatalf("COMPILE_ERROR is rejected: %v", err)
 	}
 
-	if err := m.Steps(-2); err != nil { // 000009 and 000008 have nothing to refuse here
-		t.Fatalf("down 000009 and 000008: %v", err)
+	if err := m.Steps(-3); err != nil { // 000010, 000009 and 000008 have nothing to refuse here
+		t.Fatalf("down 000010, 000009 and 000008: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "assignment(s) are TypeScript") {
@@ -469,6 +469,78 @@ func TestTypeScriptDown(t *testing.T) {
 	}
 }
 
+// TestAssignmentKind checks what migration 000010 allows, and that going back stops while an assignment is
+// not graded (it would silently become graded) and works once none is.
+func TestAssignmentKind(t *testing.T) {
+	m, conn := newMigrator(t)
+	if err := m.Up(); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	seed(t, conn)
+	ctx := context.Background()
+
+	var kind string
+	var attempts *int
+	if err := conn.QueryRow(ctx, `SELECT kind, max_attempts FROM assignments WHERE id = 1`).Scan(&kind, &attempts); err != nil ||
+		kind != "GRADED" || attempts != nil {
+		t.Fatalf("existing assignment = %q, %v, %v; want GRADED without attempts", kind, attempts, err)
+	}
+	insert := func(kindValue, deadline, lateUntil, maxAttempts string) error {
+		_, err := conn.Exec(ctx, `
+			INSERT INTO assignments (course_id, title, kind, deadline_at, late_until_at, max_attempts)
+			VALUES (1, 'x', $1, NULLIF($2, '')::timestamptz, NULLIF($3, '')::timestamptz, NULLIF($4, '')::integer)`,
+			kindValue, deadline, lateUntil, maxAttempts)
+		return err
+	}
+	const t0, t1 = "2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z"
+	for name, tc := range map[string]struct {
+		kind, deadline, late, attempts string
+		ok                             bool
+	}{
+		"graded with deadlines":           {"GRADED", t0, t1, "", true},
+		"graded without a deadline":       {"GRADED", "", "", "", false},
+		"practice without a deadline":     {"PRACTICE", "", "", "", true},
+		"practice with deadlines":         {"PRACTICE", t0, t1, "", true},
+		"practice with an attempt limit":  {"PRACTICE", "", "", "3", false},
+		"pretest with a limit":            {"PRETEST", "", "", "2", true},
+		"pretest without a limit":         {"PRETEST", "", "", "", false},
+		"pretest with a limit of zero":    {"PRETEST", "", "", "0", false},
+		"pretest over the limit maximum":  {"PRETEST", "", "", "1001", false},
+		"graded with an attempt limit":    {"GRADED", t0, t1, "2", false},
+		"only a deadline":                 {"PRACTICE", t0, "", "", false},
+		"late period before the deadline": {"PRACTICE", t1, t0, "", false},
+		"unknown kind":                    {"EXAM", t0, t1, "", false},
+	} {
+		if err := insert(tc.kind, tc.deadline, tc.late, tc.attempts); (err == nil) != tc.ok {
+			t.Errorf("%s: error %v; want ok=%t", name, err, tc.ok)
+		}
+	}
+
+	// Practice and pre-test rows exist now, so going back is refused.
+	err := m.Steps(-1)
+	if err == nil || !strings.Contains(err.Error(), "are not graded or have no deadline") {
+		t.Fatalf("down with practice assignments: %v, want the refusal", err)
+	}
+	if v, dirty, err := m.Version(); err != nil || !dirty {
+		t.Fatalf("version %d dirty %t, %v; want dirty", v, dirty, err)
+	}
+	if err := m.Force(10); err != nil {
+		t.Fatalf("force: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `DELETE FROM assignments WHERE kind <> 'GRADED' OR deadline_at IS NULL`); err != nil {
+		t.Fatalf("remove the practice assignments: %v", err)
+	}
+	if err := m.Steps(-1); err != nil {
+		t.Fatalf("down once every assignment is graded: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `SELECT kind FROM assignments`); err == nil {
+		t.Fatal("the column survives the down migration")
+	}
+	if _, err := conn.Exec(ctx, `INSERT INTO assignments (course_id, title, deadline_at, late_until_at) VALUES (1, 'x', NULL, NULL)`); err == nil {
+		t.Fatal("deadline_at accepts NULL again after the down migration")
+	}
+}
+
 // TestUserDisabledDown checks that an account starts enabled, that going back before migration 000009
 // stops while an account is disabled (dropping the column would enable it again), and works once none is.
 func TestUserDisabledDown(t *testing.T) {
@@ -487,6 +559,9 @@ func TestUserDisabledDown(t *testing.T) {
 		t.Fatalf("disable the account: %v", err)
 	}
 
+	if err := m.Steps(-1); err != nil { // 000010 has nothing to refuse here
+		t.Fatalf("down 000010: %v", err)
+	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "are still disabled") {
 		t.Fatalf("down with a disabled account: %v, want the refusal", err)
@@ -529,8 +604,8 @@ func TestMustChangePasswordDown(t *testing.T) {
 		t.Fatalf("set the flag: %v", err)
 	}
 
-	if err := m.Steps(-1); err != nil { // 000009 has nothing to refuse here
-		t.Fatalf("down 000009: %v", err)
+	if err := m.Steps(-2); err != nil { // 000010 and 000009 have nothing to refuse here
+		t.Fatalf("down 000010 and 000009: %v", err)
 	}
 	err := m.Steps(-1)
 	if err == nil || !strings.Contains(err.Error(), "still have a one-time password") {

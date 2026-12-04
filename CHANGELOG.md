@@ -143,6 +143,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   administrator's computer, pulls them over ssh into a git-ignored folder, checks them, and warns
   when the newest dump is over 36 hours old.
 
+- Practice assignments and pre-tests (migration 000010, `assignments.kind`, `max_attempts`): an assignment is `GRADED` (every existing one), `PRACTICE` (latihan: not graded, any number of attempts) or `PRETEST` (not graded, at most `max_attempts` per student, whatever the administrator's per-assignment quota is). A practice assignment or a pre-test may have no deadline and is then always open; a graded one still needs both. The lecturer form has a "Jenis" section, and the assignment lists and pages say when an assignment is not graded. `deadline_at` and `late_until_at` are null together for an assignment that is always open.
+
 ### Fixed
 
 - Dashboard (`frontend/`): fixes from the browser pass. The report of a `RULE_VIOLATION` or `COMPILE_ERROR` result no longer claims the program printed nothing or ran for 0 ms and 0 KB, because it never ran. The assignment form warns that Node.js languages need about 128 MB of memory and 16 processes. After the server refuses a language change, the select shows the saved language again. Both assignment lists show the language, and the admin panel is titled "Audit log keamanan dan administrasi".

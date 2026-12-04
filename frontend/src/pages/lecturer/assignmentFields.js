@@ -13,6 +13,9 @@ export const emptyLimits = Object.fromEntries(resourceLimitFields.map(({ name })
 export const emptyAssignment = {
   title: '',
   description: '',
+  kind: 'GRADED',
+  max_attempts: '',
+  always_open: false,
   deadline_at: '',
   late_until_at: '',
   forbidden_constructs: [],
@@ -35,6 +38,11 @@ export function assignmentToForm(assignment) {
   return {
     title: assignment.title,
     description: assignment.description,
+    kind: assignment.kind ?? 'GRADED',
+    max_attempts: assignment.maxAttempts === null || assignment.maxAttempts === undefined
+      ? ''
+      : String(assignment.maxAttempts),
+    always_open: !assignment.deadlineAt,
     deadline_at: toLocalDateTime(assignment.deadlineAt),
     late_until_at: toLocalDateTime(assignment.lateUntilAt),
     forbidden_constructs: assignment.codeRules?.constructs ?? [],

@@ -4,6 +4,8 @@ import { languages } from '../api/languages.js'
 import { getAssignments } from '../api/assignments.js'
 import { getCourseAssignmentsPage, getCoursesPage } from '../api/courses.js'
 import { getSubmissionHistory } from '../api/submissionHistory.js'
+import DeadlineTime from '../components/DeadlineTime.jsx'
+import KindBadge from '../components/KindBadge.jsx'
 import ScoreMeter from '../components/ScoreMeter.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import {
@@ -214,11 +216,10 @@ function AssignmentsPage() {
                       {assignment.title}
                     </Link>
                     <span className="block text-xs text-muted">{languages[assignment.language]?.label}</span>
+                    <span className="mt-1 flex"><KindBadge assignment={assignment} /></span>
                   </td>
                   <td className="py-3 pr-3">
-                    <time dateTime={assignment.deadlineAt}>
-                      {deadlineFormatter.format(new Date(assignment.deadlineAt))}
-                    </time>
+                    <DeadlineTime formatter={deadlineFormatter} value={assignment.deadlineAt} />
                     {windowState !== 'open' && (
                       <span
                         className={`mt-1 block w-fit rounded-md px-2 py-0.5 text-xs font-medium ${windowStyles[windowState]}`}
@@ -228,9 +229,9 @@ function AssignmentsPage() {
                     )}
                   </td>
                   <td className="hidden py-3 pr-3 md:table-cell">
-                    <time dateTime={assignment.lateUntilAt}>
-                      {deadlineFormatter.format(new Date(assignment.lateUntilAt))}
-                    </time>
+                    {assignment.lateUntilAt && (
+                      <DeadlineTime formatter={deadlineFormatter} value={assignment.lateUntilAt} />
+                    )}
                   </td>
                   <td className="py-3">
                     <LatestSubmission assignment={assignment} />
@@ -307,9 +308,7 @@ function AssignmentsPage() {
               </Suspense>
               <p className="mt-3 text-sm text-muted">
                 Deadline:{' '}
-                <time dateTime={assignment.deadlineAt}>
-                  {deadlineFormatter.format(new Date(assignment.deadlineAt))} WIB
-                </time>
+                <DeadlineTime formatter={deadlineFormatter} suffix=" WIB" value={assignment.deadlineAt} />
               </p>
             </li>
           ))}

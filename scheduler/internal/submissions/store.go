@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/courses"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/language"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/ratelimit"
 	"github.com/jackc/pgx/v5"
@@ -111,18 +112,19 @@ func (s *Store) create(
 	}
 	defer tx.Rollback(ctx)
 
-	var title, lang string
-	var deadlineAt, lateUntilAt time.Time
+	var title, lang, kind string
+	var deadlineAt, lateUntilAt *time.Time
+	var maxAttempts *int
 	// FOR SHARE: a lecturer changing the language takes the row for update, so the language read here
 	// is the one the submission is stored under (courses.Store.UpdateAssignment).
 	err = tx.QueryRow(ctx, `
-		SELECT a.title, a.deadline_at, a.late_until_at, a.language
+		SELECT a.title, a.kind, a.deadline_at, a.late_until_at, a.max_attempts, a.language
 		FROM assignments a
 		WHERE a.id = $1 AND EXISTS (
 			SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.user_id = $2
 		)
 		FOR SHARE OF a
-	`, assignmentID, userID).Scan(&title, &deadlineAt, &lateUntilAt, &lang)
+	`, assignmentID, userID).Scan(&title, &kind, &deadlineAt, &lateUntilAt, &maxAttempts, &lang)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Submission{}, ErrNotFound
 	}
@@ -136,19 +138,19 @@ func (s *Store) create(
 	if !useProvidedTime {
 		submittedAt = time.Now().UTC()
 	}
-	if submittedAt.After(lateUntilAt) {
+	if lateUntilAt != nil && submittedAt.After(*lateUntilAt) {
 		return Submission{}, ErrDeadlinePassed
 	}
-	if err := limits.Check(ctx, tx, userID, assignmentID); err != nil {
+	if err := attemptLimits(limits, kind, maxAttempts).Check(ctx, tx, userID, assignmentID); err != nil {
 		return Submission{}, err
 	}
 	if !useProvidedTime {
 		submittedAt = time.Now().UTC()
 	}
-	if submittedAt.After(lateUntilAt) {
+	if lateUntilAt != nil && submittedAt.After(*lateUntilAt) {
 		return Submission{}, ErrDeadlinePassed
 	}
-	isLate := submittedAt.After(deadlineAt)
+	isLate := deadlineAt != nil && submittedAt.After(*deadlineAt)
 
 	var submission Submission
 	err = tx.QueryRow(ctx, `
@@ -170,6 +172,20 @@ func (s *Store) create(
 		return Submission{}, fmt.Errorf("submission: commit create: %w", err)
 	}
 	return submission, nil
+}
+
+// attemptLimits is the FR-14 limits that apply to one assignment. The per-assignment quota is the
+// administrator's number for a graded assignment, none for a practice assignment (students may try as
+// often as they like; the one-at-a-time and minimum-interval rules still hold), and the lecturer's
+// max_attempts for a pre-test whatever the administrator's number is.
+func attemptLimits(limits ratelimit.Limits, kind string, maxAttempts *int) ratelimit.Limits {
+	switch {
+	case kind == courses.KindPractice:
+		limits.MaxPerAssignment = 0
+	case kind == courses.KindPretest && maxAttempts != nil:
+		limits.MaxPerAssignment = *maxAttempts
+	}
+	return limits
 }
 
 // Language returns the language of an assignment the student is enrolled in, or ErrNotFound.

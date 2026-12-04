@@ -2,6 +2,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
 import { getAssignment } from '../../api/assignments.js'
 import { getResourceLimit } from '../../api/lecturerAssignments.js'
+import DeadlineTime from '../../components/DeadlineTime.jsx'
+import KindBadge from '../../components/KindBadge.jsx'
 import { dateFormatter } from '../../components/submissionLabels.js'
 import { submissionWindow, useNow, windowLabels, windowStyles } from './assignmentInfo.js'
 
@@ -80,24 +82,23 @@ function AssignmentLayout() {
               >
                 {windowLabels[windowState]}
               </span>
+              <KindBadge assignment={assignment} />
             </div>
             <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm text-ink sm:grid-cols-2">
               <div className="flex flex-wrap gap-x-2">
                 <dt>Deadline:</dt>
                 <dd className="font-medium">
-                  <time dateTime={assignment.deadlineAt}>
-                    {dateFormatter.format(new Date(assignment.deadlineAt))} WIB
-                  </time>
+                  <DeadlineTime formatter={dateFormatter} suffix=" WIB" value={assignment.deadlineAt} />
                 </dd>
               </div>
-              <div className="flex flex-wrap gap-x-2">
-                <dt>Batas terlambat:</dt>
-                <dd className="font-medium">
-                  <time dateTime={assignment.lateUntilAt}>
-                    {dateFormatter.format(new Date(assignment.lateUntilAt))} WIB
-                  </time>
-                </dd>
-              </div>
+              {assignment.lateUntilAt && (
+                <div className="flex flex-wrap gap-x-2">
+                  <dt>Batas terlambat:</dt>
+                  <dd className="font-medium">
+                    <DeadlineTime formatter={dateFormatter} suffix=" WIB" value={assignment.lateUntilAt} />
+                  </dd>
+                </div>
+              )}
             </dl>
           </header>
           <nav
