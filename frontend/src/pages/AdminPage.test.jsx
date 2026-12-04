@@ -8,6 +8,7 @@ import {
   getQueueStatus,
   getRateLimits,
   resetUserPassword,
+  setUserDisabled,
   updateRateLimits,
   updateUserRole,
 } from '../api/admin.js'
@@ -19,6 +20,7 @@ vi.mock('../api/admin.js', async (importOriginal) => ({
   getQueueStatus: vi.fn(),
   getRateLimits: vi.fn(),
   resetUserPassword: vi.fn(),
+  setUserDisabled: vi.fn(),
   updateRateLimits: vi.fn(),
   updateUserRole: vi.fn(),
 }))
@@ -82,6 +84,33 @@ afterEach(() => {
 })
 
 describe('AdminPage', () => {
+  it('disables an account after asking, marks the row, and enables it again', async () => {
+    const admin = { id: 'admin-1', name: 'Admin Demo', email: 'admin@example.test', role: 'ADMIN', disabled: false }
+    const student = { id: 'student-1', name: 'Mahasiswa Demo', email: 'student@example.test', role: 'STUDENT', disabled: false }
+    getAdminUsers.mockResolvedValue({ items: [admin, student] })
+    setUserDisabled.mockImplementation(async (id, disabled) => ({ ...student, disabled }))
+    setUser('admin')
+    render(<App />)
+
+    // An administrator cannot disable their own account.
+    expect(await screen.findByRole('button', { name: 'Nonaktifkan akun Admin Demo' })).toBeDisabled()
+    expect(screen.queryByText('Dinonaktifkan')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nonaktifkan akun Mahasiswa Demo' }))
+    expect(setUserDisabled).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Nonaktifkan akun' }))
+
+    expect(await screen.findByText('Dinonaktifkan')).toBeInTheDocument()
+    expect(setUserDisabled).toHaveBeenCalledWith('student-1', true)
+    expect(screen.getByText('Akun Mahasiswa Demo dinonaktifkan.')).toHaveAttribute('role', 'status')
+
+    // Enabling needs no question.
+    fireEvent.click(screen.getByRole('button', { name: 'Aktifkan akun Mahasiswa Demo' }))
+    await waitFor(() => expect(screen.queryByText('Dinonaktifkan')).not.toBeInTheDocument())
+    expect(setUserDisabled).toHaveBeenLastCalledWith('student-1', false)
+    expect(screen.getByText('Akun Mahasiswa Demo diaktifkan kembali.')).toBeInTheDocument()
+  })
+
   it('resets the password of a user, shows the one-time password and marks the row', async () => {
     getAdminUsers.mockResolvedValue({
       items: [

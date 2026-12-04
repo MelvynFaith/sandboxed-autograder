@@ -6,8 +6,10 @@ import {
   getRateLimits,
   rateLimitMaximums,
   updateRateLimits,
+  setUserDisabled,
   updateUserRole,
 } from '../api/admin.js'
+import DisableAccountDialog from '../components/DisableAccountDialog.jsx'
 import ResetPasswordDialog from '../components/ResetPasswordDialog.jsx'
 import UserImport from '../components/UserImport.jsx'
 import { useAuth } from '../context/useAuth.js'
@@ -141,6 +143,7 @@ function UsersPanel() {
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const [resetting, setResetting] = useState(null)
+  const [disabling, setDisabling] = useState(null)
   const { user: me } = useAuth()
 
   function handleReset(updatedUser) {
@@ -148,6 +151,33 @@ function UsersPanel() {
       ...current,
       items: current.items.map((entry) => (entry.id === updatedUser.id ? updatedUser : entry)),
     }))
+  }
+
+  function replaceUser(updatedUser) {
+    setData((current) => ({
+      ...current,
+      items: current.items.map((entry) => (entry.id === updatedUser.id ? updatedUser : entry)),
+    }))
+  }
+
+  function handleDisabled(updatedUser) {
+    replaceUser(updatedUser)
+    setNotice(`Akun ${updatedUser.name} dinonaktifkan.`)
+  }
+
+  async function handleEnable(user) {
+    setActionError('')
+    setNotice('')
+    setUpdatingUserId(user.id)
+    try {
+      const updatedUser = await setUserDisabled(user.id, false)
+      replaceUser(updatedUser)
+      setNotice(`Akun ${updatedUser.name} diaktifkan kembali.`)
+    } catch (enableError) {
+      setActionError(enableError.message)
+    } finally {
+      setUpdatingUserId(null)
+    }
   }
 
   async function handleRoleChange(user, role) {
@@ -197,6 +227,7 @@ function UsersPanel() {
                 <th className="p-3" scope="col">Peran</th>
                 <th className="p-3" scope="col">Ubah peran</th>
                 <th className="p-3" scope="col">Kata sandi</th>
+                <th className="p-3" scope="col">Akun</th>
               </tr>
             </thead>
             <tbody>
@@ -207,6 +238,11 @@ function UsersPanel() {
                     {user.mustChangePassword && (
                       <span className="ml-2 rounded-full bg-attention-tint px-2 py-0.5 text-xs font-medium text-attention">
                         Menunggu ganti kata sandi
+                      </span>
+                    )}
+                    {user.disabled && (
+                      <span className="ml-2 rounded-full bg-danger-tint px-2 py-0.5 text-xs font-medium text-danger">
+                        Dinonaktifkan
                       </span>
                     )}
                   </td>
@@ -237,11 +273,42 @@ function UsersPanel() {
                       Reset
                     </button>
                   </td>
+                  <td className="p-3">
+                    {user.disabled ? (
+                      <button
+                        aria-label={`Aktifkan akun ${user.name}`}
+                        className="rounded-md border border-line-strong px-3 py-1.5 text-sm font-medium hover:bg-raised disabled:opacity-60"
+                        disabled={updatingUserId === user.id}
+                        onClick={() => handleEnable(user)}
+                        type="button"
+                      >
+                        Aktifkan
+                      </button>
+                    ) : (
+                      <button
+                        aria-label={`Nonaktifkan akun ${user.name}`}
+                        className="rounded-md border border-line-strong px-3 py-1.5 text-sm font-medium hover:bg-raised disabled:opacity-60"
+                        disabled={String(me?.id) === user.id}
+                        onClick={() => setDisabling(user)}
+                        title={String(me?.id) === user.id ? 'Anda tidak dapat menonaktifkan akun sendiri.' : undefined}
+                        type="button"
+                      >
+                        Nonaktifkan
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {disabling && (
+        <DisableAccountDialog
+          onClose={() => setDisabling(null)}
+          onDisabled={handleDisabled}
+          user={disabling}
+        />
       )}
       {resetting && (
         <ResetPasswordDialog

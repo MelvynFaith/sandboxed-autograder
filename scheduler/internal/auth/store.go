@@ -18,6 +18,11 @@ var (
 	ErrInvalidRefresh = errors.New("invalid or expired refresh token")
 	ErrNotFound       = errors.New("not found")
 	ErrIncorrectPass  = errors.New("current password is incorrect")
+
+	// ErrSelfDisable means an administrator tried to disable their own account.
+	ErrSelfDisable = errors.New("an administrator cannot disable their own account")
+	// ErrLastAdmin means disabling the account would leave no active administrator.
+	ErrLastAdmin = errors.New("the last active administrator cannot be disabled")
 )
 
 type Store struct {
@@ -32,7 +37,7 @@ func (s *Store) CreateUser(ctx context.Context, name, email, passwordHash, role 
 	user, err := scanUser(s.pool.QueryRow(ctx, `
 		INSERT INTO users (name, email, password_hash, role)
 		VALUES ($1, $2, $3, $4)
-		RETURNING id, name, email, role, must_change_password
+		RETURNING id, name, email, role, must_change_password, disabled_at IS NOT NULL
 	`, name, email, passwordHash, role))
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -134,8 +139,8 @@ func (s *Store) UserByEmail(ctx context.Context, email string) (User, string, er
 	var user User
 	var passwordHash string
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, name, email, role, must_change_password, password_hash FROM users WHERE email = $1
-	`, email).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &user.MustChangePassword, &passwordHash)
+		SELECT id, name, email, role, must_change_password, disabled_at IS NOT NULL, password_hash FROM users WHERE email = $1
+	`, email).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &user.MustChangePassword, &user.Disabled, &passwordHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, "", ErrInvalidLogin
 	}
@@ -147,7 +152,7 @@ func (s *Store) UserByEmail(ctx context.Context, email string) (User, string, er
 
 func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 	user, err := scanUser(s.pool.QueryRow(ctx, `
-		SELECT id, name, email, role, must_change_password FROM users WHERE id = $1
+		SELECT id, name, email, role, must_change_password, disabled_at IS NOT NULL FROM users WHERE id = $1
 	`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -160,7 +165,7 @@ func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 
 func (s *Store) UpdateName(ctx context.Context, id int64, name string) (User, error) {
 	user, err := scanUser(s.pool.QueryRow(ctx, `
-		UPDATE users SET name = $2 WHERE id = $1 RETURNING id, name, email, role, must_change_password
+		UPDATE users SET name = $2 WHERE id = $1 RETURNING id, name, email, role, must_change_password, disabled_at IS NOT NULL
 	`, id, name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -200,9 +205,11 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash, newHash string,
 	if err != nil {
 		return User{}, fmt.Errorf("load refresh token user: %w", err)
 	}
-	var lockedUserID int64
-	err = tx.QueryRow(ctx, `SELECT id FROM users WHERE id = $1 FOR SHARE`, userID).Scan(&lockedUserID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	// FOR SHARE waits for an administrator who is disabling the account and then sees the result, so
+	// a session cannot be renewed once the account is disabled.
+	var disabled bool
+	err = tx.QueryRow(ctx, `SELECT disabled_at IS NOT NULL FROM users WHERE id = $1 FOR SHARE`, userID).Scan(&disabled)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && disabled) {
 		return User{}, ErrInvalidRefresh
 	}
 	if err != nil {
@@ -223,7 +230,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, oldHash, newHash string,
 	}
 
 	user, err := scanUser(tx.QueryRow(ctx, `
-		SELECT id, name, email, role, must_change_password FROM users WHERE id = $1
+		SELECT id, name, email, role, must_change_password, disabled_at IS NOT NULL FROM users WHERE id = $1
 	`, userID))
 	if err != nil {
 		return User{}, fmt.Errorf("load refresh token user: %w", err)
@@ -337,7 +344,7 @@ func (s *Store) ResetPassword(ctx context.Context, actorID, userID int64, passwo
 	defer tx.Rollback(ctx)
 	user, err := scanUser(tx.QueryRow(ctx, `
 		UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1
-		RETURNING id, name, email, role, must_change_password
+		RETURNING id, name, email, role, must_change_password, disabled_at IS NOT NULL
 	`, userID, passwordHash))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -383,7 +390,7 @@ func (s *Store) SetRole(ctx context.Context, actorID, userID int64, role string)
 		return User{}, fmt.Errorf("lock target user for role change: %w", err)
 	}
 	user, err := scanUser(tx.QueryRow(ctx, `
-		UPDATE users SET role = $2 WHERE id = $1 RETURNING id, name, email, role, must_change_password
+		UPDATE users SET role = $2 WHERE id = $1 RETURNING id, name, email, role, must_change_password, disabled_at IS NOT NULL
 	`, userID, role))
 	if err != nil {
 		return User{}, fmt.Errorf("update user role: %w", err)
@@ -414,10 +421,116 @@ func (s *Store) SetRole(ctx context.Context, actorID, userID int64, role string)
 	return user, nil
 }
 
+// Events written when an administrator disables or enables an account.
+const (
+	EventUserDisabled = "USER_DISABLED"
+	EventUserEnabled  = "USER_ENABLED"
+)
+
+// SetDisabled disables or enables an account for the administrator actorID. Disabling revokes every
+// refresh token of the account, and both directions write an audit row naming the administrator, all
+// in one transaction. Asking for the state the account is in already changes nothing and writes
+// nothing.
+//
+// An administrator cannot disable themselves (ErrSelfDisable), and the last active administrator
+// cannot be disabled (ErrLastAdmin): either would leave nobody who can enable accounts again. The
+// active administrators are locked in id order first, so two administrators disabling each other at
+// the same moment cannot both pass the check.
+func (s *Store) SetDisabled(ctx context.Context, actorID, userID int64, disabled bool) (User, error) {
+	if disabled && actorID == userID {
+		return User{}, ErrSelfDisable
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return User{}, fmt.Errorf("begin account status change: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	rows, err := tx.Query(ctx, `
+		SELECT id FROM users WHERE role = 'ADMIN' AND disabled_at IS NULL ORDER BY id FOR UPDATE
+	`)
+	if err != nil {
+		return User{}, fmt.Errorf("lock active administrators: %w", err)
+	}
+	otherAdmins := 0
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return User{}, fmt.Errorf("scan active administrator: %w", err)
+		}
+		if id != userID {
+			otherAdmins++
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return User{}, fmt.Errorf("read active administrators: %w", err)
+	}
+
+	var role string
+	var current bool
+	err = tx.QueryRow(ctx, `
+		SELECT role, disabled_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE
+	`, userID).Scan(&role, &current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("lock target user for status change: %w", err)
+	}
+	if disabled && !current && role == RoleAdmin && otherAdmins == 0 {
+		return User{}, ErrLastAdmin
+	}
+
+	user, err := scanUser(tx.QueryRow(ctx, `
+		UPDATE users
+		SET disabled_at = CASE
+			WHEN $2 THEN COALESCE(disabled_at, now())
+			ELSE NULL
+		END
+		WHERE id = $1
+		RETURNING id, name, email, role, must_change_password, disabled_at IS NOT NULL
+	`, userID, disabled))
+	if err != nil {
+		return User{}, fmt.Errorf("update account status: %w", err)
+	}
+	if current == disabled {
+		return user, nil // already in that state: nothing changed, nothing to log
+	}
+	if disabled {
+		if _, err := tx.Exec(ctx, `
+			UPDATE refresh_tokens SET revoked_at = now()
+			WHERE user_id = $1 AND revoked_at IS NULL
+		`, userID); err != nil {
+			return User{}, fmt.Errorf("revoke refresh tokens after disabling: %w", err)
+		}
+	}
+	event := EventUserEnabled
+	if disabled {
+		event = EventUserDisabled
+	}
+	detail, err := json.Marshal(struct {
+		TargetUserID int64 `json:"target_user_id"`
+	}{TargetUserID: userID})
+	if err != nil {
+		return User{}, fmt.Errorf("encode account status audit detail: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_logs (user_id, event_type, detail) VALUES ($1, $2, $3)
+	`, actorID, event, string(detail)); err != nil {
+		return User{}, fmt.Errorf("record account status change: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return User{}, fmt.Errorf("commit account status change: %w", err)
+	}
+	return user, nil
+}
+
 func (s *Store) ListUsers(ctx context.Context, page, pageSize int) (UserPage, error) {
 	offset := (page - 1) * pageSize
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, name, email, role, must_change_password FROM users
+		SELECT id, name, email, role, must_change_password, disabled_at IS NOT NULL FROM users
 		ORDER BY id LIMIT $1 OFFSET $2
 	`, pageSize+1, offset)
 	if err != nil {
@@ -464,6 +577,6 @@ type rowScanner interface {
 
 func scanUser(row rowScanner) (User, error) {
 	var user User
-	err := row.Scan(&user.ID, &user.Name, &user.Email, &user.Role, &user.MustChangePassword)
+	err := row.Scan(&user.ID, &user.Name, &user.Email, &user.Role, &user.MustChangePassword, &user.Disabled)
 	return user, err
 }

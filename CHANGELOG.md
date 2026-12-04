@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Account disabling (migration 000009, `users.disabled_at`): an administrator can disable an account on the Admin page or with `PUT /admin/users/{id}/disabled`, and enable it again. A disabled account cannot log in (403 `account_disabled`, said only after a right password), cannot renew a session, and every request with a token it already holds answers 401 at once; its refresh tokens are revoked. Nothing is deleted. An administrator cannot disable their own account, and the last active administrator cannot be disabled, even when two administrators try it at the same moment. `USER_DISABLED` and `USER_ENABLED` go to the audit log. Going back to schema 8 stops while an account is disabled.
 - HTTPS for the Nginx site (`infra/nginx/autograder-tls.conf`): TLS 1.2 and 1.3 on port 443, port 80 redirects and answers certificate renewals, and a loopback listener keeps the smoke test working on the host. `infra/README.md` has the steps, the checks and the way back; the plain HTTP file stays the starting point of a new install.
 - Repository scaffolding: README, MIT license, contribution guide, security policy, and component
   directories.
