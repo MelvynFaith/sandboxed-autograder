@@ -16,6 +16,8 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Questions
+    description: Problems within an assignment, each with its own language, code rules, limits and test cases.
   - name: Authentication
     description: Registration, login, refresh, and logout.
   - name: Users
@@ -856,7 +858,9 @@ paths:
       operationId: createSubmission
       summary: Upload a submission
       description: |
-        Students may submit only to an assignment in a Course in which they are enrolled.
+        Students may submit only to a question of an assignment in a Course in which they are enrolled.
+        question_id names the question. Without it, assignment_id alone works only while the assignment
+        has exactly one question; otherwise the answer is 400 question_required.
         The original filename is retained as metadata; the server generates the stored filename.
         The file must have the extension of the assignment's language (.py for python, .js for
         javascript, .ts for typescript); another extension returns 400 invalid_file and the message names the right one.
@@ -872,12 +876,16 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [assignment_id, file]
+              required: [file]
               properties:
                 assignment_id:
                   type: string
                   pattern: '^[1-9][0-9]*$'
-                  description: Positive assignment ID.
+                  description: Positive assignment ID. Required unless question_id is given.
+                question_id:
+                  type: string
+                  pattern: '^[1-9][0-9]*$'
+                  description: Positive question ID; takes precedence over assignment_id.
                 file:
                   type: string
                   format: binary
@@ -1239,12 +1247,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-        '409':
-          description: language_locked. The language was changed on an assignment that already has submissions.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
     delete:
@@ -1301,21 +1303,21 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
-  /assignments/{id}/resource-limit:
+  /assignments/{id}/questions:
     parameters:
       - $ref: '#/components/parameters/AssignmentId'
     get:
-      tags: [Assignments]
-      operationId: getAssignmentResourceLimit
-      summary: Get assignment resource limits
-      description: Students enrolled in the Course, its current lecturer, and ADMIN may view limits; other users receive 404.
+      tags: [Questions]
+      operationId: listQuestions
+      summary: List the questions of an assignment
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may list questions, in position order. Deleted questions are not listed.
       responses:
         '200':
-          description: The assignment's resource limits.
+          description: Every live question of the assignment.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ResourceLimit'
+                $ref: '#/components/schemas/QuestionPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1326,10 +1328,162 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Questions]
+      operationId: createQuestion
+      summary: Add a question to an assignment
+      description: |
+        Only the current Course owner or ADMIN may add a question; other users receive 404. The question
+        takes the next position. Its resource limit is required; its language defaults to python.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionRequest'
+      responses:
+        '201':
+          description: Created question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          description: Invalid title, language, code rules, or resource limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /questions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [Questions]
+      operationId: getQuestion
+      summary: Get a question
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may view a question; other users receive 404.
+      responses:
+        '200':
+          description: The question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Questions]
+      operationId: updateQuestion
+      summary: Update a question
+      description: |
+        Only the current Course owner or ADMIN may update a question; other users receive 404. The title and
+        description are required. Language and code rules are optional and keep their current value when
+        absent. The language can change only while the question has no submission (409 language_locked),
+        and not while its code rules are ones the new language cannot keep (400 invalid_code_rules).
+        Resource limits are changed through /questions/{id}/resource-limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionRequest'
+      responses:
+        '200':
+          description: Updated question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          description: Invalid title, language, or code rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: language_locked. The question already has submissions in another language.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Questions]
+      operationId: deleteQuestion
+      summary: Delete a question
+      description: |
+        Only the current Course owner or ADMIN may delete a question; other users receive 404. A question with
+        submissions is kept and marked deleted, so the grades it produced stay readable; otherwise it is removed
+        with its resource limit and test cases.
+      responses:
+        '204':
+          description: The question is deleted or marked deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /questions/{id}/resource-limit:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [Assignments]
+      operationId: getQuestionResourceLimit
+      summary: Get question resource limits
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may view limits; other users receive 404.
+      responses:
+        '200':
+          description: The question's resource limits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceLimit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
     put:
       tags: [Assignments]
-      operationId: updateAssignmentResourceLimit
-      summary: Update assignment resource limits
+      operationId: updateQuestionResourceLimit
+      summary: Update question resource limits
       description: Only the current Course owner or ADMIN may update limits; other users receive 404.
       requestBody:
         required: true
@@ -1353,7 +1507,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Assignment is missing or not manageable by the caller.
+          description: Question is missing or not manageable by the caller.
           content:
             application/json:
               schema:
@@ -1402,7 +1556,7 @@ paths:
       description: Only the current Course owner or ADMIN may export the full class recap; visible students receive 403 and invisible users receive 404.
       responses:
         '200':
-          description: RFC 4180 CSV with header `name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at,latest_status`. The submission columns describe the best graded submission of the student (the newest one while none is graded), and latest_status is the status of the newest one. Cells are protected against spreadsheet formula evaluation.
+          description: RFC 4180 CSV with header `name,email,total_score,max_score,latest_status` followed by `q<position>_score,q<position>_max` for every live question. total_score and max_score are the assignment sums; the question cells are the best graded submission of that question, and stay empty while it has none. latest_status is the status of the newest submission. Cells are protected against spreadsheet formula evaluation.
           headers:
             Content-Disposition:
               schema:
@@ -1424,13 +1578,13 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
-  /assignments/{id}/testcases:
+  /questions/{id}/testcases:
     parameters:
-      - $ref: '#/components/parameters/AssignmentId'
+      - $ref: '#/components/parameters/QuestionId'
     get:
       tags: [Test cases]
       operationId: listTestCases
-      summary: List test cases for an assignment
+      summary: List test cases for a question
       description: |
         Students enrolled in the Course, its current lecturer, and ADMIN may list test cases.
         Hidden test cases are excluded from the list for students; only the current Course owner
@@ -1450,7 +1604,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Assignment is missing or not visible to the caller.
+          description: Question is missing or not visible to the caller.
           content:
             application/json:
               schema:
@@ -1480,26 +1634,26 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Assignment is missing or not manageable by the caller.
+          description: Question is missing or not manageable by the caller.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: The external ID is already used on this assignment or a related-data constraint conflicts.
+          description: The external ID is already used on this question or a related-data constraint conflicts.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
-  /assignments/{id}/testcases/export:
+  /questions/{id}/testcases/export:
     parameters:
-      - $ref: '#/components/parameters/AssignmentId'
+      - $ref: '#/components/parameters/QuestionId'
     get:
       tags: [Test cases]
       operationId: exportTestCases
-      summary: Export test cases and resource limits as YAML
+      summary: Export test cases and resource limits of a question as YAML
       description: Only the current Course owner or ADMIN may export the document because it includes hidden test cases.
       responses:
         '200':
@@ -1508,7 +1662,7 @@ paths:
             Content-Disposition:
               schema:
                 type: string
-              description: Attachment filename `testcases-assignment-{id}.yaml`.
+              description: Attachment filename `testcases-question-{id}.yaml`.
           content:
             application/yaml:
               schema:
@@ -1516,20 +1670,20 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Assignment is missing or not manageable by the caller.
+          description: Question is missing or not manageable by the caller.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
-  /assignments/{id}/testcases/import:
+  /questions/{id}/testcases/import:
     parameters:
-      - $ref: '#/components/parameters/AssignmentId'
+      - $ref: '#/components/parameters/QuestionId'
     post:
       tags: [Test cases]
       operationId: importTestCases
-      summary: Import test cases and optional resource limits from YAML
+      summary: Import test cases and optional resource limits of a question from YAML
       description: |
         Only the current Course owner or ADMIN may import. The entire document is validated before
         a single transaction applies the resource limits and test cases. Exactly one YAML document
@@ -1556,7 +1710,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Assignment is missing or not manageable by the caller.
+          description: Question is missing or not manageable by the caller.
           content:
             application/json:
               schema:
@@ -1879,6 +2033,15 @@ components:
         type: integer
         format: int64
         minimum: 1
+    QuestionId:
+      name: id
+      in: path
+      required: true
+      description: Positive question ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
     TestCaseId:
       name: id
       in: path
@@ -2048,7 +2211,7 @@ components:
           type: boolean
     CourseAssignment:
       type: object
-      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, code_rules, language]
+      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, question_count]
       properties:
         id:
           type: integer
@@ -2073,10 +2236,10 @@ components:
         max_attempts:
           type: [integer, 'null']
           description: Attempts a student has on a PRETEST; null for every other kind.
-        code_rules:
-          $ref: '#/components/schemas/CodeRules'
-        language:
-          $ref: '#/components/schemas/Language'
+        question_count:
+          type: integer
+          minimum: 0
+          description: Live (not deleted) questions. Language and code rules belong to each question.
     CourseAssignmentPage:
       type: object
       required: [items, page, page_size, has_next]
@@ -2133,6 +2296,7 @@ components:
         - user_id
         - assignment_id
         - assignment_title
+        - question_id
         - original_filename
         - size_bytes
         - status
@@ -2151,6 +2315,9 @@ components:
           format: int64
         assignment_title:
           type: string
+        question_id:
+          type: integer
+          format: int64
         original_filename:
           type: string
         size_bytes:
@@ -2283,7 +2450,7 @@ components:
             pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
     Assignment:
       type: object
-      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, code_rules, language]
+      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, question_count]
       properties:
         id:
           type: integer
@@ -2308,10 +2475,10 @@ components:
         max_attempts:
           type: [integer, 'null']
           description: Attempts a student has on a PRETEST; null for every other kind.
-        code_rules:
-          $ref: '#/components/schemas/CodeRules'
-        language:
-          $ref: '#/components/schemas/Language'
+        question_count:
+          type: integer
+          minimum: 0
+          description: Live (not deleted) questions. Language and code rules belong to each question.
     AssignmentKind:
       type: string
       enum: [GRADED, PRACTICE, PRETEST]
@@ -2361,15 +2528,16 @@ components:
           description: Required for PRETEST and refused for the other kinds. It counts toward the limit whatever the administrator's per-assignment quota is.
         code_rules:
           $ref: '#/components/schemas/CodeRules'
-          description: Optional. A create without it has no rule.
+          description: Optional. Becomes the code rules of question 1; a create without it has none.
         language:
           $ref: '#/components/schemas/Language'
-          description: Optional; python when absent. Code rules are refused for any language but python.
+          description: Optional; python when absent. Becomes the language of question 1. Code rules are refused for any language but python.
         resource_limit:
           $ref: '#/components/schemas/ResourceLimitRequest'
     AssignmentUpdateRequest:
       type: object
       additionalProperties: false
+      description: The language and the code rules are refused here (400 invalid_request); change them on a question.
       required: [title]
       properties:
         title:
@@ -2393,20 +2561,72 @@ components:
           minimum: 1
           maximum: 1000
           description: Required for PRETEST and refused for the other kinds. It counts toward the limit whatever the administrator's per-assignment quota is.
-        code_rules:
-          $ref: '#/components/schemas/CodeRules'
-          description: Optional. Without it the rules stay as they are; with it they are replaced, and empty lists clear them.
-        language:
-          $ref: '#/components/schemas/Language'
-          description: Optional; the current language is kept when absent. It can change only while the assignment has no submission (409 language_locked), and not while it has code rules that the new language cannot keep (400 invalid_code_rules).
         resource_limit:
           $ref: '#/components/schemas/ResourceLimitIgnored'
           description: Accepted by the decoder but not applied by this operation; update limits separately.
+    Question:
+      type: object
+      required: [id, assignment_id, position, title, description, language, code_rules, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        assignment_id:
+          type: integer
+          format: int64
+        position:
+          type: integer
+          minimum: 1
+          description: 1 for the first question; a deleted question keeps its number.
+        title:
+          type: string
+        description:
+          type: string
+        language:
+          $ref: '#/components/schemas/Language'
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
+        updated_at:
+          type: string
+          format: date-time
+    QuestionPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Question'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    QuestionRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Required; NUL characters are refused.
+        description:
+          type: string
+        language:
+          $ref: '#/components/schemas/Language'
+          description: Optional; python when absent on create, unchanged when absent on update.
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
+          description: Optional. On create a missing value has no rule; on update it keeps the current rules, and empty lists clear them.
+        resource_limit:
+          $ref: '#/components/schemas/ResourceLimitRequest'
+          description: Required on create. Ignored on update; change the limits through /questions/{id}/resource-limit.
     ResourceLimit:
       type: object
-      required: [assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb]
+      required: [question_id, cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb]
       properties:
-        assignment_id:
+        question_id:
           type: integer
           format: int64
         cpu_time_ms:
@@ -2466,12 +2686,12 @@ components:
       description: Optional accepted object on assignment updates; its fields are not applied.
     TestCase:
       type: object
-      required: [id, assignment_id, external_id, input, expected_output, weight, is_hidden, match_mode]
+      required: [id, question_id, external_id, input, expected_output, weight, is_hidden, match_mode]
       properties:
         id:
           type: integer
           format: int64
-        assignment_id:
+        question_id:
           type: integer
           format: int64
         external_id:
@@ -2532,13 +2752,18 @@ components:
           type: integer
     AssignmentResultPage:
       type: object
-      required: [assignment_id, assignment_title, items, page, page_size, has_next]
+      required: [assignment_id, assignment_title, questions, items, page, page_size, has_next]
       properties:
         assignment_id:
           type: integer
           format: int64
         assignment_title:
           type: string
+        questions:
+          type: array
+          description: One column per live question, in position order. Each item's questions list follows the same order.
+          items:
+            $ref: '#/components/schemas/QuestionColumn'
         items:
           type: array
           items:
@@ -2549,9 +2774,20 @@ components:
           type: integer
         has_next:
           type: boolean
+    QuestionColumn:
+      type: object
+      required: [id, position, title]
+      properties:
+        id:
+          type: integer
+          format: int64
+        position:
+          type: integer
+        title:
+          type: string
     AssignmentResult:
       type: object
-      required: [user_id, name, email, submission_count, latest_submission, best_submission]
+      required: [user_id, name, email, submission_count, latest_submission, total_score, max_score, questions]
       properties:
         user_id:
           type: integer
@@ -2567,10 +2803,30 @@ components:
           oneOf:
             - $ref: '#/components/schemas/RecapSubmission'
             - type: 'null'
+        total_score:
+          description: >-
+            The assignment score: the sum of total_score over the questions' best graded submissions.
+            Null while no live question is graded.
+          type: [integer, 'null']
+        max_score:
+          description: The sum of max_score over the questions that have a counted submission. Null with total_score.
+          type: [integer, 'null']
+        questions:
+          description: One cell per live question, in the order of the page's questions.
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionResult'
+    QuestionResult:
+      type: object
+      required: [question_id, best_submission]
+      properties:
+        question_id:
+          type: integer
+          format: int64
         best_submission:
           description: >-
-            The COMPLETED submission with the highest total_score (the newer one on a tie), which is
-            the one that counts for the grade. Null while no submission is graded.
+            The COMPLETED submission to this question with the highest total_score (the newer one on a tie).
+            Null while the question has no graded submission from this user.
           oneOf:
             - $ref: '#/components/schemas/RecapSubmission'
             - type: 'null'
@@ -2798,9 +3054,9 @@ components:
         schema_version:
           type: integer
           const: 1
-        assignment:
+        question:
           type: string
-          description: Included on export; import does not use this field to select the target assignment.
+          description: Included on export; import does not use this field to select the target question.
         resource_limit:
           $ref: '#/components/schemas/YAMLResourceLimit'
         test_cases:
@@ -2812,7 +3068,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/TestCaseDocument'
         - type: object
-          required: [schema_version, assignment, resource_limit, test_cases]
+          required: [schema_version, question, resource_limit, test_cases]
           properties:
             test_cases:
               type: array

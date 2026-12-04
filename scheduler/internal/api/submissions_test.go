@@ -394,7 +394,7 @@ func TestSubmissionReportRedactsHiddenCasesAndSurvivesConcurrentDelete(t *testin
 		if hidden {
 			externalID, input, expected = "hidden_case", "secret input", "secret expected"
 		}
-		createdCase, casePayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", map[string]any{
+		createdCase, casePayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", map[string]any{
 			"external_id": externalID, "input": input, "expected_output": expected,
 			"weight": 1, "is_hidden": hidden, "match_mode": "EXACT",
 		}, fixture.lecturerAccess)
@@ -533,7 +533,7 @@ func TestSubmissionReportRedactsHiddenCasesAndSurvivesConcurrentDelete(t *testin
 		}
 	}
 
-	raceCaseResponse, raceCasePayload := env.request(t, http.MethodPost, assignmentPath+"/testcases", map[string]any{
+	raceCaseResponse, raceCasePayload := env.request(t, http.MethodPost, questionOf(t, env, assignmentPath)+"/testcases", map[string]any{
 		"external_id": "race_case", "input": "race input", "expected_output": "race output",
 		"weight": 1, "is_hidden": false, "match_mode": "EXACT",
 	}, fixture.lecturerAccess)

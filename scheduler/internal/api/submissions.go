@@ -53,7 +53,7 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 			return
 		}
 
-		writeError(w, http.StatusBadRequest, "invalid_request", "Body harus berupa multipart/form-data dengan field assignment_id dan file.")
+		writeError(w, http.StatusBadRequest, "invalid_request", "Body harus berupa multipart/form-data dengan field question_id dan file.")
 		return
 	}
 	if r.MultipartForm != nil {
@@ -63,14 +63,8 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 		writeError(w, http.StatusBadRequest, "invalid_request", "Body harus berupa multipart/form-data.")
 		return
 	}
-	assignmentValues := r.MultipartForm.Value["assignment_id"]
-	if len(assignmentValues) != 1 {
-		writeError(w, http.StatusBadRequest, "invalid_request", "assignment_id wajib diisi.")
-		return
-	}
-	assignmentID, err := strconv.ParseInt(assignmentValues[0], 10, 64)
-	if err != nil || assignmentID <= 0 {
-		writeError(w, http.StatusBadRequest, "invalid_request", "assignment_id harus bilangan bulat positif.")
+	questionID, ok := a.submissionQuestion(w, r, user)
+	if !ok {
 		return
 	}
 	fileHeaders := r.MultipartForm.File["file"]
@@ -80,9 +74,9 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 	}
 	fileHeader := fileHeaders[0]
 	filename := filepath.Base(strings.ReplaceAll(fileHeader.Filename, "\\", "/"))
-	lang, err := a.submissions.Language(r.Context(), user.ID, assignmentID)
+	lang, err := a.submissions.Language(r.Context(), user.ID, questionID)
 	if errors.Is(err, submissions.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
+		writeError(w, http.StatusNotFound, "not_found", "Soal tidak ditemukan.")
 		return
 	}
 	if err != nil {
@@ -164,7 +158,7 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 		MaxPerAssignment: currentSettings.MaxSubmissionsPerAssignment,
 	}
 	submission, err := a.submissions.Create(
-		r.Context(), user.ID, assignmentID, filename, codePath, len(data), limits,
+		r.Context(), user.ID, questionID, filename, codePath, len(data), limits,
 	)
 	if err != nil {
 		if removeErr := os.Remove(uploaded.Name()); removeErr != nil {
@@ -172,11 +166,11 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 			return
 		}
 		if errors.Is(err, submissions.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
+			writeError(w, http.StatusNotFound, "not_found", "Soal tidak ditemukan.")
 			return
 		}
 		if errors.Is(err, submissions.ErrLanguageMismatch) {
-			writeError(w, http.StatusConflict, "language_changed", "Bahasa assignment berubah saat berkas diunggah; unggah ulang berkas dengan ekstensi yang sesuai.")
+			writeError(w, http.StatusConflict, "language_changed", "Bahasa soal berubah saat berkas diunggah; unggah ulang berkas dengan ekstensi yang sesuai.")
 			return
 		}
 		if errors.Is(err, submissions.ErrDeadlinePassed) {
@@ -213,6 +207,49 @@ func (a *API) createSubmission(w http.ResponseWriter, r *http.Request, user auth
 		return
 	}
 	writeJSON(w, http.StatusAccepted, submission)
+}
+
+// submissionQuestion reads the question an upload is for from the multipart form. A client names the
+// question with question_id; one that names only assignment_id is taken to mean the assignment's only
+// question, and is refused with question_required when the assignment has several. It writes the
+// response and returns false when the request is refused.
+func (a *API) submissionQuestion(w http.ResponseWriter, r *http.Request, user auth.User) (int64, bool) {
+	questionValues := r.MultipartForm.Value["question_id"]
+	assignmentValues := r.MultipartForm.Value["assignment_id"]
+	if len(questionValues) > 1 || len(assignmentValues) > 1 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "question_id dan assignment_id hanya boleh diisi sekali.")
+		return 0, false
+	}
+	if len(questionValues) == 1 {
+		questionID, err := strconv.ParseInt(questionValues[0], 10, 64)
+		if err != nil || questionID <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid_request", "question_id harus bilangan bulat positif.")
+			return 0, false
+		}
+		return questionID, true
+	}
+	if len(assignmentValues) != 1 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "question_id wajib diisi.")
+		return 0, false
+	}
+	assignmentID, err := strconv.ParseInt(assignmentValues[0], 10, 64)
+	if err != nil || assignmentID <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "assignment_id harus bilangan bulat positif.")
+		return 0, false
+	}
+	questionID, err := a.submissions.SingleQuestion(r.Context(), user.ID, assignmentID)
+	switch {
+	case errors.Is(err, submissions.ErrQuestionRequired):
+		writeError(w, http.StatusBadRequest, "question_required", "Assignment ini punya lebih dari satu soal; kirim question_id soal yang dikumpulkan.")
+		return 0, false
+	case errors.Is(err, submissions.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
+		return 0, false
+	case err != nil:
+		internalError(w, "find the question of an assignment", err)
+		return 0, false
+	}
+	return questionID, true
 }
 
 func invalidMultipartFilename(body []byte) bool {
@@ -322,12 +359,12 @@ func retryAfterSeconds(wait time.Duration) int64 {
 func submissionRateLimitMessage(limitErr *ratelimit.Error) string {
 	switch limitErr.Rule {
 	case ratelimit.RuleActive:
-		return "Masih ada submission yang sedang antre atau dinilai untuk assignment ini."
+		return "Masih ada submission yang sedang antre atau dinilai untuk soal ini."
 	case ratelimit.RuleInterval:
 		return fmt.Sprintf("Tunggu setidaknya %d detik sebelum mengirim submission berikutnya.",
 			retryAfterSeconds(limitErr.RetryAfter))
 	case ratelimit.RuleQuota:
-		return fmt.Sprintf("Batas pengumpulan untuk assignment ini tercapai (maksimal %d submission).", limitErr.Limit)
+		return fmt.Sprintf("Batas pengumpulan untuk soal ini tercapai (maksimal %d submission).", limitErr.Limit)
 	default:
 		return "Batas pengumpulan tercapai. Silakan coba lagi nanti."
 	}

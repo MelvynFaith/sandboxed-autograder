@@ -566,9 +566,13 @@ func TestWebSocketTicketIsBoundToOwnerAndSingleUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := env.pool.Exec(context.Background(),
+		`INSERT INTO questions (assignment_id, position, title) VALUES ($1, 1, 'Q1')`, assignmentID); err != nil {
+		t.Fatal(err)
+	}
 	err = env.pool.QueryRow(context.Background(), `
-		INSERT INTO submissions (user_id, assignment_id, code_path, original_filename, size_bytes)
-		VALUES ($1, $2, 'private/main.py', 'main.py', 10) RETURNING id
+		INSERT INTO submissions (user_id, assignment_id, question_id, code_path, original_filename, size_bytes)
+		VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), 'private/main.py', 'main.py', 10) RETURNING id
 	`, studentID, assignmentID).Scan(&submissionID)
 	if err != nil {
 		t.Fatal(err)
@@ -751,4 +755,26 @@ func TestConcurrentRefreshRotationAndPasswordChangeRevokeAllTokens(t *testing.T)
 			t.Fatalf("iteration %d: found %d valid refresh tokens after concurrent password change", iteration, validTokens)
 		}
 	}
+}
+
+// firstQuestionID returns the id of question 1 of the assignment at assignmentPath ("/api/v1/assignments/{id}").
+// Every assignment is created with one question, and the tests that grade or edit test cases use it.
+func firstQuestionID(t *testing.T, env *testEnvironment, assignmentPath string) int64 {
+	t.Helper()
+	var assignmentID int64
+	if _, err := fmt.Sscanf(assignmentPath, "/api/v1/assignments/%d", &assignmentID); err != nil {
+		t.Fatalf("assignment path %q: %v", assignmentPath, err)
+	}
+	var questionID int64
+	if err := env.pool.QueryRow(t.Context(),
+		`SELECT id FROM questions WHERE assignment_id = $1 AND position = 1`, assignmentID).Scan(&questionID); err != nil {
+		t.Fatalf("question 1 of assignment %d: %v", assignmentID, err)
+	}
+	return questionID
+}
+
+// questionOf returns the path of question 1 of the assignment at assignmentPath.
+func questionOf(t *testing.T, env *testEnvironment, assignmentPath string) string {
+	t.Helper()
+	return fmt.Sprintf("/api/v1/questions/%d", firstQuestionID(t, env, assignmentPath))
 }

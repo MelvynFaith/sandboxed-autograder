@@ -9,18 +9,21 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/submissions"
 )
 
-// The submission columns describe the submission that counts: the best graded one, or the newest
-// while none is graded. latest_status is the status of the newest submission, so a student whose
-// newer submission is waiting or failed is visible in the file.
-var assignmentResultsCSVHeader = []string{
-	"name", "email", "submission_id", "status", "total_score", "max_score",
-	"is_late", "stale_grade", "submitted_at", "latest_status",
+// assignmentResultsCSVHeader is the header of the recap: the student, the assignment score, the status of
+// the newest submission, and for every live question its score and maximum, in position order. A cell
+// is empty while its question has no graded submission. latest_status keeps a student whose newer
+// submission is waiting or failed visible in the file.
+func assignmentResultsCSVHeader(columns []submissions.QuestionColumn) []string {
+	header := []string{"name", "email", "total_score", "max_score", "latest_status"}
+	for _, c := range columns {
+		header = append(header, fmt.Sprintf("q%d_score", c.Position), fmt.Sprintf("q%d_max", c.Position))
+	}
+	return header
 }
 
 // listAssignmentResults serves the grade recap of one assignment (FR-11).
@@ -60,7 +63,7 @@ func (a *API) exportAssignmentResults(w http.ResponseWriter, r *http.Request, us
 	if !a.requireResultsManager(w, r, user, assignmentID) {
 		return
 	}
-	items, err := a.submissions.AllAssignmentResults(r.Context(), assignmentID)
+	result, err := a.submissions.AllAssignmentResults(r.Context(), assignmentID)
 	if errors.Is(err, submissions.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
 		return
@@ -70,9 +73,9 @@ func (a *API) exportAssignmentResults(w http.ResponseWriter, r *http.Request, us
 		return
 	}
 
-	records := make([][]string, 0, len(items)+1)
-	records = append(records, assignmentResultsCSVHeader)
-	for _, item := range items {
+	records := make([][]string, 0, len(result.Items)+1)
+	records = append(records, assignmentResultsCSVHeader(result.Questions))
+	for _, item := range result.Items {
 		records = append(records, assignmentResultCSVRecord(item))
 	}
 	var body bytes.Buffer
@@ -91,30 +94,31 @@ func (a *API) exportAssignmentResults(w http.ResponseWriter, r *http.Request, us
 	}
 }
 
-// assignmentResultCSVRecord leaves the submission cells empty for a student who has no submission,
-// and the score cells empty while no submission is graded.
+// assignmentResultCSVRecord leaves a score cell empty while its submission is not graded (or the student
+// has none), and the latest_status cell empty for a student who has no submission.
 func assignmentResultCSVRecord(item submissions.AssignmentResult) []string {
-	record := make([]string, len(assignmentResultsCSVHeader))
-	record[0] = item.Name
-	record[1] = item.Email
-	if counted := item.BestOrLatest(); counted != nil {
-		record[2] = strconv.FormatInt(counted.ID, 10)
-		record[3] = counted.Status
-		if counted.TotalScore != nil {
-			record[4] = strconv.Itoa(*counted.TotalScore)
+	record := []string{item.Name, item.Email, optionalInt(item.TotalScore), optionalInt(item.MaxScore), ""}
+	if item.LatestSubmission != nil {
+		record[4] = item.LatestSubmission.Status
+	}
+	for _, q := range item.Questions {
+		var score, maxScore *int
+		if q.BestSubmission != nil {
+			score, maxScore = q.BestSubmission.TotalScore, q.BestSubmission.MaxScore
 		}
-		if counted.MaxScore != nil {
-			record[5] = strconv.Itoa(*counted.MaxScore)
-		}
-		record[6] = strconv.FormatBool(counted.IsLate)
-		record[7] = strconv.FormatBool(counted.StaleGrade)
-		record[8] = counted.SubmittedAt.UTC().Format(time.RFC3339)
-		record[9] = item.LatestSubmission.Status
+		record = append(record, optionalInt(score), optionalInt(maxScore))
 	}
 	for i, cell := range record {
 		record[i] = csvSafeCell(cell)
 	}
 	return record
+}
+
+func optionalInt(v *int) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.Itoa(*v)
 }
 
 // csvSafeCell keeps a spreadsheet from evaluating a cell as a formula (CSV injection): a name such

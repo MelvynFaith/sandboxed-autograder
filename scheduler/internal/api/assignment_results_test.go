@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,9 +45,9 @@ func resultsTestInsertSubmission(
 	var id int64
 	err := env.pool.QueryRow(t.Context(), `
 		INSERT INTO submissions (
-			user_id, assignment_id, code_path, original_filename, size_bytes, status,
+			user_id, assignment_id, question_id, code_path, original_filename, size_bytes, status,
 			is_late, stale_grade, total_score, max_score, submitted_at
-		) VALUES ($1, $2, $3, 'solution.py', 1, $4, $5, $6, $7, $8, $9)
+		) VALUES ($1, $2, (SELECT id FROM questions WHERE assignment_id = $2 AND position = 1), $3, 'solution.py', 1, $4, $5, $6, $7, $8, $9)
 		RETURNING id
 	`, userID, assignmentID, fmt.Sprintf("test/results/%d/%d", userID, submittedAt.UnixNano()), status,
 		isLate, staleGrade, totalScore, maxScore, submittedAt).Scan(&id)
@@ -231,11 +230,11 @@ func TestAssignmentResultsRecapAndPagination(t *testing.T) {
 	}
 
 	// Budi's newest submission is also his best (80 > 50); Citra has nothing graded, so no best one.
-	budiBest, ok := budiRow["best_submission"].(map[string]any)
+	budiBest, ok := questionBest(t, budiRow).(map[string]any)
 	if !ok || int64Field(t, budiBest, "id") != budiLatest {
-		t.Fatalf("Budi best_submission = %#v; want submission %d", budiRow["best_submission"], budiLatest)
+		t.Fatalf("Budi best_submission = %#v; want submission %d", questionBest(t, budiRow), budiLatest)
 	}
-	if best, present := rows[citra.ID]["best_submission"]; !present || best != nil {
+	if best := questionBest(t, rows[citra.ID]); best != nil {
 		t.Fatalf("Citra best_submission = %#v; want null while nothing is graded", best)
 	}
 
@@ -306,7 +305,7 @@ func TestAssignmentResultsCountTheHighestScore(t *testing.T) {
 	}
 
 	studentRow := rows[fixture.student.ID]
-	studentBest, ok := studentRow["best_submission"].(map[string]any)
+	studentBest, ok := questionBest(t, studentRow).(map[string]any)
 	if !ok || int64Field(t, studentBest, "id") != best || studentBest["total_score"] != float64(90) ||
 		studentRow["submission_count"] != float64(3) {
 		t.Fatalf("student best_submission = %#v; want submission %d with 90", studentRow, best)
@@ -315,9 +314,9 @@ func TestAssignmentResultsCountTheHighestScore(t *testing.T) {
 		t.Fatalf("student latest_submission = %#v; want the queued one", studentRow["latest_submission"])
 	}
 
-	tieBest, ok := rows[tie.ID]["best_submission"].(map[string]any)
+	tieBest, ok := questionBest(t, rows[tie.ID]).(map[string]any)
 	if !ok || int64Field(t, tieBest, "id") != tieNewer || tieBest["is_late"] != true {
-		t.Fatalf("tie best_submission = %#v; want the newer submission %d", rows[tie.ID]["best_submission"], tieNewer)
+		t.Fatalf("tie best_submission = %#v; want the newer submission %d", questionBest(t, rows[tie.ID]), tieNewer)
 	}
 
 	// The CSV describes the submission that counts and names the status of the newest one.
@@ -332,14 +331,14 @@ func TestAssignmentResultsCountTheHighestScore(t *testing.T) {
 	for _, record := range records[1:] {
 		switch record[1] {
 		case fixture.student.Email:
-			want := []string{strconv.FormatInt(best, 10), "COMPLETED", "90", "100", "false", "false",
-				"2026-10-19T08:00:00Z", "QUEUED"}
+			want := []string{"90", "100", "QUEUED", "90", "100"}
 			if got := record[2:]; strings.Join(got, "|") != strings.Join(want, "|") {
 				t.Fatalf("student CSV row = %q; want %q", got, want)
 			}
 		case tie.Email:
-			if record[2] != strconv.FormatInt(tieNewer, 10) || record[9] != "FAILED" {
-				t.Fatalf("tie CSV row = %q; want submission %d and latest_status FAILED", record, tieNewer)
+			// The newer 70 is the best of the tie; the failed upload is the latest and shows as such.
+			if record[2] != "70" || record[4] != "FAILED" || record[5] != "70" {
+				t.Fatalf("tie CSV row = %q; want total 70, latest_status FAILED and question score 70 (submission %d)", record, tieNewer)
 			}
 		}
 	}
@@ -374,7 +373,7 @@ func TestAssignmentResultsWithoutEnrollments(t *testing.T) {
 		t.Fatalf("empty results = %d, %#v", response.StatusCode, payload)
 	}
 	exported, body := resultsTestGet(t, env, assignmentPath+"/results/export", lecturerAccess)
-	want := "name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at,latest_status\r\n"
+	want := "name,email,total_score,max_score,latest_status,q1_score,q1_max\r\n"
 	if exported.StatusCode != http.StatusOK || string(body) != want {
 		t.Fatalf("empty export = %d, %q; want header only", exported.StatusCode, body)
 	}
@@ -413,9 +412,9 @@ func TestAssignmentResultsCSVExport(t *testing.T) {
 	resultsTestEnroll(t, env, fixture.coursePath, injectedEmail.Email, fixture.lecturerAccess)
 
 	submittedAt := time.Date(2026, 10, 19, 1, 2, 3, 456789000, time.UTC)
-	graded := resultsTestInsertSubmission(t, env, fixture.student.ID, fixture.assignmentID, "COMPLETED",
+	resultsTestInsertSubmission(t, env, fixture.student.ID, fixture.assignmentID, "COMPLETED",
 		submittedAt, true, true, resultsTestScore(40), resultsTestScore(100))
-	running := resultsTestInsertSubmission(t, env, users["@cmd"].ID, fixture.assignmentID, "RUNNING",
+	resultsTestInsertSubmission(t, env, users["@cmd"].ID, fixture.assignmentID, "RUNNING",
 		submittedAt, false, false, nil, nil)
 
 	response, body := resultsTestGet(t, env, assignmentPath+"/results/export", fixture.lecturerAccess)
@@ -429,7 +428,7 @@ func TestAssignmentResultsCSVExport(t *testing.T) {
 	if got := response.Header.Get("Content-Disposition"); got != wantDisposition {
 		t.Fatalf("export Content-Disposition = %q; want %q", got, wantDisposition)
 	}
-	wantHeader := "name,email,submission_id,status,total_score,max_score,is_late,stale_grade,submitted_at,latest_status\r\n"
+	wantHeader := "name,email,total_score,max_score,latest_status,q1_score,q1_max\r\n"
 	if !bytes.HasPrefix(body, []byte(wantHeader)) {
 		t.Fatalf("export does not start with the CRLF header line: %q", body)
 	}
@@ -451,8 +450,8 @@ func TestAssignmentResultsCSVExport(t *testing.T) {
 	}
 	byEmail := make(map[string][]string, len(records)-1)
 	for _, record := range records[1:] {
-		if len(record) != 10 {
-			t.Fatalf("record has %d fields; want 10: %q", len(record), record)
+		if len(record) != 7 {
+			t.Fatalf("record has %d fields; want 7 (five summary columns and one question): %q", len(record), record)
 		}
 		byEmail[record[1]] = record
 	}
@@ -469,21 +468,16 @@ func TestAssignmentResultsCSVExport(t *testing.T) {
 		t.Fatalf("email starting with = was not defused: %q", records)
 	}
 
-	wantGraded := []string{
-		"Student", fixture.student.Email, strconv.FormatInt(graded, 10), "COMPLETED", "40", "100",
-		"true", "true", "2026-10-19T01:02:03Z", "COMPLETED",
-	}
+	// One graded question: the total is its best score, and the question column repeats it.
+	wantGraded := []string{"Student", fixture.student.Email, "40", "100", "COMPLETED", "40", "100"}
 	if got := byEmail[fixture.student.Email]; strings.Join(got, "|") != strings.Join(wantGraded, "|") {
 		t.Fatalf("graded row = %q; want %q", got, wantGraded)
 	}
-	wantRunning := []string{
-		"'@cmd", users["@cmd"].Email, strconv.FormatInt(running, 10), "RUNNING", "", "",
-		"false", "false", "2026-10-19T01:02:03Z", "RUNNING",
-	}
+	wantRunning := []string{"'@cmd", users["@cmd"].Email, "", "", "RUNNING", "", ""}
 	if got := byEmail[users["@cmd"].Email]; strings.Join(got, "|") != strings.Join(wantRunning, "|") {
 		t.Fatalf("ungraded row = %q; want %q", got, wantRunning)
 	}
-	wantEmpty := []string{"'+SUM(1,2)", users["+SUM(1,2)"].Email, "", "", "", "", "", "", "", ""}
+	wantEmpty := []string{"'+SUM(1,2)", users["+SUM(1,2)"].Email, "", "", "", "", ""}
 	if got := byEmail[users["+SUM(1,2)"].Email]; strings.Join(got, "|") != strings.Join(wantEmpty, "|") {
 		t.Fatalf("row without submission = %q; want %q", got, wantEmpty)
 	}
@@ -511,4 +505,14 @@ func TestCSVSafeCell(t *testing.T) {
 			t.Errorf("csvSafeCell(%q) = %q; want %q", test.cell, got, test.want)
 		}
 	}
+}
+
+// questionBest returns the best graded submission of the row's only question, or nil when none is graded.
+func questionBest(t *testing.T, row map[string]any) any {
+	t.Helper()
+	questions, ok := row["questions"].([]any)
+	if !ok || len(questions) != 1 {
+		t.Fatalf("row questions = %#v; want one column", row["questions"])
+	}
+	return questions[0].(map[string]any)["best_submission"]
 }
