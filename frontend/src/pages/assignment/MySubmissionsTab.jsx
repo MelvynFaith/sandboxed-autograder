@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { cancelSubmission, getSubmissionHistory } from '../../api/submissionHistory.js'
+import { languageLabel } from '../../api/languages.js'
 import { getSubmissionReport } from '../../api/submissionReport.js'
 import { subscribeToSubmissionStatus } from '../../api/submissionStatus.js'
 import ScoreMeter from '../../components/ScoreMeter.jsx'
@@ -165,6 +166,9 @@ function MySubmissionsTab() {
                   Waktu (WIB)
                 </th>
                 <th className="py-2 pr-3 font-medium" scope="col">
+                  Bahasa
+                </th>
+                <th className="py-2 pr-3 font-medium" scope="col">
                   Status
                 </th>
                 <th className="py-2 pr-3 font-medium" scope="col">
@@ -187,6 +191,7 @@ function MySubmissionsTab() {
                           {shortDate.format(new Date(submission.submittedAt))}
                         </time>
                       </td>
+                      <td className="py-3 pr-3">{languageLabel(submission.language)}</td>
                       <td className="py-3 pr-3">{statusCell(submission)}</td>
                       <td className="py-3 pr-3 font-medium tabular-nums">
                         <span className="inline-flex items-center gap-3">

@@ -56,6 +56,11 @@ export function languagesOf(value) {
   return readLanguages(value).map((name) => languages[name])
 }
 
+// The label of a language name for display. A missing name (an answer from an older server) is Python.
+export function languageLabel(name) {
+  return languages[name ?? defaultLanguage]?.label ?? name
+}
+
 // Code rules read Python syntax only, so they are allowed when Python is the one and only language.
 export function isPythonOnly(names) {
   return names.length === 1 && names[0] === defaultLanguage

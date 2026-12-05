@@ -61,8 +61,9 @@ describe('student assignment list', () => {
       'Batas terlambat (WIB)',
       'Submission terakhir',
     ])
+    // Every assignment of the course: the two above and the two JavaScript and TypeScript ones.
     const rows = within(table).getAllByRole('row').slice(1)
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(4)
 
     const first = within(rows[0])
     expect(first.getByRole('link', { name: 'Dasar Algoritma' })).toHaveAttribute(

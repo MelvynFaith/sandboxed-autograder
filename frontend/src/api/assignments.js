@@ -1,44 +1,6 @@
 import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
 import { apiRequest, throwApiError } from './client.js'
-
-const mockAssignments = [
-  {
-    id: 'assignment-1',
-    course_id: 'course-1',
-    title: 'Dasar Algoritma',
-    description: 'Buat program Python untuk menyelesaikan soal algoritma dasar.',
-    deadline_at: '2026-10-12T23:59:00+07:00',
-    late_until_at: '2026-10-13T23:59:00+07:00',
-    question_count: 1,
-  },
-  {
-    id: 'assignment-2',
-    course_id: 'course-1',
-    title: 'Struktur Data',
-    description: 'Implementasikan struktur data yang diminta menggunakan Python.',
-    deadline_at: '2026-10-19T23:59:00+07:00',
-    late_until_at: '2026-10-20T23:59:00+07:00',
-    question_count: 2,
-  },
-  {
-    id: 'assignment-3',
-    course_id: 'course-1',
-    title: 'Hitung Kata (JavaScript)',
-    description: 'Buat program JavaScript yang menghitung kata dari stdin.',
-    deadline_at: '2026-10-26T23:59:00+07:00',
-    late_until_at: '2026-10-27T23:59:00+07:00',
-    question_count: 1,
-  },
-  {
-    id: 'assignment-4',
-    course_id: 'course-1',
-    title: 'Hitung Kata (TypeScript)',
-    description: 'Buat program TypeScript yang menghitung kata dari stdin.',
-    deadline_at: '2026-11-02T23:59:00+07:00',
-    late_until_at: '2026-11-03T23:59:00+07:00',
-    question_count: 1,
-  },
-]
+import { findMockAssignment, mockAssignments } from './mockStore.js'
 
 function readAssignmentsResponse(payload) {
   const assignments = Array.isArray(payload) ? payload : payload?.items
@@ -93,13 +55,11 @@ export async function getAssignments({ courseId } = {}) {
 // its Course (NFR-10).
 export async function getAssignment(assignmentId) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
-    const assignment = readAssignmentsResponse(mockAssignments).find(
-      (item) => item.id === String(assignmentId),
-    )
+    const assignment = findMockAssignment(assignmentId)
     if (!assignment) {
       throw new Error('Assignment tidak ditemukan.')
     }
-    return assignment
+    return readAssignmentsResponse([assignment])[0]
   }
 
   const response = await apiRequest(`/assignments/${encodeURIComponent(assignmentId)}`)

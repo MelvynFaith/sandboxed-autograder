@@ -1,4 +1,5 @@
 import { apiRequest, throwApiError } from './client.js'
+import { markMockSubmissionGraded } from './submissionHistory.js'
 
 const TERMINAL_STATUSES = new Set(['COMPLETED', 'FAILED', 'CANCELLED'])
 const VALID_STATUSES = new Set(['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'])
@@ -78,7 +79,7 @@ function createWebSocketUrl(submissionId, ticket) {
   return url.toString()
 }
 
-function startMockStatus(onStatus) {
+function startMockStatus(submissionId, onStatus) {
   const updates = [
     { status: 'QUEUED', current_test: 0, total_tests: 3 },
     { status: 'RUNNING', current_test: 1, total_tests: 3 },
@@ -92,6 +93,8 @@ function startMockStatus(onStatus) {
     index += 1
     onStatus(updates[index])
     if (index === updates.length - 1) {
+      // The mock grades the submission the way the stream says: the history then shows its score.
+      markMockSubmissionGraded(submissionId)
       window.clearInterval(timer)
     }
   }, 600)
@@ -103,7 +106,7 @@ export function subscribeToSubmissionStatus(submissionId, handlers) {
   const { onStatus, onFallback, onError } = handlers
 
   if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return startMockStatus(onStatus)
+    return startMockStatus(submissionId, onStatus)
   }
 
   let disposed = false
