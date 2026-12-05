@@ -65,7 +65,10 @@ function RegradeAllConfirmation({ isBusy, onConfirm, onDismiss, returnFocusRef }
 
 // One question's cell for a student: the score of the best graded submission to it, with its
 // report, code and regrade actions.
-function QuestionCell({ busyRegradeId, name, onRegrade, submission }) {
+function QuestionCell({ busyRegradeId, graded, name, onRegrade, submission }) {
+  if (!graded) {
+    return <span className="text-muted">Tidak dinilai</span>
+  }
   if (!submission) {
     return <span className="text-muted">Belum dinilai</span>
   }
@@ -139,6 +142,8 @@ function RecapPage() {
   const loadKey = `${assignmentId}:${page}:${reloadKey}`
   const rows = recap?.items ?? []
   const questions = recap?.questions ?? []
+  // Practice and pre-test assignments list their submissions without scores (FR-21).
+  const graded = (recap?.kind ?? 'GRADED') === 'GRADED'
   const submittedCount = rows.filter((row) => row.latestSubmission).length
   const staleCount = rows.filter((row) =>
     row.questions.some((cell) => cell.bestSubmission?.staleGrade),
@@ -259,6 +264,7 @@ function RecapPage() {
             <p className="mt-1 text-sm text-muted">
               {page > 1 || recap.hasNextPage ? `Halaman ${page}: ` : ''}
               {submittedCount} dari {rows.length} mahasiswa sudah mengumpulkan.
+              {!graded && ' Assignment ini tidak dinilai: submission tampil tanpa skor.'}
               {staleCount > 0 && ` ${staleCount} mahasiswa punya nilai usang.`}
             </p>
           )}
@@ -354,7 +360,9 @@ function RecapPage() {
                     </th>
                     <td className="px-4 py-3 text-right tabular-nums">{row.submissionCount}</td>
                     <td className="px-4 py-3">
-                      {row.totalScore === null ? (
+                      {!graded ? (
+                        <span className="text-muted">Tidak dinilai</span>
+                      ) : row.totalScore === null ? (
                         <span className="text-muted">Belum dinilai</span>
                       ) : (
                         <span className="flex items-center gap-2 whitespace-nowrap font-semibold tabular-nums">
@@ -388,6 +396,7 @@ function RecapPage() {
                       <td className="px-4 py-3" key={column.id}>
                         <QuestionCell
                           busyRegradeId={busyRegradeId}
+                          graded={graded}
                           name={row.name}
                           onRegrade={regradeOne}
                           submission={bestOf(row, column.id)}

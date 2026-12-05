@@ -155,3 +155,51 @@ func TestSubmissionNamesItsQuestion(t *testing.T) {
 		t.Fatalf("submission question_id = %d; want %d", got, second)
 	}
 }
+
+// TestRecapLeavesPracticeScoresOut checks that a practice assignment's submissions are listed in the
+// recap without scores: they never add to a student's grade, while a graded assignment still sums them.
+func TestRecapLeavesPracticeScoresOut(t *testing.T) {
+	env := newTestEnvironment(t)
+	fixture := newSubmissionFixture(t, env)
+	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", fixture.assignmentID)
+	first := firstQuestionID(t, env, assignmentPath)
+	insertQuestionSubmission(t, env, fixture.student.ID, fixture.assignmentID, first, "COMPLETED",
+		time.Date(2026, 10, 19, 8, 0, 0, 0, time.UTC), resultsTestScore(40), resultsTestScore(100))
+
+	// Turning the assignment into a practice (no deadline, no grade).
+	if response, payload := env.request(t, http.MethodPut, assignmentPath,
+		map[string]any{"title": "Latihan", "description": "x", "kind": "PRACTICE"}, fixture.lecturerAccess); response.StatusCode != http.StatusOK {
+		t.Fatalf("PUT practice = %d, %#v", response.StatusCode, payload)
+	}
+
+	response, payload := env.request(t, http.MethodGet, assignmentPath+"/results?page=1&page_size=100", nil, fixture.lecturerAccess)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("GET results = %d, %#v", response.StatusCode, payload)
+	}
+	if payload["kind"] != "PRACTICE" {
+		t.Fatalf("recap kind = %v; want PRACTICE", payload["kind"])
+	}
+	var row map[string]any
+	for _, raw := range pageItems(t, payload) {
+		if item := raw.(map[string]any); int64Field(t, item, "user_id") == fixture.student.ID {
+			row = item
+		}
+	}
+	if row == nil {
+		t.Fatal("the student is missing from the recap")
+	}
+	if row["total_score"] != nil || row["max_score"] != nil {
+		t.Fatalf("practice totals = %v/%v; want none", row["total_score"], row["max_score"])
+	}
+	if row["submission_count"] != float64(1) {
+		t.Fatalf("submission_count = %v; want 1", row["submission_count"])
+	}
+	latest, ok := row["latest_submission"].(map[string]any)
+	if !ok || latest["status"] != "COMPLETED" || latest["total_score"] != nil {
+		t.Fatalf("latest submission = %#v; want COMPLETED with no score", row["latest_submission"])
+	}
+	questions, _ := row["questions"].([]any)
+	if len(questions) != 1 || questions[0].(map[string]any)["best_submission"] != nil {
+		t.Fatalf("questions = %#v; want one column with no best submission", row["questions"])
+	}
+}

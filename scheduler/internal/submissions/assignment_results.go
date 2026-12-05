@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/courses"
 )
 
 // AssignmentResult is one row of an assignment's grade recap (FR-11): an enrolled user, how many
@@ -50,19 +52,22 @@ type RecapSubmission struct {
 }
 
 type AssignmentResultPage struct {
-	AssignmentID    int64              `json:"assignment_id"`
-	AssignmentTitle string             `json:"assignment_title"`
-	Questions       []QuestionColumn   `json:"questions"`
-	Items           []AssignmentResult `json:"items"`
-	Page            int                `json:"page"`
-	PageSize        int                `json:"page_size"`
-	HasNext         bool               `json:"has_next"`
+	AssignmentID    int64  `json:"assignment_id"`
+	AssignmentTitle string `json:"assignment_title"`
+	// Kind is GRADED, PRACTICE or PRETEST. Only a GRADED assignment has scores in its recap; the others
+	// list the submissions without totals, so practice and pre-test attempts never add to a grade.
+	Kind      string             `json:"kind"`
+	Questions []QuestionColumn   `json:"questions"`
+	Items     []AssignmentResult `json:"items"`
+	Page      int                `json:"page"`
+	PageSize  int                `json:"page_size"`
+	HasNext   bool               `json:"has_next"`
 }
 
 // AssignmentResults returns one page of the recap of an assignment, one item per enrollment of its
 // course ordered by name and then user id, including users who never submitted.
 func (s *Store) AssignmentResults(ctx context.Context, assignmentID int64, page, pageSize int) (AssignmentResultPage, error) {
-	title, err := s.assignmentTitle(ctx, assignmentID)
+	title, kind, err := s.assignmentHeader(ctx, assignmentID)
 	if err != nil {
 		return AssignmentResultPage{}, err
 	}
@@ -79,12 +84,12 @@ func (s *Store) AssignmentResults(ctx context.Context, assignmentID int64, page,
 	if hasNext {
 		users = users[:pageSize]
 	}
-	items, err := s.recapRows(ctx, assignmentID, columns, users)
+	items, err := s.recapRows(ctx, assignmentID, columns, users, kind == courses.KindGraded)
 	if err != nil {
 		return AssignmentResultPage{}, err
 	}
 	return AssignmentResultPage{
-		AssignmentID: assignmentID, AssignmentTitle: title, Questions: columns,
+		AssignmentID: assignmentID, AssignmentTitle: title, Kind: kind, Questions: columns,
 		Items: items, Page: page, PageSize: pageSize, HasNext: hasNext,
 	}, nil
 }
@@ -93,7 +98,7 @@ func (s *Store) AssignmentResults(ctx context.Context, assignmentID int64, page,
 // export. A class has up to 100 students (SRS 2.5), so the rows fit in memory, and a database error can
 // still be answered with a proper status instead of a truncated file.
 func (s *Store) AllAssignmentResults(ctx context.Context, assignmentID int64) (AssignmentResultPage, error) {
-	title, err := s.assignmentTitle(ctx, assignmentID)
+	title, kind, err := s.assignmentHeader(ctx, assignmentID)
 	if err != nil {
 		return AssignmentResultPage{}, err
 	}
@@ -105,26 +110,25 @@ func (s *Store) AllAssignmentResults(ctx context.Context, assignmentID int64) (A
 	if err != nil {
 		return AssignmentResultPage{}, err
 	}
-	items, err := s.recapRows(ctx, assignmentID, columns, users)
+	items, err := s.recapRows(ctx, assignmentID, columns, users, kind == courses.KindGraded)
 	if err != nil {
 		return AssignmentResultPage{}, err
 	}
 	return AssignmentResultPage{
-		AssignmentID: assignmentID, AssignmentTitle: title, Questions: columns,
+		AssignmentID: assignmentID, AssignmentTitle: title, Kind: kind, Questions: columns,
 		Items: items, Page: 1, PageSize: len(items),
 	}, nil
 }
 
-func (s *Store) assignmentTitle(ctx context.Context, assignmentID int64) (string, error) {
-	var title string
-	err := s.pool.QueryRow(ctx, `SELECT title FROM assignments WHERE id = $1`, assignmentID).Scan(&title)
+func (s *Store) assignmentHeader(ctx context.Context, assignmentID int64) (title, kind string, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT title, kind FROM assignments WHERE id = $1`, assignmentID).Scan(&title, &kind)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNotFound
+		return "", "", ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("submission: get assignment %d title: %w", assignmentID, err)
+		return "", "", fmt.Errorf("submission: get assignment %d header: %w", assignmentID, err)
 	}
-	return title, nil
+	return title, kind, nil
 }
 
 // liveQuestions returns the questions the recap has a column for: every question that is not deleted,
@@ -191,7 +195,7 @@ func (s *Store) recapUsers(ctx context.Context, assignmentID int64, limit *int, 
 // the best graded submission of each live question (highest total_score, the newer one on a tie), and
 // the totals. Three set-based queries serve the whole page, whatever its size. A user has at most 30
 // submissions per question (FR-14), so the per-question ordering stays cheap.
-func (s *Store) recapRows(ctx context.Context, assignmentID int64, columns []QuestionColumn, users []recapUser) ([]AssignmentResult, error) {
+func (s *Store) recapRows(ctx context.Context, assignmentID int64, columns []QuestionColumn, users []recapUser, graded bool) ([]AssignmentResult, error) {
 	items := make([]AssignmentResult, len(users))
 	index := make(map[int64]int, len(users))
 	ids := make([]int64, len(users))
@@ -250,6 +254,15 @@ func (s *Store) recapRows(ctx context.Context, assignmentID int64, columns []Que
 	latest.Close()
 	if err := latest.Err(); err != nil {
 		return nil, fmt.Errorf("submission: latest submission rows: %w", err)
+	}
+	if !graded {
+		// A practice or pre-test assignment has no grade: its submissions stay listed, without scores.
+		for i := range items {
+			if items[i].LatestSubmission != nil {
+				items[i].LatestSubmission.TotalScore, items[i].LatestSubmission.MaxScore = nil, nil
+			}
+		}
+		return items, nil
 	}
 
 	// The best graded submission of each live question, per user. Deleted questions are not in the

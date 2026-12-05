@@ -351,7 +351,8 @@ comment is the contract between the worker and the Harness, and the Harness owne
 
 The settings an administrator can change (FR-14, US-20) are one row of the `settings` table: the
 maximum active submissions, the minimum seconds between submissions, and the maximum submissions per
-assignment. The migration creates the row with the FR-14 values (1, 30, 30), so reading never meets a
+question (the column and JSON field keep the name `max_submissions_per_assignment` for compatibility).
+The migration creates the row with the FR-14 values (1, 30, 30), so reading never meets a
 missing row; 0 switches a rule off. `internal/settings.Store` reads it (`Get`) and saves a change
 (`Update`), which validates the bounds and writes a `SETTINGS_CHANGED` audit log row naming the
 administrator and the old and new values in the same transaction. The `GET` and `PUT` endpoints belong
@@ -400,9 +401,12 @@ Any origin may connect: cross-site WebSocket hijacking rides on cookies, and thi
 
 ## Rate limits
 
-`internal/ratelimit.Limits.Check` enforces FR-14 per student and assignment: at most `MaxActive` (1)
-submissions `QUEUED` or `RUNNING`, at least `MinInterval` (30 s) between submissions, and at most
-`MaxPerAssignment` (30) in total. A rule set to zero is off. A refusal is an `*ratelimit.Error` naming
+`internal/ratelimit.Limits.Check` enforces FR-14 per student and question (FR-21, FR-22: a student's
+attempts at one question never use up another question's): at most `MaxActive` (1) submissions
+`QUEUED` or `RUNNING`, at least `MinInterval` (30 s) between submissions to the same question, and at
+most `MaxPerAssignment` (30 by default, the admin setting `max_submissions_per_assignment`) in total for
+that question. A rule set to zero is off. Practice (`PRACTICE`) assignments have no attempt limit, and
+a pre-test (`PRETEST`) takes at most its own `max_attempts`. A refusal is an `*ratelimit.Error` naming
 the rule (and, for the interval, how long to wait), which the upload handler maps to `429` with a clear
 message. Cancelled submissions do not use up the quota (US-14).
 
