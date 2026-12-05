@@ -154,6 +154,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Recap (FR-11, FR-21): only `GRADED` assignments have scores. On a `PRACTICE` or `PRETEST` assignment the recap and the CSV keep the submission count and the latest status but leave the total and the per-question scores empty, so practice and pre-test attempts no longer add to a student's grade. The recap response carries `kind`, and the dashboard shows "Tidak dinilai" in those cells. Per-submission feedback is unchanged. `scheduler/README.md` describes the rate limits per question, as the code enforces them (FR-14); it said per assignment.
 - Dashboard (`frontend/`): fixes from the browser pass. The report of a `RULE_VIOLATION` or `COMPILE_ERROR` result no longer claims the program printed nothing or ran for 0 ms and 0 KB, because it never ran. The assignment form warns that Node.js languages need about 128 MB of memory and 16 processes. After the server refuses a language change, the select shows the saved language again. Both assignment lists show the language, and the admin panel is titled "Audit log keamanan dan administrasi".
 - Dashboard (`frontend/`): "Submission saya" on an assignment and the "Riwayat Submission" page show the language each submission was made in, since a question can allow several.
 - Submission rate limit (`scheduler/`): a 429 from the minimum-interval rule (FR-14) now sends `Retry-After`

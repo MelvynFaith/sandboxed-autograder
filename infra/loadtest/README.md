@@ -30,7 +30,7 @@ use is outside the backend's cgroup, so the CPU figures below still count the ba
 
 ## Running it
 
-FR-14 lets a student have one submission in the queue per assignment, so N submissions at once need
+FR-14 lets a student have one submission in the queue per question, so N submissions at once need
 N accounts (SRS Bagian 11.4). `seed.sh` registers them through the API with the password in
 `LOAD_PASSWORD` and enrolls them in course `LOAD`, which has the assignment every account submits
 to and 30 flood assignments for `fairness.js`. Each has the five test cases of the model in SRS
@@ -60,7 +60,7 @@ infra/loadtest/seed.sh reset
   `spam_refused_with_reason`.
 - `fairness.js` needs the baseline: `AVG` is the `e2e_duration` average, in milliseconds, of the
   10-account run of `submit.js`. FR-14 lets the flooding account queue one submission per
-  assignment, so it floods with one to each flood assignment, all sent just before the 10 others
+  question, so it floods with one to each flood assignment, all sent just before the 10 others
   submit. With the queue serving students in turn, the flood gets one turn per round. A queue that
   served submissions in order of arrival would make the 10 wait for all 30 and fail.
 - `report` waits until nothing is queued or running (`fairness.js` ends while its flood is still
@@ -68,7 +68,7 @@ infra/loadtest/seed.sh reset
   server's own time from `submitted_at` to `graded_at`, and whether every one scored 100/100. It
   exits `0` only then.
 - `reset` deletes the submissions and their stored files, so the next run starts from an empty
-  queue and is not refused by FR-14's 30 seconds between submissions or 30 per assignment.
+  queue and is not refused by FR-14's 30 seconds between submissions or 30 per question.
 
 When done, `infra/loadtest/seed.sh clean` removes the accounts, the course and everything under it.
 The password is read from the environment by every script and never appears on a command line; it

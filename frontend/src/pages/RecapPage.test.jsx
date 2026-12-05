@@ -170,6 +170,33 @@ describe('RecapPage', () => {
     await waitFor(() => expect(regradeSubmission).toHaveBeenCalledWith('9'))
   })
 
+  it('shows no grades for a practice assignment', async () => {
+    setUser()
+    const practiceRow = recap.items[0]
+    getAssignmentRecap.mockResolvedValue({
+      ...recap,
+      kind: 'PRACTICE',
+      items: [
+        {
+          ...practiceRow,
+          totalScore: null,
+          maxScore: null,
+          latestSubmission: { ...practiceRow.latestSubmission, totalScore: null, maxScore: null },
+          questions: practiceRow.questions.map((cell) => ({ ...cell, bestSubmission: null })),
+        },
+      ],
+    })
+    render(<App />)
+
+    expect(await screen.findByRole('columnheader', { name: 'Nilai total' })).toBeInTheDocument()
+    const ayu = within(rowOf('Ayu Lestari'))
+    // The total and both question cells say so, and no score or "Belum dinilai" appears.
+    expect(ayu.getAllByText('Tidak dinilai')).toHaveLength(3)
+    expect(ayu.queryByText('Belum dinilai')).not.toBeInTheDocument()
+    expect(ayu.queryByText(/\/ 100/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Assignment ini tidak dinilai/)).toBeInTheDocument()
+  })
+
   it('sums up the page and explains stale grades', async () => {
     setUser()
     render(<App />)

@@ -1,10 +1,12 @@
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
 
 const submissionStatuses = new Set(['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'])
+const assignmentKinds = new Set(['GRADED', 'PRACTICE', 'PRETEST'])
 
 const mockRecap = {
   assignment_id: 1,
   assignment_title: 'Dasar Algoritma',
+  kind: 'GRADED',
   questions: [
     { id: 1, position: 1, title: 'Dasar Algoritma' },
   ],
@@ -168,7 +170,8 @@ function readRecap(payload, assignmentId, page, pageSize) {
     String(payload.assignment_id) !== String(assignmentId) ||
     typeof payload.assignment_title !== 'string' ||
     !Array.isArray(payload.questions) ||
-    !Array.isArray(payload.items)
+    !Array.isArray(payload.items) ||
+    (payload.kind !== undefined && !assignmentKinds.has(payload.kind))
   ) {
     throw new Error(formatError)
   }
@@ -176,6 +179,8 @@ function readRecap(payload, assignmentId, page, pageSize) {
   return {
     assignmentId: String(payload.assignment_id),
     assignmentTitle: payload.assignment_title,
+    // Only a GRADED assignment has scores; an older response without kind is graded, as before.
+    kind: payload.kind ?? 'GRADED',
     // One column per live question, in position order.
     questions: payload.questions.map((column) => readQuestionColumn(column, formatError)),
     items: payload.items.map((row) => readRecapRow(row, formatError)),
