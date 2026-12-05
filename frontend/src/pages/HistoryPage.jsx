@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { languageLabel } from '../api/languages.js'
 import { cancelSubmission, getSubmissionHistory } from '../api/submissionHistory.js'
 import { getSubmissionReport } from '../api/submissionReport.js'
 import ScoreMeter from '../components/ScoreMeter.jsx'
@@ -182,6 +183,7 @@ function HistoryPage() {
                   <time dateTime={submission.submittedAt}>
                     {dateFormatter.format(new Date(submission.submittedAt))}
                   </time>
+                  {' · '}Bahasa: {languageLabel(submission.language)}
                 </p>
               </div>
               <StatusBadge

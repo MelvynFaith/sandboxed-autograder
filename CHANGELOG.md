@@ -155,6 +155,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Dashboard (`frontend/`): fixes from the browser pass. The report of a `RULE_VIOLATION` or `COMPILE_ERROR` result no longer claims the program printed nothing or ran for 0 ms and 0 KB, because it never ran. The assignment form warns that Node.js languages need about 128 MB of memory and 16 processes. After the server refuses a language change, the select shows the saved language again. Both assignment lists show the language, and the admin panel is titled "Audit log keamanan dan administrasi".
+- Dashboard (`frontend/`): "Submission saya" on an assignment and the "Riwayat Submission" page show the language each submission was made in, since a question can allow several.
 - Submission rate limit (`scheduler/`): a 429 from the minimum-interval rule (FR-14) now sends `Retry-After`
   in whole seconds, rounded up like the message, so the dashboard can count down; the other rate-limit
   refusals send no header because their wait is unknown.

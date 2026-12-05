@@ -1,6 +1,7 @@
 import { readCodeRules } from './codeRules.js'
 import { readLanguages } from './languages.js'
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
+import { changeMockQuestionCount } from './mockStore.js'
 
 // A question is one problem of an assignment: its own statement, languages, code rules, resource
 // limits and test cases. An assignment has one or more questions, in position order.
@@ -140,18 +141,31 @@ export async function getQuestions(assignmentId) {
   return results
 }
 
+export function findMockQuestion(questionId) {
+  return mockQuestions.find((entry) => String(entry.id) === String(questionId))
+}
+
+// Mock only: stores a question the way the API does (next id, next position) and keeps the count of
+// its assignment in step.
+export function addMockQuestion(assignmentId, question) {
+  const stored = {
+    id: nextMockQuestionId,
+    assignment_id: String(assignmentId),
+    position: mockQuestions.filter((entry) => String(entry.assignment_id) === String(assignmentId))
+      .length + 1,
+    ...question,
+  }
+  nextMockQuestionId += 1
+  mockQuestions.push(stored)
+  changeMockQuestionCount(assignmentId, 1)
+  return stored
+}
+
 // `resourceLimit` is required: a question always has its limits (SRS 7.1).
 export async function createQuestion(assignmentId, question, resourceLimit) {
   let payload
   if (import.meta.env.VITE_USE_MOCK === 'true') {
-    payload = {
-      id: nextMockQuestionId,
-      assignment_id: assignmentId,
-      position: mockQuestions.filter((entry) => entry.assignment_id === assignmentId).length + 1,
-      ...question,
-    }
-    nextMockQuestionId += 1
-    mockQuestions.push(payload)
+    payload = addMockQuestion(assignmentId, question)
   } else {
     const response = await apiRequest(`/assignments/${encodeURIComponent(assignmentId)}/questions`, {
       method: 'POST',
@@ -196,7 +210,8 @@ export async function deleteQuestion(questionId) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     const index = mockQuestions.findIndex((entry) => String(entry.id) === String(questionId))
     if (index >= 0) {
-      mockQuestions.splice(index, 1)
+      const [removed] = mockQuestions.splice(index, 1)
+      changeMockQuestionCount(removed.assignment_id, -1)
     }
     return
   }

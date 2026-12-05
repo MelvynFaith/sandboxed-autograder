@@ -1,5 +1,6 @@
 import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
+import { mockAssignments } from './mockStore.js'
 
 const MOCK_PAGE_SIZE = 10
 const mockCourses = [
@@ -17,27 +18,6 @@ const mockEnrollments = {
   ],
   'course-2': [],
 }
-const mockAssignments = [
-  {
-    id: 'assignment-1',
-    course_id: 'course-1',
-    title: 'Dasar Algoritma',
-    description: 'Buat program Python untuk menyelesaikan soal algoritma dasar.',
-    deadline_at: '2026-10-12T23:59:00+07:00',
-    late_until_at: '2026-10-13T23:59:00+07:00',
-    question_count: 1,
-  },
-  {
-    id: 'assignment-2',
-    course_id: 'course-1',
-    title: 'Struktur Data',
-    description: 'Implementasikan struktur data yang diminta menggunakan Python.',
-    deadline_at: '2026-10-19T23:59:00+07:00',
-    late_until_at: '2026-10-20T23:59:00+07:00',
-    question_count: 2,
-  },
-]
-
 function readPage(payload, readItems, label) {
   if (
     !payload ||

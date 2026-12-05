@@ -13,6 +13,25 @@ afterEach(() => {
 })
 
 describe('getSubmissionHistory', () => {
+  it('refuses a language the dashboard does not know instead of showing it wrongly', async () => {
+    const payload = [
+      {
+        id: 'submission-9',
+        assignment_id: 'assignment-1',
+        assignment_title: 'Dasar Algoritma',
+        status: 'QUEUED',
+        is_late: false,
+        submitted_at: '2026-10-04T10:30:00+07:00',
+        language: 'cobol',
+      },
+    ]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => payload }))
+
+    await expect(getSubmissionHistory()).rejects.toThrow(
+      'Respons riwayat submission tidak sesuai format yang diharapkan.',
+    )
+  })
+
   it('fetches the history endpoint and maps entries to the UI model', async () => {
     const payload = [
       {
@@ -24,6 +43,7 @@ describe('getSubmissionHistory', () => {
         max_score: 100,
         is_late: false,
         submitted_at: '2026-10-04T10:30:00+07:00',
+        language: 'javascript',
       },
     ]
     const fetchMock = vi.fn().mockResolvedValue({
@@ -42,6 +62,7 @@ describe('getSubmissionHistory', () => {
         maxScore: 100,
         isLate: false,
         submittedAt: '2026-10-04T10:30:00+07:00',
+        language: 'javascript',
       }],
       page: 1,
       pageSize: 50,

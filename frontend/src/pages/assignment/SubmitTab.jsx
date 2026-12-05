@@ -35,17 +35,18 @@ function checkFile(file, language) {
   return ''
 }
 
-// Seconds left until a rate-limited student may send again (FR-14), counted down once a second.
-function useCountdown(until) {
-  const [now, setNow] = useState(() => Date.now())
+// Seconds left until a rate-limited student may send again (FR-14), counted down once a second from the
+// Retry-After the server sent.
+function useCountdown() {
+  const [secondsLeft, setSecondsLeft] = useState(0)
   useEffect(() => {
-    if (until <= Date.now()) {
+    if (secondsLeft <= 0) {
       return undefined
     }
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [until])
-  return Math.max(0, Math.ceil((until - now) / 1000))
+    const timer = window.setTimeout(() => setSecondsLeft((seconds) => seconds - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [secondsLeft])
+  return [secondsLeft, setSecondsLeft]
 }
 
 // Send code for one question of the assignment, typed in the editor or chosen as a file of the language
@@ -57,7 +58,7 @@ function SubmitTab() {
   const [searchParams, setSearchParams] = useSearchParams()
   const question = questions.find((entry) => String(entry.id) === searchParams.get('question'))
     ?? questions[0]
-  const choices = languagesOf(question.languages)
+  const choices = question ? languagesOf(question.languages) : []
   const [picked, setPicked] = useState(null)
   const language = choices.find((entry) => entry.value === picked) ?? choices[0]
   const fileInputId = useId()
@@ -67,13 +68,19 @@ function SubmitTab() {
   const [message, setMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submissionId, setSubmissionId] = useState(null)
-  const [retryUntil, setRetryUntil] = useState(0)
-  const secondsLeft = useCountdown(retryUntil)
+  const [secondsLeft, setSecondsLeft] = useCountdown()
 
   if (windowState === 'closed') {
     return (
       <p className="mt-6 rounded-lg border border-line bg-surface p-4 text-ink">
         Pengumpulan untuk assignment ini sudah ditutup.
+      </p>
+    )
+  }
+  if (!question) {
+    return (
+      <p className="mt-6 rounded-lg border border-line bg-surface p-4 text-ink">
+        Assignment ini belum punya soal. Hubungi dosen.
       </p>
     )
   }
@@ -102,7 +109,7 @@ function SubmitTab() {
       })
     } catch (error) {
       if (error.retryAfter) {
-        setRetryUntil(Date.now() + error.retryAfter * 1000)
+        setSecondsLeft(error.retryAfter)
       }
       setMessage({ type: 'failure', text: error.message })
     } finally {

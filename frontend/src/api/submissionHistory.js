@@ -1,8 +1,10 @@
 import { apiRequest, throwApiError, throwMockApiError } from './client.js'
+import { defaultLanguage, languages } from './languages.js'
 
 const submissionStatuses = new Set(['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED'])
 
-// Mirrors the API: total_score and max_score are omitted until a submission is graded.
+// Mirrors the API: total_score and max_score are omitted until a submission is graded, and language is the
+// one the submission was made in.
 const mockSubmissionHistory = [
   {
     id: 'submission-3',
@@ -11,6 +13,7 @@ const mockSubmissionHistory = [
     status: 'QUEUED',
     is_late: false,
     submitted_at: '2026-10-06T02:00:00Z',
+    language: 'python',
   },
   {
     id: 'submission-2',
@@ -19,6 +22,7 @@ const mockSubmissionHistory = [
     status: 'RUNNING',
     is_late: true,
     submitted_at: '2026-10-05T02:15:00Z',
+    language: 'python',
   },
   {
     id: 'submission-1',
@@ -29,8 +33,22 @@ const mockSubmissionHistory = [
     max_score: 100,
     is_late: false,
     submitted_at: '2026-10-04T03:30:00Z',
+    language: 'python',
   },
 ]
+
+// Mock only: a submission the student just sent appears first in their history, as on the API.
+export function recordMockSubmission(submission) {
+  mockSubmissionHistory.unshift(submission)
+}
+
+// Mock only: a submission whose mock grading finished is COMPLETED with a score, as on the API.
+export function markMockSubmissionGraded(submissionId) {
+  const entry = mockSubmissionHistory.find((submission) => submission.id === String(submissionId))
+  if (entry) {
+    Object.assign(entry, { status: 'COMPLETED', total_score: 3, max_score: 3 })
+  }
+}
 const mockCancelledIds = new Set()
 
 function isIdentifier(value) {
@@ -42,6 +60,9 @@ function isOptionalScore(value) {
 }
 
 function readSubmission(submission, formatError) {
+  // An answer without a language is Python (the default before several languages); a name the dashboard
+  // does not know is refused rather than shown wrongly.
+  const language = submission?.language ?? defaultLanguage
   if (
     !submission ||
     typeof submission !== 'object' ||
@@ -53,7 +74,9 @@ function readSubmission(submission, formatError) {
     !isOptionalScore(submission.max_score) ||
     typeof submission.is_late !== 'boolean' ||
     typeof submission.submitted_at !== 'string' ||
-    !Number.isFinite(Date.parse(submission.submitted_at))
+    !Number.isFinite(Date.parse(submission.submitted_at)) ||
+    typeof language !== 'string' ||
+    !Object.hasOwn(languages, language)
   ) {
     throw new Error(formatError)
   }
@@ -67,6 +90,7 @@ function readSubmission(submission, formatError) {
     maxScore: submission.max_score ?? null,
     isLate: submission.is_late,
     submittedAt: submission.submitted_at,
+    language,
   }
 }
 

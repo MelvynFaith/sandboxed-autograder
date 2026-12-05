@@ -1,5 +1,13 @@
 import { hasValidSchedule, readSchedule } from './assignmentSchedule.js'
-import { apiRequest, throwApiError } from './client.js'
+import { apiRequest, throwApiError, throwMockApiError } from './client.js'
+import {
+  addMockAssignment,
+  findMockAssignment,
+  nextMockAssignmentId,
+  removeMockAssignment,
+  updateMockAssignment,
+} from './mockStore.js'
+import { addMockQuestion } from './questions.js'
 
 function isIdentifier(value) {
   return typeof value === 'string' || typeof value === 'number'
@@ -35,11 +43,19 @@ export async function createLecturerAssignment(courseId, assignment, resourceLim
   let payload
 
   if (import.meta.env.VITE_USE_MOCK === 'true') {
-    payload = {
-      id: 'assignment-created-1',
-      course_id: courseId,
-      ...assignment,
-    }
+    // The first question takes the assignment's title and description and the languages and code rules
+    // sent with it, as the API does in one transaction.
+    const { languages, code_rules: codeRules, ...fields } = assignment
+    const id = nextMockAssignmentId()
+    addMockAssignment({ id, course_id: String(courseId), kind: 'GRADED', question_count: 0, ...fields })
+    addMockQuestion(id, {
+      title: fields.title,
+      description: fields.description,
+      languages: languages ?? ['python'],
+      code_rules: codeRules ?? { constructs: [], names: [] },
+      updated_at: new Date().toISOString(),
+    })
+    payload = findMockAssignment(id)
   } else {
     const response = await apiRequest(
       `/courses/${encodeURIComponent(courseId)}/assignments`,
@@ -63,7 +79,10 @@ export async function createLecturerAssignment(courseId, assignment, resourceLim
 export async function updateLecturerAssignment(assignmentId, assignment) {
   let payload
   if (import.meta.env.VITE_USE_MOCK === 'true') {
-    payload = { id: assignmentId, course_id: 'course-1', ...assignment }
+    payload = updateMockAssignment(assignmentId, assignment)
+    if (!payload) {
+      await throwMockApiError('not_found', 'Assignment tidak ditemukan.', 404)
+    }
   } else {
     const response = await apiRequest(`/assignments/${encodeURIComponent(assignmentId)}`, {
       method: 'PUT',
@@ -80,6 +99,7 @@ export async function updateLecturerAssignment(assignmentId, assignment) {
 
 export async function deleteLecturerAssignment(assignmentId) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
+    removeMockAssignment(assignmentId)
     return
   }
   const response = await apiRequest(`/assignments/${encodeURIComponent(assignmentId)}`, {
