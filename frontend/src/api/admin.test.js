@@ -7,6 +7,7 @@ import {
   resetUserPassword,
   setUserDisabled,
   updateRateLimits,
+  updateUserRole,
 } from './admin.js'
 
 function stubFetch(payload, ok = true, status = 200) {
@@ -187,6 +188,18 @@ describe('setUserDisabled', () => {
   it('shows the server message, for example when it is the last administrator', async () => {
     stubFetch({ error: { code: 'last_admin', message: 'Administrator aktif terakhir tidak dapat dinonaktifkan.' } }, false, 409)
     await expect(setUserDisabled('1', true)).rejects.toThrow('Administrator aktif terakhir')
+  })
+
+  it('shows the server message when demoting the last administrator', async () => {
+    const fetchMock = stubFetch(
+      { error: { code: 'last_admin', message: 'Administrator aktif terakhir tidak dapat diturunkan perannya.' } },
+      false,
+      409,
+    )
+    await expect(updateUserRole('1', 'LECTURER')).rejects.toThrow('Administrator aktif terakhir')
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/v1/admin/users/1/role')
+    expect(JSON.parse(init.body)).toEqual({ role: 'LECTURER' })
   })
 
   it('reads the flag in the user list, and treats a missing one as enabled', async () => {
