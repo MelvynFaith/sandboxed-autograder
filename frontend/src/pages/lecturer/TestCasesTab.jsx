@@ -23,8 +23,17 @@ const emptyTestCase = {
   match_mode: 'WHITESPACE_INSENSITIVE',
 }
 
+// What an import changed, for the notice under the form: the test cases, and the languages and code rules
+// of the question when a schema_version 2 file set them.
+function importSummary(result) {
+  const parts = [`Impor YAML selesai: ${result.created} dibuat, ${result.updated} diperbarui.`]
+  if (result.languagesChanged) parts.push('Bahasa soal diubah.')
+  if (result.codeRulesChanged) parts.push('Aturan kode soal diubah.')
+  return parts.join(' ')
+}
+
 function TestCasesTab() {
-  const { questions } = useOutletContext()
+  const { questions, onQuestionsChanged } = useOutletContext()
   const location = useLocation()
   const { error, success, revision, setError, setSuccess } = useFeedback(
     location.state?.notice ?? '',
@@ -133,9 +142,11 @@ function TestCasesTab() {
       if (yamlFileInput.current) {
         yamlFileInput.current.value = ''
       }
-      setSuccess(`Impor YAML selesai: ${result.created} dibuat, ${result.updated} diperbarui.`)
+      setSuccess(importSummary(result))
       try {
         setTestCases(await getTestCases(questionId))
+        // The languages and code rules belong to the question, which the other tabs show too.
+        if (result.languagesChanged || result.codeRulesChanged) await onQuestionsChanged?.()
       } catch (refreshError) {
         setError(`YAML berhasil diimpor, tetapi data terbaru gagal dimuat: ${refreshError.message}`)
       }
@@ -399,6 +410,8 @@ function TestCasesTab() {
           <h3 className="text-lg font-semibold">Impor test case dari YAML</h3>
           <p className="text-sm text-muted">
             Test case dengan ID eksternal yang sudah ada diperbarui; yang lain ditambahkan.
+            Berkas versi 2 yang memuat languages atau code_rules juga mengubah bahasa dan aturan kode
+            soal ini; berkas versi 1 tidak menyentuhnya.
           </p>
           <label className="block">
             <span className="mb-1 block font-medium">Berkas YAML (maksimal 1 MiB)</span>

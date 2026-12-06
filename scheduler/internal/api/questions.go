@@ -349,8 +349,17 @@ func (a *API) createQuestionTestCase(w http.ResponseWriter, r *http.Request, use
 	writeJSON(w, http.StatusCreated, testCase)
 }
 
-// exportQuestionTestCases answers GET /questions/{id}/testcases/export with the SRS 7.3 document. Hidden
-// test cases are included, so only the lecturer of the course and an admin may call it.
+// nonNil returns an empty list for nil, so an empty list is written as [] and not as null.
+func nonNil(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
+}
+
+// exportQuestionTestCases answers GET /questions/{id}/testcases/export with the SRS 7.3 document, schema_version
+// 2: the languages and code rules of the question, its resource limit and its test cases. Hidden test
+// cases are included, so only the lecturer of the course and an admin may call it.
 func (a *API) exportQuestionTestCases(w http.ResponseWriter, r *http.Request, user auth.User) {
 	questionID, ok := coursePathID(r, "id")
 	if !ok {
@@ -371,9 +380,14 @@ func (a *API) exportQuestionTestCases(w http.ResponseWriter, r *http.Request, us
 	}
 
 	limit := export.ResourceLimit
+	languages := export.Languages
 	document := testCaseDocument{
 		SchemaVersion: new(int),
 		Question:      export.QuestionTitle,
+		Languages:     &languages,
+		CodeRules: &yamlCodeRules{
+			Constructs: nonNil(export.CodeRules.Constructs), Names: nonNil(export.CodeRules.Names),
+		},
 		ResourceLimit: &yamlResourceLimit{
 			CPUTimeMS: limit.CPUTimeMS, MemoryMB: limit.MemoryMB, TmpfsSizeMB: limit.TmpfsSizeMB,
 			MaxProcesses: limit.MaxProcesses, TimeoutS: limit.TimeoutS, MaxOutputBytes: limit.MaxOutputBytes,
@@ -398,9 +412,9 @@ func (a *API) exportQuestionTestCases(w http.ResponseWriter, r *http.Request, us
 	_, _ = w.Write(encoded)
 }
 
-// importQuestionTestCases answers POST /questions/{id}/testcases/import. The body is the SRS 7.3 document.
-// The resource limit and every test case are validated before anything is written, then applied in
-// one transaction: a file with one bad entry changes nothing.
+// importQuestionTestCases answers POST /questions/{id}/testcases/import. The body is the SRS 7.3 document,
+// schema_version 1 or 2. The languages, code rules, resource limit and every test case are validated
+// before anything is written, then applied in one transaction: a file with one bad entry changes nothing.
 func (a *API) importQuestionTestCases(w http.ResponseWriter, r *http.Request, user auth.User) {
 	questionID, ok := coursePathID(r, "id")
 	if !ok {
@@ -421,20 +435,27 @@ func (a *API) importQuestionTestCases(w http.ResponseWriter, r *http.Request, us
 		writeError(w, http.StatusBadRequest, "invalid_request", "Body tidak dapat dibaca.")
 		return
 	}
-	limit, testCases, err := parseTestCaseDocument(data)
+	parsed, err := parseTestCaseDocument(data)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_yaml", err.Error())
 		return
 	}
 
-	result, err := a.courses.ImportTestCases(r.Context(), questionID, limit, testCases, user.ID)
+	result, err := a.courses.ImportTestCases(r.Context(), questionID, parsed.Settings, parsed.Limit, parsed.TestCases, user.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		questionNotFound(w)
+		return
+	}
+	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
+		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
 		return
 	}
 	if err != nil {
 		internalError(w, "import test cases", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"created": result.Created, "updated": result.Updated})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"created": result.Created, "updated": result.Updated,
+		"languages_changed": result.LanguagesChanged, "code_rules_changed": result.CodeRulesChanged,
+	})
 }

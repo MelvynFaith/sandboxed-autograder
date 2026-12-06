@@ -3,6 +3,7 @@ package courses
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -12,19 +13,31 @@ import (
 // TestCaseExport is what the YAML export of a question (SRS 7.3) is made of.
 type TestCaseExport struct {
 	QuestionTitle string
+	Languages     []string
+	CodeRules     CodeRules
 	ResourceLimit ResourceLimit
 	TestCases     []TestCase
 }
 
-// TestCaseImportResult counts what an import changed. A test case that the file repeats unchanged
-// is neither created nor updated.
-type TestCaseImportResult struct {
-	Created int
-	Updated int
+// ImportedQuestion is what an import file may set on the question besides its resource limit and test
+// cases (schema_version 2). A nil field is absent from the file and leaves the question as it is.
+type ImportedQuestion struct {
+	Languages []string
+	CodeRules *CodeRules
 }
 
-// ExportTestCases reads the title, the resource limit and the test cases of a question that are not
-// deleted, in the order they were created. All three come from one snapshot, so a concurrent change
+// TestCaseImportResult counts what an import changed. A test case that the file repeats unchanged
+// is neither created nor updated, and languages or code rules the file repeats unchanged are not
+// reported as changed.
+type TestCaseImportResult struct {
+	Created          int
+	Updated          int
+	LanguagesChanged bool
+	CodeRulesChanged bool
+}
+
+// ExportTestCases reads the title, the languages, the code rules, the resource limit and the test cases
+// of a question that are not deleted, in the order they were created. All three come from one snapshot, so a concurrent change
 // cannot give a file that mixes two states. Hidden test cases are included: the caller must be a manager.
 func (s *Store) ExportTestCases(ctx context.Context, questionID int64) (TestCaseExport, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -36,13 +49,15 @@ func (s *Store) ExportTestCases(ctx context.Context, questionID int64) (TestCase
 	var export TestCaseExport
 	limit := &export.ResourceLimit
 	err = tx.QueryRow(ctx, `
-		SELECT q.title, r.question_id, r.cpu_time_ms, r.memory_mb, r.max_processes, r.timeout_s,
+		SELECT q.title, q.languages, q.forbidden_constructs, q.forbidden_names,
+			r.question_id, r.cpu_time_ms, r.memory_mb, r.max_processes, r.timeout_s,
 			r.max_output_bytes, r.tmpfs_size_mb
 		FROM questions q
 		JOIN resource_limits r ON r.question_id = q.id
 		WHERE q.id = $1 AND NOT q.is_deleted
 	`, questionID).Scan(
-		&export.QuestionTitle, &limit.QuestionID, &limit.CPUTimeMS, &limit.MemoryMB,
+		&export.QuestionTitle, &export.Languages, &export.CodeRules.Constructs, &export.CodeRules.Names,
+		&limit.QuestionID, &limit.CPUTimeMS, &limit.MemoryMB,
 		&limit.MaxProcesses, &limit.TimeoutS, &limit.MaxOutputBytes, &limit.TmpfsSizeMB,
 	)
 	if err != nil {
@@ -77,15 +92,20 @@ func (s *Store) ExportTestCases(ctx context.Context, questionID int64) (TestCase
 	return export, nil
 }
 
-// ImportTestCases applies an imported document to a question in one transaction: the resource
-// limit when limit is not nil, then every test case. A test case is matched to the one of the
+// ImportTestCases applies an imported document to a question in one transaction: the languages and
+// code rules of settings that are not nil, the resource limit when limit is not nil, then every test
+// case. The languages and rules follow the same checks as UpdateQuestion: code rules exist for Python
+// alone (ErrCodeRulesNotSupported), judged on the languages the question will have after the import,
+// and removing a language only stops new submissions in it. A test case is matched to the one of the
 // question with the same external_id (SRS 7.3): it is updated when its content differs, created
 // when there is none. A matching test case that was soft deleted is brought back, which keeps the
 // results already recorded against it. Test cases the file does not mention are left alone.
 //
 // Like every other test case change, a created or updated test case marks the submissions of the
-// question stale (SRS 7.1). Nothing is written if any statement fails.
-func (s *Store) ImportTestCases(ctx context.Context, questionID int64, limit *ResourceLimit, testCases []TestCase, actorID int64) (TestCaseImportResult, error) {
+// question stale (SRS 7.1). A change of languages or code rules writes a QUESTION_UPDATED audit row
+// as well as the TEST_CASES_IMPORTED one, so a filter on one event still finds it. Nothing is written
+// if any statement fails.
+func (s *Store) ImportTestCases(ctx context.Context, questionID int64, settings ImportedQuestion, limit *ResourceLimit, testCases []TestCase, actorID int64) (TestCaseImportResult, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return TestCaseImportResult{}, fmt.Errorf("begin import test cases: %w", err)
@@ -94,9 +114,44 @@ func (s *Store) ImportTestCases(ctx context.Context, questionID int64, limit *Re
 
 	// The lock serialises imports of the same question, so two of them cannot both decide to
 	// create the same external_id.
-	var lockedID int64
-	if err := tx.QueryRow(ctx, `SELECT id FROM questions WHERE id = $1 FOR UPDATE`, questionID).Scan(&lockedID); err != nil {
+	var title string
+	var currentLanguages []string
+	var currentRules CodeRules
+	if err := tx.QueryRow(ctx, `
+		SELECT title, languages, forbidden_constructs, forbidden_names FROM questions WHERE id = $1 FOR UPDATE
+	`, questionID).Scan(&title, &currentLanguages, &currentRules.Constructs, &currentRules.Names); err != nil {
 		return TestCaseImportResult{}, fmt.Errorf("lock question for import: %w", err)
+	}
+	var result TestCaseImportResult
+	if settings.Languages != nil || settings.CodeRules != nil {
+		nextLanguages, nextRules := currentLanguages, currentRules
+		if settings.Languages != nil {
+			nextLanguages = settings.Languages
+		}
+		if settings.CodeRules != nil {
+			nextRules = *settings.CodeRules
+		}
+		if err := CheckRulesForLanguages(nextLanguages, nextRules); err != nil {
+			return TestCaseImportResult{}, err
+		}
+		result.LanguagesChanged = !slices.Equal(currentLanguages, nextLanguages)
+		result.CodeRulesChanged = !slices.Equal(currentRules.Constructs, nextRules.Constructs) ||
+			!slices.Equal(currentRules.Names, nextRules.Names)
+		if result.LanguagesChanged || result.CodeRulesChanged {
+			if _, err := tx.Exec(ctx, `
+				UPDATE questions
+				SET languages = $2, forbidden_constructs = $3, forbidden_names = $4, updated_at = now()
+				WHERE id = $1
+			`, questionID, nextLanguages, nextRules.Constructs, nextRules.Names); err != nil {
+				return TestCaseImportResult{}, fmt.Errorf("update question settings for import: %w", err)
+			}
+			if err := audit.Record(ctx, tx, actorID, audit.EventQuestionUpdated, map[string]any{
+				"question_id": questionID, "title": title, "languages": nextLanguages,
+				"code_rules_changed": result.CodeRulesChanged, "source": "yaml_import",
+			}, 0); err != nil {
+				return TestCaseImportResult{}, err
+			}
+		}
 	}
 	limitChanged := false
 	if limit != nil {
@@ -143,7 +198,6 @@ func (s *Store) ImportTestCases(ctx context.Context, questionID int64, limit *Re
 		return TestCaseImportResult{}, fmt.Errorf("import test case rows: %w", err)
 	}
 
-	var result TestCaseImportResult
 	batch := &pgx.Batch{}
 	for _, testCase := range testCases {
 		current, exists := stored[testCase.ExternalID]
@@ -184,10 +238,11 @@ func (s *Store) ImportTestCases(ctx context.Context, questionID int64, limit *Re
 			return TestCaseImportResult{}, err
 		}
 	}
-	if batch.Len() > 0 || limitChanged {
+	if batch.Len() > 0 || limitChanged || result.LanguagesChanged || result.CodeRulesChanged {
 		if err := audit.Record(ctx, tx, actorID, audit.EventTestCasesImported, map[string]any{
 			"question_id": questionID, "created": result.Created, "updated": result.Updated,
-			"resource_limit_changed": limitChanged,
+			"resource_limit_changed": limitChanged, "languages_changed": result.LanguagesChanged,
+			"code_rules_changed": result.CodeRulesChanged,
 		}, 0); err != nil {
 			return TestCaseImportResult{}, err
 		}
