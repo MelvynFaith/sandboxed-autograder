@@ -136,7 +136,10 @@ The client contract is:
 - `GET /admin/users?page=N&page_size=N` returns `items`, `page`, `page_size`, and `has_next`.
   `PUT /admin/users/{id}/role` accepts `{ "role" }`. Only `ADMIN` can use these routes; role changes
   revoke every refresh token for the target user and write a `ROLE_CHANGED` audit row in the same
-  transaction. A non-admin role-change attempt returns 403 and writes `ROLE_CHANGE_DENIED`.
+  transaction. A non-admin role-change attempt returns 403 and writes `ROLE_CHANGE_DENIED`. The last
+  active administrator cannot be demoted (409 `last_admin`), the same protection as for disabling; an
+  administrator may demote themselves while another active one remains, and the active administrators are
+  locked in id order, so two of them demoting each other at once cannot both succeed.
 - `PUT /admin/users/{id}/disabled` with `{ "disabled": true|false }` disables or enables an account (admin
   only; migration 000009 adds `users.disabled_at`). A disabled account gets 403 `account_disabled` at login
   (after a right password, so it does not reveal which addresses exist), cannot refresh a session, and every

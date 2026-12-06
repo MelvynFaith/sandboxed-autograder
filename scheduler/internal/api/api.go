@@ -489,16 +489,16 @@ func (a *API) updateRole(w http.ResponseWriter, r *http.Request, actor auth.User
 		return
 	}
 	user, err := a.store.SetRole(r.Context(), actor.ID, userID, request.Role)
-	if errors.Is(err, auth.ErrNotFound) {
+	switch {
+	case errors.Is(err, auth.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "Pengguna tidak ditemukan.")
-		return
-	}
-
-	if err != nil {
+	case errors.Is(err, auth.ErrLastAdmin):
+		writeError(w, http.StatusConflict, "last_admin", "Administrator aktif terakhir tidak dapat diturunkan perannya.")
+	case err != nil:
 		internalError(w, "update user role", err)
-		return
+	default:
+		writeJSON(w, http.StatusOK, user)
 	}
-	writeJSON(w, http.StatusOK, user)
 }
 
 // checkPasswordPolicy answers 400 weak_password, with the reason, and returns false when the password

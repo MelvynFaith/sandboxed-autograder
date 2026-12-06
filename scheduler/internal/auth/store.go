@@ -21,8 +21,8 @@ var (
 
 	// ErrSelfDisable means an administrator tried to disable their own account.
 	ErrSelfDisable = errors.New("an administrator cannot disable their own account")
-	// ErrLastAdmin means disabling the account would leave no active administrator.
-	ErrLastAdmin = errors.New("the last active administrator cannot be disabled")
+	// ErrLastAdmin means disabling or demoting the account would leave no active administrator.
+	ErrLastAdmin = errors.New("the last active administrator cannot be disabled or demoted")
 )
 
 type Store struct {
@@ -375,19 +375,38 @@ func (s *Store) ResetPassword(ctx context.Context, actorID, userID int64, passwo
 	return user, nil
 }
 
+// SetRole gives the account userID the role role for the administrator actorID, revokes its refresh
+// tokens and writes an audit row, all in one transaction.
+//
+// An active administrator cannot be demoted when no other active administrator is left
+// (ErrLastAdmin), the same protection SetDisabled gives against disabling: either would leave nobody
+// who can appoint or enable administrators again. An administrator may demote themselves while
+// another active one remains. The active administrators are locked first, in the order SetDisabled
+// uses, so two of them demoting each other at the same moment cannot both pass the check.
 func (s *Store) SetRole(ctx context.Context, actorID, userID int64, role string) (User, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return User{}, fmt.Errorf("begin role change: %w", err)
 	}
 	defer tx.Rollback(ctx)
+
+	otherAdmins, err := lockOtherActiveAdmins(ctx, tx, userID)
+	if err != nil {
+		return User{}, err
+	}
 	var oldRole string
-	err = tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&oldRole)
+	var disabled bool
+	err = tx.QueryRow(ctx, `
+		SELECT role, disabled_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE
+	`, userID).Scan(&oldRole, &disabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
 	if err != nil {
 		return User{}, fmt.Errorf("lock target user for role change: %w", err)
+	}
+	if oldRole == RoleAdmin && !disabled && role != RoleAdmin && otherAdmins == 0 {
+		return User{}, ErrLastAdmin
 	}
 	user, err := scanUser(tx.QueryRow(ctx, `
 		UPDATE users SET role = $2 WHERE id = $1 RETURNING id, name, email, role, must_change_password, disabled_at IS NOT NULL
@@ -421,6 +440,34 @@ func (s *Store) SetRole(ctx context.Context, actorID, userID int64, role string)
 	return user, nil
 }
 
+// lockOtherActiveAdmins locks every active administrator in id order and returns how many of them are
+// not userID. Every change that could remove an administrator takes these locks first and in this
+// order, so two of them acting on each other at the same moment wait for one another instead of both
+// seeing the other as still there.
+func lockOtherActiveAdmins(ctx context.Context, tx pgx.Tx, userID int64) (int, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT id FROM users WHERE role = 'ADMIN' AND disabled_at IS NULL ORDER BY id FOR UPDATE
+	`)
+	if err != nil {
+		return 0, fmt.Errorf("lock active administrators: %w", err)
+	}
+	defer rows.Close()
+	others := 0
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return 0, fmt.Errorf("scan active administrator: %w", err)
+		}
+		if id != userID {
+			others++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("read active administrators: %w", err)
+	}
+	return others, nil
+}
+
 // Events written when an administrator disables or enables an account.
 const (
 	EventUserDisabled = "USER_DISABLED"
@@ -446,26 +493,9 @@ func (s *Store) SetDisabled(ctx context.Context, actorID, userID int64, disabled
 	}
 	defer tx.Rollback(ctx)
 
-	rows, err := tx.Query(ctx, `
-		SELECT id FROM users WHERE role = 'ADMIN' AND disabled_at IS NULL ORDER BY id FOR UPDATE
-	`)
+	otherAdmins, err := lockOtherActiveAdmins(ctx, tx, userID)
 	if err != nil {
-		return User{}, fmt.Errorf("lock active administrators: %w", err)
-	}
-	otherAdmins := 0
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return User{}, fmt.Errorf("scan active administrator: %w", err)
-		}
-		if id != userID {
-			otherAdmins++
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return User{}, fmt.Errorf("read active administrators: %w", err)
+		return User{}, err
 	}
 
 	var role string
