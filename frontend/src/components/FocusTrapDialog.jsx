@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 const focusableSelector = [
   'a[href]',
@@ -13,7 +13,10 @@ function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, children }) {
   const dialogRef = useRef(null)
   const onDismissRef = useRef(onDismiss)
 
-  useEffect(() => {
+  // A layout effect, not a passive one: it runs in the same commit that puts the new content on the
+  // screen, so Escape pressed right after a dialog changes state (for example once a running action
+  // finishes and the dialog may be dismissed again) never reaches a stale onDismiss.
+  useLayoutEffect(() => {
     onDismissRef.current = onDismiss
   }, [onDismiss])
 
