@@ -227,6 +227,21 @@ The client contract is:
   empty `external_id` is generated as `tc_01`, `tc_02`, etc. per question; duplicate IDs within a
   question return 409. The body shape follows `frontend/src/api/testcases.js`; the SRS does not
   define it.
+- The YAML file of a question (SRS 7.3; `GET .../testcases/export`, `POST .../testcases/import`; one
+  document, at most 1 MiB, unknown keys refused) has `schema_version`, `question` (the title, informational on
+  import), `resource_limit`, `test_cases` and, from `schema_version` 2, `languages` and `code_rules`. The
+  export writes version 2; the import accepts 1 and 2. A version 1 file cannot carry `languages` or
+  `code_rules`, and a key that is absent leaves that part of the question alone. The checks are those
+  of the question endpoints: one to three known languages; `code_rules` (`constructs` and `names`) only when
+  Python is the only language the question will have after the import, judged on the file's languages
+  or, when the file has none, on the question's (400 `invalid_code_rules`; a file with both is refused at
+  parse time as `invalid_yaml`). Removing a language only stops new submissions in it. Languages, code rules,
+  limit and test cases are applied in one transaction after the question row is locked, so a refused file
+  changes nothing. The answer is `{ "created", "updated", "languages_changed", "code_rules_changed" }`. A
+  change of languages or rules writes `QUESTION_UPDATED` (`source: yaml_import`) as well as
+  `TESTCASES_IMPORTED` (which gains `languages_changed` and `code_rules_changed`); a file that changes
+  nothing writes nothing. Like `UpdateQuestion`, a rules change does not mark submissions stale; a created
+  or updated test case does.
 - The old assignment-scoped `resource-limit` and `testcases` routes are removed (see `CHANGELOG.md`).
 - Every test-case create or update marks all submissions for its assignment `stale_grade = true`
   in the same database transaction. Deleting a case soft-deletes it (`is_deleted = true`) whenever

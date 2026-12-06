@@ -54,6 +54,8 @@ describe('test-case YAML API', () => {
     await expect(importTestCasesYaml('question/1', document)).resolves.toEqual({
       created: 2,
       updated: 1,
+      languagesChanged: false,
+      codeRulesChanged: false,
     })
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/questions/question%2F1/testcases/import',
@@ -65,6 +67,17 @@ describe('test-case YAML API', () => {
     )
     expect(fetchMock.mock.calls[0][1].headers.get('Content-Type')).toBe('application/yaml')
     expect(fetchMock.mock.calls[0][1].headers.get('Authorization')).toBe('Bearer yaml-token')
+  })
+
+  it('reports a change of the languages and the code rules that a version 2 file made', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ created: 0, updated: 0, languages_changed: true, code_rules_changed: true }),
+    }))
+
+    await expect(
+      importTestCasesYaml('question-1', 'schema_version: 2' + String.fromCharCode(10) + 'languages: [python]' + String.fromCharCode(10)),
+    ).resolves.toEqual({ created: 0, updated: 0, languagesChanged: true, codeRulesChanged: true })
   })
 
   it('shows the backend validation message for invalid YAML', async () => {

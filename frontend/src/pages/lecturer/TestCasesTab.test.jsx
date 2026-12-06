@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App.jsx'
 import { getAssignment } from '../../api/assignments.js'
 import { getQuestions } from '../../api/questions.js'
-import { getTestCases, updateTestCase } from '../../api/testcases.js'
+import { getTestCases, importTestCasesYaml, updateTestCase } from '../../api/testcases.js'
 
 vi.mock('../../api/assignments.js', () => ({ getAssignment: vi.fn() }))
 vi.mock('../../api/questions.js', () => ({ getQuestions: vi.fn() }))
@@ -100,5 +100,42 @@ describe('test case tab', () => {
     const rows = within(screen.getByRole('table')).getAllByRole('rowheader')
     expect(rows.map((row) => row.textContent)).toEqual(['tc_01', 'tc_02', 'Total bobot'])
     expect(screen.getByText('2 test case, 1 tersembunyi. Nilai maksimum 55.')).toBeInTheDocument()
+  })
+
+  async function importFile(document) {
+    const file = new File([document], 'testcases.yaml', { type: 'application/yaml' })
+    Object.defineProperty(file, 'text', { value: async () => document })
+    fireEvent.change(screen.getByLabelText('Berkas YAML (maksimal 1 MiB)'), { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Impor YAML' }))
+  }
+
+  it('says when a version 2 file changed the languages or the code rules, and reloads the questions', async () => {
+    getTestCases.mockResolvedValue([])
+    render(<App />)
+    await screen.findByText(/Belum ada test case/)
+    const questionLoads = getQuestions.mock.calls.length
+
+    importTestCasesYaml.mockResolvedValue({ created: 1, updated: 0, languagesChanged: true, codeRulesChanged: true })
+    await importFile('schema_version: 2' + String.fromCharCode(10) + 'languages: [javascript]' + String.fromCharCode(10))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Impor YAML selesai: 1 dibuat, 0 diperbarui. Bahasa soal diubah. Aturan kode soal diubah.',
+    )
+    expect(getQuestions.mock.calls.length).toBeGreaterThan(questionLoads)
+  })
+
+  it('does not reload the questions or mention them when the file left the question alone', async () => {
+    getTestCases.mockResolvedValue([])
+    render(<App />)
+    await screen.findByText(/Belum ada test case/)
+    const questionLoads = getQuestions.mock.calls.length
+
+    importTestCasesYaml.mockResolvedValue({ created: 2, updated: 1, languagesChanged: false, codeRulesChanged: false })
+    await importFile('schema_version: 1' + String.fromCharCode(10))
+
+    const notice = await screen.findByRole('status')
+    expect(notice).toHaveTextContent('Impor YAML selesai: 2 dibuat, 1 diperbarui.')
+    expect(notice).not.toHaveTextContent('Bahasa soal diubah')
+    expect(getQuestions.mock.calls.length).toBe(questionLoads)
   })
 })

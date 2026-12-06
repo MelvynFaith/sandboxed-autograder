@@ -219,7 +219,7 @@ func TestTestCaseYAMLRoundTripKeepsEveryField(t *testing.T) {
 		!strings.Contains(got, "testcases-question-") {
 		t.Fatalf("export Content-Disposition = %q", got)
 	}
-	for _, want := range []string{"schema_version: 1", "question: Rekursi", "cpu_time_ms: 2000", "external_id: tc_01"} {
+	for _, want := range []string{"schema_version: 2", "question: Rekursi", "cpu_time_ms: 2000", "external_id: tc_01"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("export lacks %q:\n%s", want, body)
 		}
@@ -401,7 +401,7 @@ test_cases:
 	t.Run("database failure after earlier writes", func(t *testing.T) {
 		// A NUL byte passes the Go side when the store is called directly, and PostgreSQL refuses it
 		// at the last statement: the limit and the earlier test cases must roll back.
-		_, err := courses.NewStore(f.env.pool).ImportTestCases(t.Context(), f.questionID,
+		_, err := courses.NewStore(f.env.pool).ImportTestCases(t.Context(), f.questionID, courses.ImportedQuestion{},
 			&courses.ResourceLimit{CPUTimeMS: 9000, MemoryMB: 128, MaxProcesses: 5, TimeoutS: 5, MaxOutputBytes: 1 << 20, TmpfsSizeMB: 32},
 			[]courses.TestCase{
 				{ExternalID: "tc_01", Input: "changed", ExpectedOutput: "b", Weight: 10, MatchMode: "EXACT"},
@@ -441,7 +441,8 @@ func TestImportTestCasesRejectsInvalidDocuments(t *testing.T) {
 		{"empty body", "", "kosong"},
 		{"not yaml", "schema_version: [1\n", "tidak valid"},
 		{"missing schema_version", "test_cases: [" + good + "]\n", "schema_version"},
-		{"unsupported schema_version", "schema_version: 2\ntest_cases: [" + good + "]\n", "schema_version"},
+		{"schema_version too new", "schema_version: 3\ntest_cases: [" + good + "]\n", "schema_version"},
+		{"schema_version zero", "schema_version: 0\ntest_cases: [" + good + "]\n", "schema_version"},
 		{"schema_version as text", "schema_version: \"1\"\n", "line 1"},
 		{"unknown top-level key", "schema_version: 1\nextra: 1\n", "extra"},
 		{"unknown test case key", "schema_version: 1\ntest_cases:\n  - {external_id: tc_01, wieght: 5, match_mode: EXACT}\n", "wieght"},

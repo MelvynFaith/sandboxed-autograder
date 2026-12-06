@@ -1657,10 +1657,13 @@ paths:
       tags: [Test cases]
       operationId: exportTestCases
       summary: Export test cases and resource limits of a question as YAML
-      description: Only the current Course owner or ADMIN may export the document because it includes hidden test cases.
+      description: |
+        Only the current Course owner or ADMIN may export the document because it includes hidden test cases.
+        The document is schema_version 2: besides the title, resource limit and test cases it carries the
+        question's `languages` and `code_rules`, so a question can be copied with what it accepts and forbids.
       responses:
         '200':
-          description: Schema-version 1 YAML document.
+          description: Schema-version 2 YAML document.
           headers:
             Content-Disposition:
               schema:
@@ -1686,11 +1689,20 @@ paths:
     post:
       tags: [Test cases]
       operationId: importTestCases
-      summary: Import test cases and optional resource limits of a question from YAML
+      summary: Import test cases, optional resource limits, languages and code rules of a question from YAML
       description: |
         Only the current Course owner or ADMIN may import. The entire document is validated before
-        a single transaction applies the resource limits and test cases. Exactly one YAML document
-        with schema_version 1 is accepted; unknown fields are rejected.
+        a single transaction applies the languages, code rules, resource limits and test cases. Exactly
+        one YAML document with schema_version 1 or 2 is accepted; unknown fields are rejected.
+
+        A schema_version 2 file may carry `languages` and `code_rules`; a key that is absent leaves that
+        part of the question as it is, and a version 1 file (which may not carry them) never touches them.
+        The same rules as for a question apply: one to three known languages, and code rules only when
+        Python is the only language the question will have after the import (otherwise 400
+        `invalid_code_rules`, and nothing in the file is applied). Removing a language only stops new
+        submissions in it. A change of languages or code rules writes a `QUESTION_UPDATED` audit row
+        (`source: yaml_import`) as well as the `TESTCASES_IMPORTED` one; a file that changes nothing
+        writes nothing.
       requestBody:
         required: true
         content:
@@ -1705,7 +1717,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/TestCaseImportResult'
         '400':
-          description: Invalid YAML, schema version, resource limit, test case, or request body.
+          description: |
+            Invalid YAML, schema version, language, code rules, resource limit, test case, or request body
+            (`invalid_yaml`), or code rules that do not fit the languages the question would have after the
+            import (`invalid_code_rules`).
           content:
             application/json:
               schema:
@@ -2762,12 +2777,18 @@ components:
           enum: [EXACT, WHITESPACE_INSENSITIVE]
     TestCaseImportResult:
       type: object
-      required: [created, updated]
+      required: [created, updated, languages_changed, code_rules_changed]
       properties:
         created:
           type: integer
         updated:
           type: integer
+        languages_changed:
+          type: boolean
+          description: True when the file set languages that differ from the question's.
+        code_rules_changed:
+          type: boolean
+          description: True when the file set code rules that differ from the question's.
     AssignmentResultPage:
       type: object
       required: [assignment_id, assignment_title, questions, items, page, page_size, has_next]
@@ -3071,10 +3092,23 @@ components:
       properties:
         schema_version:
           type: integer
-          const: 1
+          enum: [1, 2]
+          description: The export writes 2. A file with 1 is accepted and may not carry languages or code_rules.
         question:
           type: string
           description: Included on export; import does not use this field to select the target question.
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          description: Only in schema_version 2. The languages the question accepts; absent on import keeps the current ones.
+          items:
+            $ref: '#/components/schemas/Language'
+        code_rules:
+          description: Only in schema_version 2. Absent on import keeps the current rules; they exist for a Python-only question.
+          allOf:
+            - $ref: '#/components/schemas/CodeRules'
         resource_limit:
           $ref: '#/components/schemas/YAMLResourceLimit'
         test_cases:
@@ -3086,8 +3120,10 @@ components:
       allOf:
         - $ref: '#/components/schemas/TestCaseDocument'
         - type: object
-          required: [schema_version, question, resource_limit, test_cases]
+          required: [schema_version, question, languages, code_rules, resource_limit, test_cases]
           properties:
+            schema_version:
+              const: 2
             test_cases:
               type: array
               items:

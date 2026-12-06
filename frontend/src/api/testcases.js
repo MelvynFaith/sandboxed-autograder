@@ -6,8 +6,13 @@ function isIdentifier(value) {
 
 const matchModes = new Set(['EXACT', 'WHITESPACE_INSENSITIVE'])
 const MOCK_TEST_CASES_KEY = 'sandboxed_autograder_mock_test_cases'
-const mockTestCaseDocument = `schema_version: 1
+const mockTestCaseDocument = `schema_version: 2
 question: Demo question
+languages:
+  - python
+code_rules:
+  constructs: []
+  names: []
 resource_limit:
   cpu_time_ms: 1000
   memory_mb: 64
@@ -252,14 +257,14 @@ export async function importTestCasesYaml(questionId, document) {
   }
 
   if (import.meta.env.VITE_USE_MOCK === 'true') {
-    if (!/^\s*schema_version:\s*1\s*$/m.test(document) || !/^\s*test_cases\s*:/m.test(document)) {
+    if (!/^\s*schema_version:\s*[12]\s*$/m.test(document) || !/^\s*test_cases\s*:/m.test(document)) {
       await throwMockApiError(
         'invalid_yaml',
-        'YAML harus memuat schema_version: 1 dan test_cases.',
+        'YAML harus memuat schema_version: 1 atau 2 dan test_cases.',
       )
     }
     const created = document.match(/^\s*-\s+external_id\s*:/gm)?.length ?? 0
-    return { created, updated: 0 }
+    return { created, updated: 0, languagesChanged: false, codeRulesChanged: false }
   }
 
   const response = await apiRequest(
@@ -284,5 +289,12 @@ export async function importTestCasesYaml(questionId, document) {
   ) {
     throw new Error('Respons impor YAML tidak sesuai format yang diharapkan.')
   }
-  return { created: payload.created, updated: payload.updated }
+  // schema_version 2 files can also change the languages and the code rules of the question; an older
+  // server does not say, which reads as unchanged.
+  return {
+    created: payload.created,
+    updated: payload.updated,
+    languagesChanged: payload.languages_changed === true,
+    codeRulesChanged: payload.code_rules_changed === true,
+  }
 }
