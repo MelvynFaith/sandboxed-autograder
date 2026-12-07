@@ -51,9 +51,17 @@ type recordingQueue struct {
 	delegate queue.JobQueue
 	mu       sync.Mutex
 	jobs     []queue.Job
+	// failWith, when set, makes Enqueue fail before it reaches the delegate (guarded by mu).
+	failWith error
 }
 
 func (q *recordingQueue) Enqueue(ctx context.Context, job queue.Job) error {
+	q.mu.Lock()
+	failWith := q.failWith
+	q.mu.Unlock()
+	if failWith != nil {
+		return failWith
+	}
 	if err := q.delegate.Enqueue(ctx, job); err != nil {
 		return err
 	}
