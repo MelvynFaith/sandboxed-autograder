@@ -44,6 +44,8 @@ describe('getSubmissionHistory', () => {
         is_late: false,
         submitted_at: '2026-10-04T10:30:00+07:00',
         language: 'javascript',
+        question_position: 2,
+        question_title: 'Cari Elemen',
       },
     ]
     const fetchMock = vi.fn().mockResolvedValue({
@@ -63,6 +65,8 @@ describe('getSubmissionHistory', () => {
         isLate: false,
         submittedAt: '2026-10-04T10:30:00+07:00',
         language: 'javascript',
+        questionPosition: 2,
+        questionTitle: 'Cari Elemen',
       }],
       page: 1,
       pageSize: 50,
@@ -115,6 +119,21 @@ describe('getSubmissionHistory', () => {
     expect(result.items.map((entry) => entry.status)).toEqual(['QUEUED', 'RUNNING', 'COMPLETED'])
     expect(result.items[0].totalScore).toBeNull()
     expect(result.items[2]).toMatchObject({ totalScore: 85, maxScore: 100 })
+  })
+
+  it('shows an answer without a question when the server does not name one', async () => {
+    const entry = {
+      id: 'submission-9', assignment_id: 'assignment-1', assignment_title: 'Dasar Algoritma',
+      status: 'QUEUED', is_late: false, submitted_at: '2026-10-04T10:30:00Z',
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [entry, { ...entry, id: 'submission-8', question_position: 0, question_title: 7 }],
+    }))
+
+    const { items } = await getSubmissionHistory()
+
+    expect(items.map((item) => [item.questionPosition, item.questionTitle])).toEqual([[null, ''], [null, '']])
   })
 
   it('accepts an empty history', async () => {

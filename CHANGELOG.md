@@ -196,3 +196,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   says when the output was cut at the output limit, and explains a failed import (only the Python standard
   library is available). Students and lecturers use one shared layout; hidden test cases still show only
   status, score, time and memory (FR-03, FR-10).
+- Dashboard and API: a submission now says which question it answers. The API gives `question_position` and
+  `question_title` for a submission in the upload answer, the list and the detail (also for a question deleted
+  since); "Submission saya" shows a "Soal" column on an assignment with more than one question, and the history
+  page names the question. Before, a student could not tell the submissions of question 1 and question 2 apart.
+- Dashboard: the confirmation under the submit form follows the live status. It said "sedang diantrekan untuk
+  dinilai" for good, even after the badge showed "Selesai"; it now says running, finished, failed or cancelled
+  (and keeps the late mark).

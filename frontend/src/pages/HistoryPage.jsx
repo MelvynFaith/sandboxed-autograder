@@ -183,6 +183,7 @@ function HistoryPage() {
                   <time dateTime={submission.submittedAt}>
                     {dateFormatter.format(new Date(submission.submittedAt))}
                   </time>
+                  {submission.questionPosition !== null && ` · Soal ${submission.questionPosition}`}
                   {' · '}Bahasa: {languageLabel(submission.language)}
                 </p>
               </div>

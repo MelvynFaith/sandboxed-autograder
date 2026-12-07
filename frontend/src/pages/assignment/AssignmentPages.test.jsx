@@ -209,7 +209,59 @@ describe('problem page', () => {
 })
 
 describe('submit view', () => {
+  it('replaces the queued confirmation once the submission moves on', async () => {
+    const cases = [
+      ['RUNNING', 'Kode terkirim dan sedang dinilai.'],
+      ['COMPLETED', 'Penilaian selesai. Hasilnya ada di Submission saya.'],
+      ['FAILED', 'Penilaian tidak dapat diselesaikan'],
+      ['CANCELLED', 'Submission dibatalkan.'],
+    ]
+    for (const [status, text] of cases) {
+      cleanup()
+      subscribeToSubmissionStatus.mockImplementationOnce((_id, { onStatus }) => {
+        onStatus({ status: 'QUEUED', current_test: 0, total_tests: 0 })
+        onStatus({ status, current_test: 0, total_tests: 0 })
+        return vi.fn()
+      })
+      open('/assignments/assignment-1/submit')
+      await typeCode('print(1)\n')
+      fireEvent.click(await screen.findByRole('button', { name: 'Kirim' }))
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(text))
+      expect(screen.queryByText(/sedang diantrekan/)).not.toBeInTheDocument()
+    }
+  })
+
+  it('keeps the late mark in the confirmation when the grading finishes', async () => {
+    submitSubmission.mockResolvedValueOnce({ id: 'submission-9', status: 'QUEUED', isLate: true, submittedAt: '2026-10-01T05:00:00Z' })
+    subscribeToSubmissionStatus.mockImplementationOnce((_id, { onStatus }) => {
+      onStatus({ status: 'COMPLETED', current_test: 3, total_tests: 3 })
+      return vi.fn()
+    })
+    open('/assignments/assignment-1/submit')
+    await typeCode('print(1)\n')
+    fireEvent.click(await screen.findByRole('button', { name: 'Kirim' }))
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Penilaian selesai. Hasilnya ada di Submission saya. Ditandai terlambat.'))
+  })
+
+  it('keeps the queued confirmation while the submission is still queued', async () => {
+    subscribeToSubmissionStatus.mockImplementationOnce((_id, { onStatus }) => {
+      onStatus({ status: 'QUEUED', current_test: 0, total_tests: 0 })
+      return vi.fn()
+    })
+    open('/assignments/assignment-1/submit')
+    await typeCode('print(1)\n')
+    fireEvent.click(await screen.findByRole('button', { name: 'Kirim' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim dan sedang diantrekan untuk dinilai.')
+  })
+
   it('sends code typed in the editor as main.py', async () => {
+    subscribeToSubmissionStatus.mockImplementationOnce((_id, { onStatus }) => {
+      onStatus({ status: 'QUEUED', current_test: 0, total_tests: 0 })
+      return vi.fn()
+    })
     open('/assignments/assignment-1/submit')
 
     expect(await screen.findByText(/Python 3, hanya standard library/)).toBeInTheDocument()
@@ -403,6 +455,24 @@ describe('my submissions view', () => {
     expect(await screen.findByRole('region', { name: 'Laporan submission submission-1' })).toBeInTheDocument()
     fireEvent.click(toggle)
     expect(screen.queryByRole('region', { name: 'Laporan submission submission-1' })).not.toBeInTheDocument()
+  })
+
+  it('names the question of each submission when the assignment has several', async () => {
+    open('/assignments/assignment-2/submissions')
+
+    const table = await screen.findByRole('table', { name: 'Submission saya untuk Struktur Data' })
+    expect(within(table).getByRole('columnheader', { name: 'Soal' })).toBeInTheDocument()
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('Soal 2: Cari Elemen')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Soal 1: Urutkan Data')).toBeInTheDocument()
+  })
+
+  it('leaves the question column out when the assignment has one question', async () => {
+    open('/assignments/assignment-1/submissions')
+
+    const table = await screen.findByRole('table', { name: 'Submission saya untuk Dasar Algoritma' })
+    expect(within(table).queryByRole('columnheader', { name: 'Soal' })).not.toBeInTheDocument()
+    expect(within(table).queryByText(/^Soal 1/)).not.toBeInTheDocument()
   })
 
   it('shows only this assignment, follows the active submission live and marks late ones', async () => {

@@ -25,7 +25,9 @@ const shortDate = new Intl.DateTimeFormat('id-ID', {
 // opened in place (FR-10). FR-14 allows one active submission per assignment, so at most one row is
 // followed live (FR-08); the list reloads when it finishes.
 function MySubmissionsTab() {
-  const { assignment } = useOutletContext()
+  const { assignment, questions } = useOutletContext()
+  // The column only says something when there is more than one question to tell apart.
+  const showQuestion = questions.length > 1
   const [page, setPage] = useState(1)
   const [reloadCount, setReloadCount] = useState(0)
   const [result, setResult] = useState(null)
@@ -165,6 +167,11 @@ function MySubmissionsTab() {
                 <th className="py-2 pr-3 font-medium" scope="col">
                   Waktu (WIB)
                 </th>
+                {showQuestion && (
+                  <th className="py-2 pr-3 font-medium" scope="col">
+                    Soal
+                  </th>
+                )}
                 <th className="py-2 pr-3 font-medium" scope="col">
                   Bahasa
                 </th>
@@ -191,6 +198,13 @@ function MySubmissionsTab() {
                           {shortDate.format(new Date(submission.submittedAt))}
                         </time>
                       </td>
+                      {showQuestion && (
+                        <td className="py-3 pr-3">
+                          {submission.questionPosition === null
+                            ? '-'
+                            : `Soal ${submission.questionPosition}: ${submission.questionTitle}`}
+                        </td>
+                      )}
                       <td className="py-3 pr-3">{languageLabel(submission.language)}</td>
                       <td className="py-3 pr-3">{statusCell(submission)}</td>
                       <td className="py-3 pr-3 font-medium tabular-nums">
@@ -232,7 +246,7 @@ function MySubmissionsTab() {
                     </tr>
                     {isOpen && (
                       <tr className="border-b border-line">
-                        <td colSpan={4} id={`report-${submission.id}`}>
+                        <td colSpan={showQuestion ? 6 : 5} id={`report-${submission.id}`}>
                           {report?.loading && <p className="py-3 text-muted">Memuat laporan...</p>}
                           {report?.error && (
                             <p className="py-3 text-danger" role="alert">

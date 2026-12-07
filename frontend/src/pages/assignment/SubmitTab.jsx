@@ -49,6 +49,23 @@ function useCountdown() {
   return [secondsLeft, setSecondsLeft]
 }
 
+// What the confirmation under the form says. It starts as "queued" and must not stay so once the badge below
+// has moved on, so a status that is no longer QUEUED replaces it; a late mark is kept.
+const sentByStatus = {
+  RUNNING: 'Kode terkirim dan sedang dinilai.',
+  COMPLETED: 'Penilaian selesai. Hasilnya ada di Submission saya.',
+  FAILED: 'Penilaian tidak dapat diselesaikan karena gangguan sistem, bukan karena kode Anda.',
+  CANCELLED: 'Submission dibatalkan.',
+}
+
+function sentText(message, liveStatus) {
+  const text = sentByStatus[liveStatus]
+  if (!text) {
+    return message.text
+  }
+  return message.isLate && liveStatus !== 'CANCELLED' ? `${text} Ditandai terlambat.` : text
+}
+
 // Send code for one question of the assignment, typed in the editor or chosen as a file of the language
 // the student picks from the question's languages (a question with one language fixes it). Both reach the
 // API as a file upload (FR-04), so the server applies the same size, deadline and rate-limit checks. The
@@ -68,6 +85,7 @@ function SubmitTab() {
   const [message, setMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submissionId, setSubmissionId] = useState(null)
+  const [liveStatus, setLiveStatus] = useState(null)
   const [secondsLeft, setSecondsLeft] = useCountdown()
 
   if (windowState === 'closed') {
@@ -98,11 +116,13 @@ function SubmitTab() {
       : file
     setIsSubmitting(true)
     setMessage(null)
+    setLiveStatus(null)
     try {
       const submission = await submitSubmission(assignment.id, question.id, language.value, upload)
       setSubmissionId(submission.id)
       setMessage({
         type: 'success',
+        isLate: submission.isLate,
         text: submission.isLate
           ? 'Kode terkirim dan ditandai terlambat.'
           : 'Kode terkirim dan sedang diantrekan untuk dinilai.',
@@ -249,7 +269,7 @@ function SubmitTab() {
           className={message.type === 'success' ? 'text-sm text-link' : 'text-sm text-danger'}
           role={message.type === 'success' ? 'status' : 'alert'}
         >
-          {message.text}
+          {message.type === 'success' ? sentText(message, liveStatus) : message.text}
         </p>
       )}
 
@@ -266,7 +286,7 @@ function SubmitTab() {
         </Link>
       </div>
 
-      {submissionId && <SubmissionStatus key={submissionId} submissionId={submissionId} />}
+      {submissionId && <SubmissionStatus key={submissionId} onStatusChange={setLiveStatus} submissionId={submissionId} />}
     </form>
   )
 }
