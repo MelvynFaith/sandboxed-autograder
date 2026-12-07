@@ -456,7 +456,7 @@ runs the Harness and stores the report (SRS 3.3, steps 3 to 8). It is built from
 ## Health check
 
 `internal/health.Checker` serves `GET /healthz` (NFR-09, SRS 6.3.1), outside `/api/v1` and without
-authentication, for systemd and Nginx:
+authentication, for the watchdog below, for Nginx and for people:
 
 ```json
 {"status":"ok","database":"ok","workers":{"alive":4,"configured":4},"queue_depth":0}
@@ -469,6 +469,21 @@ reconciliation. A process started with `WORKERS=0` reports `0` of `0` workers an
 database alone. The body holds these aggregate values only, never an error message; the cause goes
 to the log. One check answers every request for a second, so polling cannot take database
 connections away from the API. `worker.Pool.Workers` and `queue.Memory.Len` supply the numbers.
+
+### Readiness and watchdog
+
+Under systemd (`Type=notify`, `WatchdogSec=30` in `infra/systemd/autograder.service`) the binary
+tells the manager how it is doing through `internal/sdnotify`, with no dependency: `READY=1` once the
+listener accepts connections, `STOPPING=1` when shutdown begins, and `WATCHDOG=1` every 15 seconds.
+`cmd/autograder/watchdog.go` sends that heartbeat only after asking its own `/healthz`, through the
+listener, whether the server still answers and every configured worker is alive. A server that hangs,
+a handler that deadlocks or a pool that has lost workers therefore stops the heartbeat, and after 30
+seconds systemd aborts the process and `Restart=on-failure` starts it again; the start-up reconciliation
+requeues what was `RUNNING`. One failed probe is survived, because two heartbeats fit in the deadline.
+A database that does not answer does **not** stop the heartbeat: restarting the backend would not bring
+PostgreSQL back and would interrupt the jobs in progress, so `/healthz` keeps answering `503` with
+`"database":"unreachable"` for those who watch it. Outside systemd, `NOTIFY_SOCKET` and `WATCHDOG_USEC`
+are unset and none of this runs.
 
 ## Build and test
 

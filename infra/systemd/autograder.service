@@ -14,6 +14,15 @@
 #   RestrictNamespaces=       blocks the namespaces sandbox-exec creates.
 #   NoNewPrivileges=yes       untested together with the AppArmor profile.
 #
+# Type=notify: the binary sends READY=1 once it accepts connections, so "systemctl start" and the units
+# ordered after this one wait for a backend that works. WatchdogSec=30: the binary sends a heartbeat
+# every 15 s, but only while its own /healthz answers and every grading worker is alive; if none
+# arrives for 30 s systemd aborts it (SIGABRT, so the journal gets the goroutine dump) and
+# Restart=on-failure starts it again, and the sweep at start-up requeues what was RUNNING. A database
+# that does not answer does not stop the heartbeat: a restart would not bring PostgreSQL back.
+# The binary must be the one that sends READY: install the new binary before this unit, and put the
+# previous unit back together with the previous binary, or the start times out (infra/README.md).
+#
 # ExecStart is the scheduler build, `go build -o autograder ./cmd/autograder` in scheduler/. It
 # applies the database migrations at start-up.
 
@@ -24,7 +33,9 @@ After=network-online.target postgresql.service
 Wants=network-online.target
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
 User=grader
 Group=grader
 Delegate=yes
