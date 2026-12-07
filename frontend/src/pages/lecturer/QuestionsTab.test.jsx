@@ -1,0 +1,275 @@
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '../../App.jsx'
+import { getAssignment } from '../../api/assignments.js'
+import {
+  createQuestion,
+  deleteQuestion,
+  getQuestionResourceLimit,
+  getQuestions,
+  updateQuestion,
+  updateQuestionResourceLimit,
+} from '../../api/questions.js'
+
+vi.mock('../../api/assignments.js', () => ({ getAssignment: vi.fn() }))
+vi.mock('../../api/questions.js', () => ({
+  createQuestion: vi.fn(),
+  deleteQuestion: vi.fn(),
+  getQuestionResourceLimit: vi.fn(),
+  getQuestions: vi.fn(),
+  updateQuestion: vi.fn(),
+  updateQuestionResourceLimit: vi.fn(),
+}))
+
+const limits = {
+  cpu_time_ms: 1000,
+  memory_mb: 128,
+  max_processes: 8,
+  timeout_s: 5,
+  max_output_bytes: 65536,
+  tmpfs_size_mb: 32,
+}
+
+const question = (id, position, title, languages = ['python'], codeRules = { constructs: [], names: [] }) => ({
+  id: String(id),
+  assignmentId: '7',
+  position,
+  title,
+  description: `Soal ${title}.`,
+  languages,
+  codeRules,
+})
+
+const questions = [
+  question(21, 1, 'Deret Fibonacci'),
+  question(22, 2, 'Urutkan Data', ['python'], { constructs: ['for'], names: ['sorted'] }),
+  question(23, 3, 'Hitung Kata', ['python', 'javascript']),
+]
+
+beforeEach(() => {
+  localStorage.clear()
+  localStorage.setItem('token', 'token')
+  localStorage.setItem('refresh_token', 'refresh')
+  localStorage.setItem(
+    'user',
+    JSON.stringify({ id: 'u1', nama: 'Dosen', email: 'dosen@example.test', role: 'dosen' }),
+  )
+  getAssignment.mockResolvedValue({
+    id: '7',
+    courseId: '3',
+    title: 'Latihan Dasar',
+    description: 'Tiga soal.',
+    deadlineAt: '2026-10-12T16:59:00.000Z',
+    lateUntilAt: '2026-10-13T16:59:00.000Z',
+  })
+  getQuestions.mockResolvedValue(questions)
+  getQuestionResourceLimit.mockResolvedValue(limits)
+  window.history.pushState({}, '', '/lecturer/assignments/7/questions?courseId=3')
+})
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+const openTable = () => screen.findByRole('table', { name: /Soal assignment/ })
+
+// Fills the form that "Tambah soal" opens with valid values; a test overrides what it wants to break.
+function fillCreateForm({ title = 'Soal baru', description = 'Hitung jumlahnya.' } = {}) {
+  fireEvent.change(screen.getByLabelText('Judul'), { target: { value: title } })
+  fireEvent.change(screen.getByLabelText('Deskripsi'), { target: { value: description } })
+  const values = {
+    'Batas waktu CPU (ms)': '2000',
+    'Batas memori (MB)': '128',
+    'Jumlah proses maksimum': '8',
+    'Waktu maksimum (detik)': '5',
+    'Output maksimum (byte)': '65536',
+    'Ukuran tmpfs (MB)': '32',
+  }
+  for (const [label, value] of Object.entries(values)) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  }
+}
+
+describe('questions tab', () => {
+  it('lists the questions in order with their languages and code rules', async () => {
+    render(<App />)
+
+    const rows = within(await openTable()).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(3)
+    expect(within(rows[0]).getByRole('rowheader')).toHaveTextContent('1')
+    expect(within(rows[0]).getByText('Deret Fibonacci')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('Tidak ada')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Ada')).toBeInTheDocument()
+    expect(within(rows[2]).getByText('Python 3, JavaScript (Node.js)')).toBeInTheDocument()
+    // Rules read Python syntax only, so a question that also takes JavaScript has none that apply.
+    expect(within(rows[2]).getByText('Tidak berlaku')).toBeInTheDocument()
+    expect(screen.getByText(/^3 soal\./)).toBeInTheDocument()
+  })
+
+  it('deletes a question only after the dialog is confirmed, then reloads the list', async () => {
+    deleteQuestion.mockResolvedValue(undefined)
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus soal 2' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(deleteQuestion).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
+
+    expect(await screen.findByText('Soal berhasil dihapus.')).toBeInTheDocument()
+    expect(deleteQuestion).toHaveBeenCalledWith('22')
+    await waitFor(() => expect(getQuestions.mock.calls.length).toBeGreaterThan(1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps the question when the delete dialog is dismissed', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus soal 1' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Batal' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(deleteQuestion).not.toHaveBeenCalled()
+  })
+
+  it('shows the server message when a delete fails and closes the dialog', async () => {
+    deleteQuestion.mockRejectedValue(new Error('Soal tidak ditemukan.'))
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus soal 3' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Hapus' }))
+
+    expect(await screen.findByText('Soal tidak ditemukan.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(await openTable()).getAllByRole('row')).toHaveLength(4)
+  })
+
+  it('creates a question with numeric limits and closes the form', async () => {
+    createQuestion.mockResolvedValue(question(24, 4, 'Soal baru'))
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fillCreateForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+
+    expect(await screen.findByText('Soal berhasil ditambahkan.')).toBeInTheDocument()
+    expect(createQuestion).toHaveBeenCalledWith(
+      '7',
+      {
+        title: 'Soal baru',
+        description: 'Hitung jumlahnya.',
+        languages: ['python'],
+        code_rules: { constructs: [], names: [] },
+      },
+      { cpu_time_ms: 2000, memory_mb: 128, max_processes: 8, timeout_s: 5, max_output_bytes: 65536, tmpfs_size_mb: 32 },
+    )
+    expect(screen.queryByRole('heading', { name: 'Tambah soal' })).not.toBeInTheDocument()
+  })
+
+  it('refuses to save without a title or description, and says so', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fillCreateForm({ title: '   ' })
+    fireEvent.submit(screen.getByRole('heading', { name: 'Tambah soal' }).closest('form'))
+
+    expect(await screen.findByText('Judul dan deskripsi soal wajib diisi.')).toBeInTheDocument()
+    expect(createQuestion).not.toHaveBeenCalled()
+  })
+
+  it('refuses limits where tmpfs plus 16 MB exceeds the memory', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fillCreateForm()
+    fireEvent.change(screen.getByLabelText('Ukuran tmpfs (MB)'), { target: { value: '120' } })
+    fireEvent.submit(screen.getByRole('heading', { name: 'Tambah soal' }).closest('form'))
+
+    expect(await screen.findByText('Ukuran tmpfs ditambah 16 MB tidak boleh melebihi batas memori.')).toBeInTheDocument()
+    expect(createQuestion).not.toHaveBeenCalled()
+  })
+
+  it('refuses code rules on a question that also takes JavaScript', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fillCreateForm()
+    fireEvent.click(screen.getByRole('checkbox', { name: /JavaScript/ }))
+    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: 'sorted' } })
+    fireEvent.submit(screen.getByRole('heading', { name: 'Tambah soal' }).closest('form'))
+
+    // The same sentence is also the permanent hint under the field; only the alert is the refusal.
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Aturan kode hanya bisa dipakai jika Python satu-satunya bahasa/)
+    expect(createQuestion).not.toHaveBeenCalled()
+  })
+
+  it('edits a question: reads its limits first, then saves the question and the limits', async () => {
+    updateQuestion.mockResolvedValue(question(22, 2, 'Urutkan Data v2'))
+    updateQuestionResourceLimit.mockResolvedValue(limits)
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah soal 2' }))
+    expect(screen.getByRole('button', { name: 'Memuat batas...' })).toBeDisabled()
+    const save = await screen.findByRole('button', { name: 'Simpan soal' })
+    expect(getQuestionResourceLimit).toHaveBeenCalledWith('22')
+    expect(screen.getByLabelText('Batas memori (MB)')).toHaveValue(128)
+    expect(screen.getByLabelText('Judul')).toHaveValue('Urutkan Data')
+
+    fireEvent.change(screen.getByLabelText('Judul'), { target: { value: 'Urutkan Data v2' } })
+    fireEvent.change(screen.getByLabelText('Batas waktu CPU (ms)'), { target: { value: '3000' } })
+    fireEvent.click(save)
+
+    expect(await screen.findByText('Soal berhasil diperbarui.')).toBeInTheDocument()
+    expect(updateQuestion).toHaveBeenCalledWith('22', expect.objectContaining({
+      title: 'Urutkan Data v2',
+      languages: ['python'],
+      code_rules: { constructs: ['for'], names: ['sorted'] },
+    }))
+    expect(updateQuestionResourceLimit).toHaveBeenCalledWith('22', { ...limits, cpu_time_ms: 3000 })
+    expect(createQuestion).not.toHaveBeenCalled()
+  })
+
+  it('reports it when the limits of a question cannot be read', async () => {
+    getQuestionResourceLimit.mockRejectedValue(new Error('Batas tidak ditemukan.'))
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah soal 1' }))
+
+    expect(await screen.findByText(/Gagal memuat batas sumber daya: Batas tidak ditemukan\./)).toBeInTheDocument()
+  })
+
+  it('shows the server message when saving fails, and keeps the form open', async () => {
+    updateQuestion.mockRejectedValue(new Error('Data soal tidak valid.'))
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah soal 1' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Simpan soal' }))
+
+    expect(await screen.findByText('Data soal tidak valid.')).toBeInTheDocument()
+    expect(updateQuestionResourceLimit).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Ubah soal' })).toBeInTheDocument()
+  })
+
+  it('closes the form on Batal without saving', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    expect(screen.getByRole('heading', { name: 'Tambah soal' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }))
+
+    expect(screen.queryByRole('heading', { name: 'Tambah soal' })).not.toBeInTheDocument()
+    expect(createQuestion).not.toHaveBeenCalled()
+  })
+})
