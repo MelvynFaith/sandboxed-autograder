@@ -1,7 +1,8 @@
 // Package health serves /healthz (NFR-09): whether the database answers, how many grading workers
-// run, and how many submissions wait in the queue. systemd and Nginx poll it, so that a process that
-// is alive but cannot grade, because the database is unreachable or the worker pool is gone, is told
-// apart from a dead one and restarted (SRS 13.2).
+// run, and how many submissions wait in the queue. It tells a process that is alive but cannot grade,
+// because the database is unreachable or the worker pool is gone, from a dead one (SRS 13.2). The
+// watchdog in cmd/autograder polls it to decide whether to send systemd its heartbeat; Nginx, a person
+// with curl or a monitor can poll it too.
 //
 // The endpoint is outside /api/v1 and unauthenticated, so the response carries aggregate values only,
 // never an error message, a host name or anything about a user (SRS 6.3.1).
