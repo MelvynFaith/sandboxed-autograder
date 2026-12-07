@@ -80,6 +80,47 @@ def sandbox(code, stdin=b"", **limits):
     return rep
 
 
+# Node.js and the TypeScript compiler live under /usr/local, where the Harness expects them (SRS 3.2.1.4;
+# infra/README.md). Without them the Node tests skip, unless SBX_REQUIRE_NODE=1 (CI) makes that a failure.
+NODE = "/usr/local/bin/node"
+TSC_ROOT = "/usr/local/lib/node_modules"
+REQUIRE_NODE = os.environ.get("SBX_REQUIRE_NODE") == "1"
+
+
+def require_tool(testcase, present, what):
+    if present:
+        return
+    if REQUIRE_NODE:
+        testcase.fail(f"{what} is missing and SBX_REQUIRE_NODE=1")
+    testcase.skipTest(f"{what} is not installed")
+
+
+def sandbox_js(code, stdin=b"", copies=(), argv=None, **limits):
+    """Run Node.js code as main.js, the way the Harness runs a JavaScript submission.
+
+    copies are extra (host path, name in /work) pairs; argv replaces the default `node main.js`.
+    """
+    if isinstance(stdin, str):
+        stdin = stdin.encode()
+    with tempfile.TemporaryDirectory(dir=RUN_DIR) as tmp:
+        path = Path(tmp) / "main.js"
+        path.write_text(textwrap.dedent(code))
+        cmd = base_args(path, **limits)
+        cmd = cmd[: cmd.index("--copy")]
+        cmd += ["--copy", f"{path}:main.js"]
+        for host_path, name in copies:
+            cmd += ["--copy", f"{host_path}:{name}"]
+        cmd += ["--", *(argv or [NODE, "main.js"])]
+        proc = subprocess.run(cmd, input=stdin, capture_output=True, timeout=120)
+    try:
+        rep = Report(json.loads(proc.stdout))
+    except ValueError:
+        rep = Report()
+    rep.rc = proc.returncode
+    rep.diag = proc.stderr.decode(errors="replace")
+    return rep
+
+
 def sbx_entries(root):
     try:
         return sorted(n for n in os.listdir(root) if n.startswith("sbx-"))
@@ -848,6 +889,231 @@ class Usage(unittest.TestCase):
             proc = subprocess.run(args, input=b"", capture_output=True)
         self.assertEqual(proc.returncode, 70)
         self.assertIn("execve", json.loads(proc.stdout)["error"])
+
+
+class NodeJs(unittest.TestCase):
+    """The JavaScript path of the Harness: node main.js, with the limits and filters of every language."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not os.access(NODE, os.X_OK):
+            if REQUIRE_NODE:
+                raise AssertionError(f"{NODE} is missing and SBX_REQUIRE_NODE=1")
+            raise unittest.SkipTest(f"{NODE} is not installed")
+
+    def test_hello_and_stdin_roundtrip(self):
+        r = sandbox_js("process.stdout.write(require('fs').readFileSync(0, 'utf8').toUpperCase())", stdin="abc\ndef\n")
+        self.assertEqual(r["termination_reason"], "EXITED", r)
+        self.assertEqual(r["stdout"], "ABC\nDEF\n")
+        self.assertIsNone(r["violation"])
+        self.assertIn(r["memory_source"], ("CGROUP_PEAK", "CGROUP_SAMPLED", "RUSAGE"))
+
+    def test_asynchronous_stdin_reaches_the_end_event(self):
+        r = sandbox_js(
+            """
+            let text = ''
+            process.stdin.setEncoding('utf8')
+            process.stdin.on('data', (chunk) => { text += chunk })
+            process.stdin.on('end', () => console.log(text.trim().split(/\\s+/).length))
+            """,
+            stdin="one two three\n",
+        )
+        self.assertEqual((r["termination_reason"], r["stdout"]), ("EXITED", "3\n"), r)
+
+    def test_repeated_runs_all_finish(self):
+        # The first stdin-reading JavaScript run on the campus server once timed out at 8 s although the
+        # same file passed later (#177 follow-up). Whatever the cause, no run in a row may fail.
+        for i in range(8):
+            with self.subTest(run=i):
+                r = sandbox_js("console.log(Number(require('fs').readFileSync(0, 'utf8')) * 7)", stdin="7", timeout_s=8)
+                self.assertEqual((r["termination_reason"], r["stdout"]), ("EXITED", "49\n"), r)
+
+    def test_exit_code_is_reported(self):
+        r = sandbox_js("process.exit(3)")
+        self.assertEqual((r["termination_reason"], r["exit_code"]), ("EXITED", 3))
+
+    def test_uncaught_error_goes_to_stderr(self):
+        r = sandbox_js("throw new Error('boom')")
+        self.assertEqual((r["termination_reason"], r["exit_code"]), ("EXITED", 1))
+        self.assertIn("Error: boom", r["stderr"])
+        self.assertRegex(r["stderr"].strip().splitlines()[-1], r"^Node\.js v\d+")
+
+    def test_syntax_error_goes_to_stderr(self):
+        r = sandbox_js("let = ;")
+        self.assertEqual(r["exit_code"], 1)
+        self.assertIn("SyntaxError", r["stderr"])
+
+    def test_worker_threads_are_not_blocked(self):
+        # Workers need clone3, which is soft-denied with ENOSYS so that glibc falls back to clone.
+        r = sandbox_js(
+            """
+            const { Worker, isMainThread } = require('worker_threads')
+            if (isMainThread) {
+              new Worker(__filename).on('exit', () => console.log('joined'))
+            } else {
+              console.log('in worker')
+            }
+            """
+        )
+        self.assertEqual(r["stdout"], "in worker\njoined\n", r)
+        self.assertIsNone(r["violation"])
+
+    def test_cpu_exhaustion_is_cut_at_the_cpu_budget(self):
+        t0 = time.monotonic()
+        r = sandbox_js("for (;;) {}", cpu_time_ms=800, timeout_s=10)
+        self.assertEqual(r["termination_reason"], "TIMEOUT_CPU", r)
+        self.assertGreaterEqual(r["cpu_ms"], 800)
+        self.assertLess(time.monotonic() - t0, 6)
+
+    def test_wall_clock_without_cpu(self):
+        r = sandbox_js("setTimeout(() => {}, 3600 * 1000)", timeout_s=1)
+        self.assertEqual(r["termination_reason"], "TIMEOUT_WALL", r)
+        self.assertLess(r["wall_ms"], 3000)
+
+    def test_memory_outside_the_heap_is_cut_by_the_cgroup(self):
+        # Buffers live outside V8's heap, so only the cgroup limit can stop them.
+        r = sandbox_js(
+            "const keep = []\nfor (;;) keep.push(Buffer.alloc(4 << 20, 1))",
+            memory_mb=64, tmpfs_size_mb=16, timeout_s=20,
+        )
+        self.assertEqual(r["termination_reason"], "MEMORY_LIMIT", r)
+        self.assertLessEqual(r["memory_kb"], 70 * 1024)
+
+    def test_heap_exhaustion_ends_as_a_memory_failure(self):
+        # V8 sizes its heap from the cgroup limit and may abort first with "heap out of memory"; the Harness
+        # maps either ending to MEMORY_LIMIT_EXCEEDED. Both are an ending, never a hang.
+        r = sandbox_js(
+            "const keep = []\nfor (;;) keep.push('x'.repeat(1 << 20) + keep.length)",
+            memory_mb=64, tmpfs_size_mb=16, timeout_s=20,
+        )
+        heap_abort = "JavaScript heap out of memory" in r["stderr"]
+        self.assertTrue(r["termination_reason"] == "MEMORY_LIMIT" or heap_abort, r)
+
+    def test_output_bomb_is_cut(self):
+        r = sandbox_js("for (;;) process.stdout.write('x'.repeat(4096))", max_output_bytes=100000, timeout_s=10)
+        self.assertEqual(r["termination_reason"], "OUTPUT_LIMIT", r)
+        self.assertTrue(r["output_truncated"])
+
+    def test_child_process_bomb_hits_the_pid_limit(self):
+        r = sandbox_js(
+            """
+            const { spawn } = require('child_process')
+            setInterval(() => {
+              for (let i = 0; i < 20; i++) {
+                spawn('/usr/bin/sleep', ['60'], { stdio: 'ignore' }).on('error', () => {})
+              }
+            }, 10)
+            """,
+            max_processes=16, timeout_s=3, cpu_time_ms=20000,
+        )
+        self.assertIn(r["termination_reason"], ("TIMEOUT_WALL", "TIMEOUT_CPU"), r)
+        self.assertTrue(r["pids_limit_hit"], r)
+
+    def test_network_is_denied_with_the_socket_number(self):
+        r = sandbox_js("require('net').connect(4444, '127.0.0.1').on('error', () => {})")
+        self.assertEqual(r["termination_reason"], "SECURITY_VIOLATION", r)
+        if X86_64:
+            self.assertEqual(r["violation"]["syscall_nr"], 41)
+
+    def test_host_filesystem_is_invisible(self):
+        r = sandbox_js(
+            """
+            const fs = require('fs')
+            console.log(JSON.stringify(fs.readdirSync('/').sort()))
+            console.log(JSON.stringify(fs.readdirSync('/etc')))
+            for (const p of ['/etc/passwd', '/home', '/root', '/var', '/tmp', '/sys']) {
+              console.log(p, fs.existsSync(p))
+            }
+            try { fs.readFileSync('/etc/passwd') } catch (e) { console.log(e.code) }
+            """
+        )
+        self.assertEqual(r["termination_reason"], "EXITED", r)
+        lines = r["stdout"].splitlines()
+        top = json.loads(lines[0])
+        for forbidden in ("home", "root", "var", "tmp", "sys", "mnt", "opt", "srv", "boot"):
+            self.assertNotIn(forbidden, top)
+        self.assertIn("usr", top)
+        self.assertIn("work", top)
+        self.assertEqual(json.loads(lines[1]), ["ld.so.cache"])
+        self.assertTrue(all(line.endswith("false") for line in lines[2:8]), lines)
+        self.assertEqual(lines[8], "ENOENT")
+
+    def test_runs_unprivileged_with_no_capabilities(self):
+        r = sandbox_js(
+            """
+            const status = require('fs').readFileSync('/proc/self/status', 'utf8')
+            for (const key of ['CapEff', 'CapBnd', 'NoNewPrivs', 'Seccomp']) {
+              console.log(key, status.match(new RegExp('^' + key + ':\\\\t(.*)$', 'm'))[1].trim())
+            }
+            console.log('uid', process.getuid())
+            """
+        )
+        out = dict(line.split(" ", 1) for line in r["stdout"].splitlines())
+        self.assertEqual(out["CapEff"], "0000000000000000", r)
+        self.assertEqual(out["CapBnd"], "0000000000000000")
+        self.assertEqual((out["NoNewPrivs"], out["Seccomp"]), ("1", "2"))
+        self.assertEqual(out["uid"], "65534")
+
+    def test_startup_leaves_no_violation_and_no_ring_error(self):
+        # libuv calls io_uring_setup at start; the soft denial (ENOSYS) must stay invisible: no violation row.
+        r = sandbox_js("console.log('up')")
+        self.assertIsNone(r["violation"], r)
+        self.assertEqual(r["stderr"], "")
+
+
+class TypeScriptCompile(unittest.TestCase):
+    """The compile phase of a TypeScript submission: tscompile.js under sandbox-exec, then the emitted JS."""
+
+    HELPER = Path(__file__).resolve().parents[2] / "grader" / "harness" / "tscompile.js"
+    # The compile phase has limits of its own (grader/harness/compile.py): a compiler needs more.
+    LIMITS = dict(cpu_time_ms=20000, memory_mb=512, max_processes=16, timeout_s=30, max_output_bytes=1 << 20, tmpfs_size_mb=64)
+
+    @classmethod
+    def setUpClass(cls):
+        present = os.access(NODE, os.X_OK) and os.path.isfile(f"{TSC_ROOT}/typescript/package.json") \
+            and os.path.isdir(f"{TSC_ROOT}/@types/node")
+        if not present:
+            if REQUIRE_NODE:
+                raise AssertionError("Node.js, typescript and @types/node under /usr/local are required (SBX_REQUIRE_NODE=1)")
+            raise unittest.SkipTest("Node.js with typescript and @types/node is not installed under /usr/local")
+        if not cls.HELPER.is_file():
+            raise unittest.SkipTest(f"{cls.HELPER} not found (the suite runs outside the repository)")
+
+    def compile(self, source):
+        # main.ts is the student's file; the helper is copied next to it, as the Harness does.
+        with tempfile.TemporaryDirectory(dir=RUN_DIR) as tmp:
+            ts_path = Path(tmp) / "main.ts"
+            ts_path.write_text(textwrap.dedent(source))
+            cmd = [BIN, "--cgroup-root", CGROUP_ROOT, "--run-dir", RUN_DIR, *limit_args(**self.LIMITS),
+                   "--copy", f"{ts_path}:main.ts", "--copy", f"{self.HELPER}:tscompile.js",
+                   "--", NODE, "tscompile.js"]
+            proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=120)
+        rep = Report(json.loads(proc.stdout))
+        rep.rc = proc.returncode
+        rep.diag = proc.stderr.decode(errors="replace")
+        return rep
+
+    def test_valid_source_compiles_and_the_output_runs(self):
+        r = self.compile("const n: number = Number(require('fs').readFileSync(0, 'utf8'))\nconsole.log(n * 7)\n")
+        self.assertEqual((r["termination_reason"], r["exit_code"]), ("EXITED", 0), r)
+        self.assertEqual(r["stderr"], "")
+        emitted = r["stdout"]
+        self.assertIn("console.log(n * 7)", emitted)
+        self.assertNotIn(": number", emitted)
+        run = sandbox_js(emitted, stdin="7")
+        self.assertEqual((run["termination_reason"], run["stdout"]), ("EXITED", "49\n"), run)
+
+    def test_type_error_is_a_diagnostic_not_an_internal_failure(self):
+        r = self.compile("const n: number = 'text'\nconsole.log(n)\n")
+        self.assertEqual((r["termination_reason"], r["exit_code"]), ("EXITED", 1), r)
+        self.assertEqual(r["stdout"], "", "nothing is emitted when there is an error")
+        self.assertTrue(r["stderr"].startswith("TSDIAG\t1\t2322\t"), r["stderr"])
+
+    def test_the_compiler_cannot_read_the_host(self):
+        # A reference to a host file must look like a file that does not exist, never leak its content.
+        r = self.compile('/// <reference path="/etc/passwd" />\nconsole.log(1)\n')
+        self.assertNotIn("root:", r["stdout"] + r["stderr"])
+        self.assertEqual(r["exit_code"], 1, r)
 
 
 if __name__ == "__main__":

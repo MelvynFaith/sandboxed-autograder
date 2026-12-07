@@ -106,6 +106,13 @@ dangerous syscalls (with their numbers), result forgery, input visible in `/proc
 determinism, crash cleanup and `--sweep`, parallel runs, and usage errors. `tests/run.sh` prepares the
 delegated cgroup; `tests/run.sh BIN --exec CMD...` runs any command in it.
 
+The classes `NodeJs` and `TypeScriptCompile` run the JavaScript and TypeScript paths of the Harness
+(`/usr/local/bin/node main.js`, and `tscompile.js` for the compile phase) with the same limits and filters.
+They need Node.js, `typescript` and `@types/node` under `/usr/local`, where `infra/README.md` puts them. Without
+them the classes skip; `SBX_REQUIRE_NODE=1` (set by CI) turns that into a failure. On a machine where Node is
+elsewhere, bind it over `/usr/local` in a private mount namespace:
+`bash tests/run.sh "$PWD/sandbox-exec" --exec unshare -Urm bash -c 'mount --bind /path/to/node-root /usr/local && exec python3 tests/adversarial.py NodeJs TypeScriptCompile'`.
+
 ```sh
 make test
 bash tests/run.sh "$PWD/sandbox-exec" -k fork_bomb     # one test, unittest syntax

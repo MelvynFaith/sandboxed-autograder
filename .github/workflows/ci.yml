@@ -51,6 +51,19 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev
+      # The Harness runs JavaScript and TypeScript with /usr/local/bin/node and compiles TypeScript with the
+      # packages under /usr/local/lib/node_modules, because sandbox-exec binds only /usr into the sandbox
+      # (infra/README.md). The suite runs the Node and tsc tests against that layout, with the versions
+      # production pins; SBX_REQUIRE_NODE=1 below turns a missing tool into a failure instead of a skip.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Node.js and TypeScript where the sandbox sees them
+        run: |
+          sudo install -m 0755 "$(command -v node)" /usr/local/bin/node
+          sudo "$(command -v npm)" install -g --prefix /usr/local --ignore-scripts typescript@5.9.3 @types/node@24.19.4
+          /usr/local/bin/node -v
+          ls /usr/local/lib/node_modules/typescript/package.json /usr/local/lib/node_modules/@types/node/package.json
       # The Makefile owns the compiler flags; it must build with -Wall -Wextra -Werror (NFR-07).
       - name: Build
         run: make
@@ -70,11 +83,11 @@ jobs:
       # write limits in, which is how the production unit works (infra/README.md). stdin is closed
       # because some tests let sandbox-exec read the caller's.
       - name: Adversarial suite
-        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes "$PWD/tests/run.sh" "$PWD/sandbox-exec" < /dev/null
+        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes -E SBX_REQUIRE_NODE=1 "$PWD/tests/run.sh" "$PWD/sandbox-exec" < /dev/null
       - name: Adversarial suite, ptrace fallback
-        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes "$PWD/tests/run.sh" "$PWD/sandbox-exec-trace" < /dev/null
+        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes -E SBX_REQUIRE_NODE=1 "$PWD/tests/run.sh" "$PWD/sandbox-exec-trace" < /dev/null
       - name: Adversarial suite, AddressSanitizer and UBSan
-        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes "$PWD/tests/run.sh" "$PWD/sandbox-exec-asan" < /dev/null
+        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes -E SBX_REQUIRE_NODE=1 "$PWD/tests/run.sh" "$PWD/sandbox-exec-asan" < /dev/null
 
   scheduler:
     name: scheduler (Go)
