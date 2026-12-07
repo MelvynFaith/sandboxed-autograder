@@ -159,6 +159,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   restarted by systemd, which `Restart=on-failure` alone did not do. A database that does not answer does
   not stop the heartbeat. A new binary runs under the old unit; install the unit after the binary
   (`infra/README.md`, "Upgrading and rolling back").
+- Test: one test has an administrator make every kind of change to a course, assignment, question, test
+  case and enrollment (SRS FR-12) and checks that each leaves an audit row naming the administrator, not the
+  lecturer who owns the course. Nothing in the behaviour changed; the audit log was already right.
 
 ### Fixed
 
