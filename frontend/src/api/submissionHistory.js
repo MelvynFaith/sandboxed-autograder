@@ -14,6 +14,8 @@ const mockSubmissionHistory = [
     is_late: false,
     submitted_at: '2026-10-06T02:00:00Z',
     language: 'python',
+    question_position: 2,
+    question_title: 'Cari Elemen',
   },
   {
     id: 'submission-2',
@@ -23,6 +25,8 @@ const mockSubmissionHistory = [
     is_late: true,
     submitted_at: '2026-10-05T02:15:00Z',
     language: 'python',
+    question_position: 1,
+    question_title: 'Urutkan Data',
   },
   {
     id: 'submission-1',
@@ -34,6 +38,8 @@ const mockSubmissionHistory = [
     is_late: false,
     submitted_at: '2026-10-04T03:30:00Z',
     language: 'python',
+    question_position: 1,
+    question_title: 'Dasar Algoritma',
   },
 ]
 
@@ -91,6 +97,12 @@ function readSubmission(submission, formatError) {
     isLate: submission.is_late,
     submittedAt: submission.submitted_at,
     language,
+    // Which question of the assignment the file answers. An answer from a server that does not send it (null)
+    // is shown without one rather than refused.
+    questionPosition: Number.isInteger(submission.question_position) && submission.question_position > 0
+      ? submission.question_position
+      : null,
+    questionTitle: typeof submission.question_title === 'string' ? submission.question_title : '',
   }
 }
 

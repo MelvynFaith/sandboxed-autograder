@@ -2315,6 +2315,8 @@ components:
         - assignment_id
         - assignment_title
         - question_id
+        - question_position
+        - question_title
         - language
         - original_filename
         - size_bytes
@@ -2337,6 +2339,12 @@ components:
         question_id:
           type: integer
           format: int64
+        question_position:
+          type: integer
+          description: The position (1, 2, ...) of the question the file was submitted to, The current position. It is still given when the question has been deleted since (a question with submissions is only marked deleted).
+        question_title:
+          type: string
+          description: The title of that question.
         language:
           $ref: '#/components/schemas/Language'
           description: The language the file was submitted in. It does not change when the question's languages change.

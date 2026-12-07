@@ -17,7 +17,9 @@ const statusStyles = {
   CANCELLED: 'bg-raised text-ink',
 }
 
-function SubmissionStatus({ submissionId }) {
+// onStatusChange, when given, is called with every status the submission reaches, so the page around this
+// component can keep its own text in step with the badge.
+function SubmissionStatus({ submissionId, onStatusChange }) {
   const [status, setStatus] = useState({
     status: 'QUEUED',
     current_test: 0,
@@ -31,11 +33,12 @@ function SubmissionStatus({ submissionId }) {
       onStatus: (nextStatus) => {
         setStatus(nextStatus)
         setErrorMessage('')
+        onStatusChange?.(nextStatus.status)
       },
       onFallback: setFallbackMessage,
       onError: setErrorMessage,
     })
-  }, [submissionId])
+  }, [submissionId, onStatusChange])
 
   const progress = status.total_tests
     ? Math.round((status.current_test / status.total_tests) * 100)

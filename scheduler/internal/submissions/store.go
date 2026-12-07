@@ -36,6 +36,8 @@ type Submission struct {
 	UserID           int64      `json:"user_id"`
 	AssignmentID     int64      `json:"assignment_id"`
 	QuestionID       int64      `json:"question_id"`
+	QuestionPosition int        `json:"question_position"`
+	QuestionTitle    string     `json:"question_title"`
 	Language         string     `json:"language"`
 	AssignmentTitle  string     `json:"assignment_title"`
 	OriginalFilename string     `json:"original_filename"`
@@ -122,21 +124,23 @@ func (s *Store) create(
 	defer tx.Rollback(ctx)
 
 	var assignmentID int64
-	var title, kind string
+	var title, kind, questionTitle string
+	var questionPosition int
 	var languages []string
 	var deadlineAt, lateUntilAt *time.Time
 	var maxAttempts *int
 	// FOR SHARE: a lecturer changing the question's languages takes the row for update
 	// (courses.Store.UpdateQuestion), so the languages read here are the ones the submission is checked against.
 	err = tx.QueryRow(ctx, `
-		SELECT a.id, a.title, a.kind, a.deadline_at, a.late_until_at, a.max_attempts, q.languages
+		SELECT a.id, a.title, a.kind, a.deadline_at, a.late_until_at, a.max_attempts, q.languages, q.position, q.title
 		FROM questions q
 		JOIN assignments a ON a.id = q.assignment_id
 		WHERE q.id = $1 AND NOT q.is_deleted AND EXISTS (
 			SELECT 1 FROM enrollments e WHERE e.course_id = a.course_id AND e.user_id = $2
 		)
 		FOR SHARE OF q
-	`, questionID, userID).Scan(&assignmentID, &title, &kind, &deadlineAt, &lateUntilAt, &maxAttempts, &languages)
+	`, questionID, userID).Scan(&assignmentID, &title, &kind, &deadlineAt, &lateUntilAt, &maxAttempts, &languages,
+		&questionPosition, &questionTitle)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Submission{}, ErrNotFound
 	}
@@ -185,6 +189,7 @@ func (s *Store) create(
 		return Submission{}, fmt.Errorf("submission: insert: %w", err)
 	}
 	submission.AssignmentTitle = title
+	submission.QuestionPosition, submission.QuestionTitle = questionPosition, questionTitle
 	if err := tx.Commit(ctx); err != nil {
 		return Submission{}, fmt.Errorf("submission: commit create: %w", err)
 	}
@@ -273,8 +278,11 @@ func (s *Store) DeleteQueued(ctx context.Context, submissionID int64) (bool, err
 func (s *Store) ListByUser(ctx context.Context, userID, assignmentID int64, page, pageSize int) (Page, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT s.id, s.user_id, s.assignment_id, s.question_id, s.language, s.original_filename, s.size_bytes,
-			s.status, s.is_late, s.stale_grade, s.total_score, s.max_score, s.submitted_at, s.graded_at, a.title
-		FROM submissions s JOIN assignments a ON a.id = s.assignment_id
+			s.status, s.is_late, s.stale_grade, s.total_score, s.max_score, s.submitted_at, s.graded_at, a.title,
+			q.position, q.title
+		FROM submissions s
+		JOIN assignments a ON a.id = s.assignment_id
+		JOIN questions q ON q.id = s.question_id
 		WHERE s.user_id = $1 AND ($2 = 0 OR s.assignment_id = $2)
 		ORDER BY s.submitted_at DESC, s.id DESC LIMIT $3 OFFSET $4
 	`, userID, assignmentID, pageSize+1, (page-1)*pageSize)
@@ -290,7 +298,7 @@ func (s *Store) ListByUser(ctx context.Context, userID, assignmentID int64, page
 			&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.QuestionID, &submission.Language,
 			&submission.OriginalFilename, &submission.SizeBytes, &submission.Status, &submission.IsLate, &submission.StaleGrade,
 			&submission.TotalScore, &submission.MaxScore, &submission.SubmittedAt, &submission.GradedAt,
-			&submission.AssignmentTitle,
+			&submission.AssignmentTitle, &submission.QuestionPosition, &submission.QuestionTitle,
 		); err != nil {
 			return Page{}, fmt.Errorf("submission: scan list row: %w", err)
 		}
@@ -312,9 +320,11 @@ func (s *Store) GetVisible(ctx context.Context, submissionID, userID int64, role
 	err := s.pool.QueryRow(ctx, `
 		SELECT s.id, s.user_id, s.assignment_id, s.question_id, s.language, s.original_filename, s.size_bytes,
 			s.status, s.is_late, s.stale_grade, s.total_score, s.max_score, s.submitted_at, s.graded_at, a.title,
+			q.position, q.title,
 			($3 = 'ADMIN' OR ($3 = 'LECTURER' AND c.lecturer_id = $2))
 		FROM submissions s
 		JOIN assignments a ON a.id = s.assignment_id
+		JOIN questions q ON q.id = s.question_id
 		JOIN courses c ON c.id = a.course_id
 		WHERE s.id = $1 AND (
 			s.user_id = $2 OR $3 = 'ADMIN' OR ($3 = 'LECTURER' AND c.lecturer_id = $2)
@@ -323,7 +333,7 @@ func (s *Store) GetVisible(ctx context.Context, submissionID, userID int64, role
 		&submission.ID, &submission.UserID, &submission.AssignmentID, &submission.QuestionID, &submission.Language,
 		&submission.OriginalFilename, &submission.SizeBytes, &submission.Status, &submission.IsLate, &submission.StaleGrade,
 		&submission.TotalScore, &submission.MaxScore, &submission.SubmittedAt, &submission.GradedAt,
-		&submission.AssignmentTitle, &canSeeHidden,
+		&submission.AssignmentTitle, &submission.QuestionPosition, &submission.QuestionTitle, &canSeeHidden,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Submission{}, false, ErrNotFound
