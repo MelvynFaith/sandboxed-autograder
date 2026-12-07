@@ -22,7 +22,7 @@ risk R10), the login page and `/healthz` answered over HTTP. Everything under
 | Path | What it is | SRS |
 |---|---|---|
 | `apparmor/sandbox-exec` | AppArmor profile that lets `sandbox-exec` create user namespaces | R9 |
-| `systemd/autograder.service` | Backend unit; delegates a cgroup subtree to the service user | R11, Bagian 13.2 |
+| `systemd/autograder.service` | Backend unit; delegates a cgroup subtree to the service user, takes readiness and a watchdog heartbeat from the binary | R11, Bagian 13.2 |
 | `nginx/autograder.conf` | Nginx site: serves the dashboard build, proxies `/api/`, `/ws/` and `/healthz` to the backend | Bagian 13.2 step 6, NFR-09 |
 | `smoke-test.sh` | Three uploads through the installed pipeline, checked against their scores | Bagian 13.2, NFR-09, FR-04, FR-14 |
 | `db-backup.sh`, `systemd/autograder-backup.{service,timer}` | Daily `pg_dump` with 14-day retention, and an export of the newest dumps for the off-server copy | Bagian 13.4, NFR-13 |
@@ -326,8 +326,32 @@ checkout (`~/sandboxed-autograder`) as the user who owns it.
 
 4. Run the [smoke test](#smoke-test).
 
+**When the unit changed** (compare with `git diff --stat <old> <new> -- infra/systemd/autograder.service`;
+the change of 13 Nov 2026 made it `Type=notify` with `WatchdogSec=30`), install the new binary first, as
+in step 3, and the unit after it. The order matters: a new binary under the old unit finds no
+`NOTIFY_SOCKET` and simply stays quiet, but a binary that does not send `READY=1` under a `Type=notify`
+unit is never "started", and systemd gives up on it after 90 seconds.
+
+```sh
+sudo install -m 0644 infra/systemd/autograder.service /etc/systemd/system/autograder.service
+sudo systemctl daemon-reload && sudo systemctl restart autograder; sleep 3
+systemctl show autograder -p Type,WatchdogUSec,ActiveState --no-pager
+sudo journalctl -u autograder -n 4 --no-pager -o cat
+```
+
+Expect `Type=notify`, `WatchdogUSec=30s`, `ActiveState=active` and the line `systemd watchdog armed`
+in the log. Then run the smoke test again.
+
 **Rolling back.** If the new backend does not start or fails the smoke test, put the previous binary
-back:
+back. If that upgrade also changed the unit, put the previous unit back with it first, because the
+previous binary under a `Type=notify` unit does not start (see above):
+
+```sh
+git show <old>:infra/systemd/autograder.service | sudo tee /etc/systemd/system/autograder.service >/dev/null
+sudo systemctl daemon-reload
+```
+
+Then the binary:
 
 ```sh
 sudo install -m 0755 /usr/local/bin/autograder.prev /usr/local/bin/autograder && sudo systemctl restart autograder
@@ -633,8 +657,6 @@ for a week.
 ## Not started
 
 - The install steps as one script.
-- A watchdog on the unit and a health check of `/healthz` by the unit or Nginx: the backend does not
-  report readiness to systemd yet.
 - A copy of the daily backups off the server: SRS Bagian 13.4 stores them outside the application
   server, and they are on it for now. The restore test on staging (same section) waits for the
   staging host; the scratch restore on the campus server is described under

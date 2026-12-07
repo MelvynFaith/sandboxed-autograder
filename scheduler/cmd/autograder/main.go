@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,6 +22,7 @@ import (
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/progress"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/queue"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/sandbox"
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/sdnotify"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/settings"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/store"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/stream"
@@ -125,11 +127,23 @@ func run() error {
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	// Listen first and serve after, so that systemd is told "ready" only once connections are accepted.
 	serverErrors := make(chan error, 1)
-	go func() {
+	if listener, err := net.Listen("tcp", cfg.httpAddr); err != nil {
+		serverErrors <- err
+	} else {
 		log.Printf("scheduler API listening on %s", cfg.httpAddr)
-		serverErrors <- server.ListenAndServe()
-	}()
+		go func() { serverErrors <- server.Serve(listener) }()
+		tellSystemd(sdnotify.Ready)
+		// With WatchdogSec= in the unit, systemd restarts the backend when the heartbeat stops. It
+		// only runs under systemd: outside it WATCHDOG_USEC is unset and no goroutine starts.
+		if every := sdnotify.WatchdogInterval(os.Getenv, os.Getpid()); every > 0 {
+			ticker := time.NewTicker(every)
+			defer ticker.Stop()
+			go runWatchdog(ctx, ticker.C, healthProbe(listener.Addr(), &http.Client{}), sdnotify.Notify)
+			slog.Info("systemd watchdog armed", "heartbeat_every", every.String())
+		}
+	}
 
 	// Whichever ends first takes the other down with it: a signal, a server that cannot listen, or a
 	// pool that cannot read the database at start-up. Run only returns early in that last case.
@@ -143,6 +157,7 @@ func run() error {
 	case <-ctx.Done():
 	}
 	cancel()
+	tellSystemd(sdnotify.Stopping)
 	hub.Close() // WebSocket clients are told the server is going away; Shutdown does not see them
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer shutdownCancel()
@@ -177,4 +192,12 @@ func newWorkers(cfg config, pipeline *store.Pipeline, jobs *queue.Memory, hub *p
 		Sweep:   sweeper.Sweep,
 		Publish: hub.Publish,
 	}, jobs, pipeline, runner)
+}
+
+// tellSystemd sends one notification. A failure is only logged: the backend works without it, and
+// systemd is the one that acts on a missing READY or a missing heartbeat.
+func tellSystemd(state string) {
+	if err := sdnotify.Notify(state); err != nil {
+		slog.Warn("cannot notify systemd", "state", state, "err", err)
+	}
 }
