@@ -1,21 +1,7 @@
 import { useEffect, useState } from 'react'
 import { subscribeToSubmissionStatus } from '../api/submissionStatus.js'
-
-const statusLabels = {
-  QUEUED: 'Antre',
-  RUNNING: 'Sedang berjalan',
-  COMPLETED: 'Selesai',
-  FAILED: 'Pipeline gagal',
-  CANCELLED: 'Dibatalkan',
-}
-
-const statusStyles = {
-  QUEUED: 'bg-attention-tint text-attention',
-  RUNNING: 'bg-accent-tint text-link',
-  COMPLETED: 'bg-success-tint text-success',
-  FAILED: 'bg-danger-tint text-danger',
-  CANCELLED: 'bg-raised text-ink',
-}
+import { MAX_STRIP_CELLS, statusLabels, statusStyles } from './status.js'
+import { LiveStrip } from './TestStrip.jsx'
 
 // onStatusChange, when given, is called with every status the submission reaches, so the page around this
 // component can keep its own text in step with the badge.
@@ -59,7 +45,14 @@ function SubmissionStatus({ submissionId, onStatusChange }) {
           </span>
         )}
       </div>
-      {status.total_tests !== null && (
+      {status.total_tests !== null && status.total_tests > 0 && status.total_tests <= MAX_STRIP_CELLS && (
+        <LiveStrip
+          current={status.current_test}
+          running={status.status === 'RUNNING'}
+          total={status.total_tests}
+        />
+      )}
+      {status.total_tests !== null && (status.total_tests === 0 || status.total_tests > MAX_STRIP_CELLS) && (
         <div
           aria-label="Progress pengujian"
           aria-valuemax={status.total_tests || 1}

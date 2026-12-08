@@ -1,32 +1,12 @@
 // Display labels and styles shared by the history, report, recap and code views.
 
-export const submissionStatusLabels = {
-  QUEUED: 'Antre',
-  RUNNING: 'Sedang berjalan',
-  COMPLETED: 'Selesai',
-  FAILED: 'Pipeline gagal',
-  CANCELLED: 'Dibatalkan',
-}
-
-export const submissionStatusStyles = {
-  QUEUED: 'bg-attention-tint text-attention',
-  RUNNING: 'bg-accent-tint text-link',
-  COMPLETED: 'bg-success-tint text-success',
-  FAILED: 'bg-danger-tint text-danger',
-  CANCELLED: 'bg-raised text-ink',
-}
-
-export const verdictStyles = {
-  PASSED: 'bg-success-tint text-success',
-  FAILED: 'bg-danger-tint text-danger',
-  TIMEOUT: 'bg-attention-tint text-attention',
-  MEMORY_LIMIT_EXCEEDED: 'bg-done-tint text-done',
-  RUNTIME_ERROR: 'bg-danger-tint text-danger',
-  SYNTAX_ERROR: 'bg-danger-tint text-danger',
-  SECURITY_VIOLATION: 'bg-ink text-canvas',
-  RULE_VIOLATION: 'bg-attention-tint text-attention',
-  COMPILE_ERROR: 'bg-danger-tint text-danger',
-}
+export {
+  statusLabels as submissionStatusLabels,
+  statusStyles as submissionStatusStyles,
+  verdictLabel,
+  verdictLabels,
+  verdictStyles,
+} from './status.js'
 
 // Timestamps are stored in UTC and shown in WIB (UTC+7).
 export const dateFormatter = new Intl.DateTimeFormat('id-ID', {

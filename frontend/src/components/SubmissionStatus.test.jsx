@@ -41,6 +41,16 @@ describe('SubmissionStatus', () => {
     expect(screen.getByTestId('submission-status-badge')).toHaveTextContent(label)
   })
 
+  it('draws one cell per test up to 30 tests and a plain bar beyond', () => {
+    const { container } = render(<SubmissionStatus submissionId="submission-1" />)
+    act(() => handlers.onStatus({ status: 'RUNNING', current_test: 1, total_tests: 30 }))
+    expect(container.querySelectorAll('[role="progressbar"] > span')).toHaveLength(30)
+
+    act(() => handlers.onStatus({ status: 'RUNNING', current_test: 1, total_tests: 31 }))
+    expect(container.querySelectorAll('[role="progressbar"] > span')).toHaveLength(0)
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '31')
+  })
+
   it('shows test progress', () => {
     render(<SubmissionStatus submissionId="submission-1" />)
 

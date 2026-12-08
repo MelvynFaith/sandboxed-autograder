@@ -3,6 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getSubmissionReport } from '../api/submissionReport.js'
 import { formatScore, verdictStyles } from '../components/gradingLabels.js'
 import ReportOutputs from '../components/ReportOutputs.jsx'
+import StatusBadge from '../components/StatusBadge.jsx'
+import { passedText } from '../components/status.js'
+import { ResultStrip } from '../components/TestStrip.jsx'
 import { neverRan } from '../components/reportText.js'
 
 // The report of one submission for lecturers and admins, opened from the recap (FR-11).
@@ -70,7 +73,11 @@ function SubmissionReportPage() {
         <section aria-label={`Laporan submission ${report.submissionId}`} className="mt-4">
           <p className="text-sm text-ink">
             Skor total: {formatScore(report.totalScore, report.maxScore)}
+            {report.results.length > 0 && <span className="text-muted"> · {passedText(report.results)}</span>}
           </p>
+          <div className="mt-2">
+            <ResultStrip results={report.results} />
+          </div>
           {report.results.length === 0 ? (
             <p className="mt-3 text-sm text-muted">Belum ada hasil test case.</p>
           ) : (
@@ -85,11 +92,7 @@ function SubmissionReportPage() {
                       Test case {result.externalId ?? result.testCaseId ?? index + 1}
                       {result.hidden ? ' (tersembunyi)' : ''}
                     </h2>
-                    <span
-                      className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${verdictStyles[result.verdict]}`}
-                    >
-                      {result.verdict}
-                    </span>
+                    <StatusBadge className={verdictStyles[result.verdict]} status={result.verdict} />
                   </div>
                   <p className="mt-2 text-sm text-ink">
                     {neverRan(result.verdict)

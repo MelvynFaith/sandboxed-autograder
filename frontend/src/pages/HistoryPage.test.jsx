@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.jsx'
 import { cancelSubmission, getSubmissionHistory } from '../api/submissionHistory.js'
 import { getSubmissionReport } from '../api/submissionReport.js'
+import { verdictLabels } from '../components/status.js'
 
 vi.mock('../api/submissionHistory.js', () => ({
   cancelSubmission: vi.fn(),
@@ -204,9 +205,14 @@ describe('HistoryPage', () => {
     })
     const badges = within(report).getAllByTestId('verdict-badge')
     expect(badges).toHaveLength(7)
+    // A person reads the label; the enum of the API is the tooltip.
     verdicts.forEach((verdict) => {
-      expect(within(report).getByText(verdict, { exact: true })).toBeInTheDocument()
+      const badge = within(report).getByText(verdictLabels[verdict], { exact: true })
+      expect(badge).toHaveAttribute('title', verdict)
     })
+    expect(within(report).getByRole('list', { name: 'Hasil per test case' })).toBeInTheDocument()
+    expect(within(report).getByText(/1 dari 7 test lulus/)).toBeInTheDocument()
+    expect(within(report).queryByText('SECURITY_VIOLATION', { exact: true })).not.toBeInTheDocument()
     expect(within(report).getByText('Skor total: 85 / 100')).toBeInTheDocument()
     expect(within(report).getByText('Error PASSED')).toBeInTheDocument()
     expect(within(report).getByText('Test case tc_01')).toBeInTheDocument()
