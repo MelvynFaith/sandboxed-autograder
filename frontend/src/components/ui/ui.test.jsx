@@ -7,6 +7,7 @@ import EmptyState from './EmptyState.jsx'
 import PageHeader from './PageHeader.jsx'
 import Panel from './Panel.jsx'
 import { PageSkeleton, Skeleton } from './Skeleton.jsx'
+import { Table, TBody, Td, TFoot, Th, THead, Tr } from './Table.jsx'
 import { cx } from './cx.js'
 
 afterEach(cleanup)
@@ -153,5 +154,39 @@ describe('PageHeader', () => {
   it('has no breadcrumb without a trail', () => {
     render(<PageHeader title="Profil" />)
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+})
+
+describe('Table', () => {
+  it('keeps the roles of a table and names each cell after its column', () => {
+    render(
+      <Table>
+        <caption>Contoh</caption>
+        <THead>
+          <Tr>
+            <Th>Nama</Th>
+            <Th>Nilai</Th>
+          </Tr>
+        </THead>
+        <TBody>
+          <Tr>
+            <Th scope="row">Ayu</Th>
+            <Td label="Nilai">90</Td>
+          </Tr>
+        </TBody>
+        <TFoot>
+          <Tr>
+            <Th scope="row">Total</Th>
+            <Td label="Nilai">90</Td>
+          </Tr>
+        </TFoot>
+      </Table>,
+    )
+
+    expect(screen.getByRole('table', { name: 'Contoh' })).toHaveClass('reflow')
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Nama', 'Nilai'])
+    expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual(['Ayu', 'Total'])
+    expect(screen.getAllByRole('cell').map((cell) => cell.getAttribute('data-label'))).toEqual(['Nilai', 'Nilai'])
+    expect(screen.getAllByRole('row')).toHaveLength(3)
   })
 })

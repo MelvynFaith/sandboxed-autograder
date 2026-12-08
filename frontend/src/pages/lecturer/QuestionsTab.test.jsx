@@ -92,6 +92,26 @@ function fillCreateForm({ title = 'Soal baru', description = 'Hitung jumlahnya.'
   }
 }
 
+describe('question test case figures', () => {
+  it('shows how many tests a question has and its highest score, and warns when it has none', async () => {
+    getQuestions.mockResolvedValue([
+      { ...question(21, 1, 'Deret Fibonacci'), figures: { count: 3, hidden: 1, maxScore: 12 } },
+      { ...question(22, 2, 'Urutkan Data'), figures: { count: 0, hidden: 0, maxScore: 0 } },
+      question(23, 3, 'Hitung Kata'),
+    ])
+    render(<App />)
+
+    const first = within(await screen.findByRole('row', { name: /Deret Fibonacci/ }))
+    expect(first.getByText('3 test, nilai maks 12')).toBeInTheDocument()
+    expect(first.getByText('1 tersembunyi')).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /Urutkan Data/ })).getByText('Belum ada test case')).toBeInTheDocument()
+    // Without figures (an older server, or a student's list) the cell is only the link.
+    const third = within(screen.getByRole('row', { name: /Hitung Kata/ }))
+    expect(third.queryByText(/nilai maks/)).not.toBeInTheDocument()
+    expect(third.getByRole('link', { name: 'Test case soal 3' })).toBeInTheDocument()
+  })
+})
+
 describe('questions tab', () => {
   it('lists the questions in order with their languages and code rules', async () => {
     render(<App />)
