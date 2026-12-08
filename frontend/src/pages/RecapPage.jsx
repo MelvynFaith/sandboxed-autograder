@@ -14,14 +14,95 @@ import {
 } from '../components/gradingLabels.js'
 import FocusTrapDialog from '../components/FocusTrapDialog.jsx'
 import ScoreMeter from '../components/ScoreMeter.jsx'
+import EmptyState from '../components/ui/EmptyState.jsx'
+import { Skeleton } from '../components/ui/Skeleton.jsx'
+import { cx } from '../components/ui/cx.js'
 
 const regradableStatuses = new Set(['COMPLETED', 'FAILED'])
 const pendingStatuses = new Set(['QUEUED', 'RUNNING'])
 const POLL_INTERVAL_MS = 2000
+// The header row stays in view while the table scrolls; the first column stays while it scrolls sideways.
+const headCell = 'sticky top-0 z-10 bg-surface px-4 py-2'
 
 // The best graded submission of one question of a student, or null while none is graded.
 function bestOf(row, questionId) {
   return row.questions.find((cell) => cell.questionId === questionId)?.bestSubmission ?? null
+}
+
+// The rows the lecturer usually looks for. They work on the page that was loaded: the API has no filter.
+const rowFilters = [
+  { value: 'all', label: 'Semua', test: () => true },
+  { value: 'none', label: 'Belum mengumpulkan', test: (row) => !row.latestSubmission },
+  {
+    value: 'stale',
+    label: 'Nilai usang',
+    test: (row) => row.questions.some((cell) => cell.bestSubmission?.staleGrade),
+  },
+  {
+    value: 'late',
+    label: 'Terlambat',
+    test: (row) =>
+      Boolean(row.latestSubmission?.isLate) || row.questions.some((cell) => cell.bestSubmission?.isLate),
+  },
+]
+
+function matchesSearch(row, query) {
+  const needle = query.trim().toLowerCase()
+  return !needle || row.name.toLowerCase().includes(needle) || row.email.toLowerCase().includes(needle)
+}
+
+function RowFilters({ counts, onChange, value }) {
+  return (
+    <div aria-label="Filter mahasiswa" className="flex flex-wrap gap-1.5" role="group">
+      {rowFilters.map((filter) => (
+        <button
+          aria-pressed={value === filter.value}
+          className={cx(
+            'min-h-9 rounded-full border px-3 text-sm font-medium transition-colors',
+            value === filter.value
+              ? 'border-primary bg-primary text-on-primary'
+              : 'border-line-strong text-muted hover:bg-raised hover:text-ink',
+          )}
+          key={filter.value}
+          onClick={() => onChange(filter.value)}
+          type="button"
+        >
+          {filter.label} <span className="tabular-nums opacity-80">{counts[filter.value]}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// The newest submission of a student: when it came in and, once graded, its score. The status is
+// spelled out only while it is not a finished grade (waiting, running, failed, cancelled).
+function LatestSubmission({ graded, submission }) {
+  if (!submission) {
+    return <span className="text-muted">Belum mengumpulkan</span>
+  }
+  const showStatus = submission.status !== 'COMPLETED'
+  return (
+    <>
+      {graded && submission.status === 'COMPLETED' && (
+        <span className="block font-medium whitespace-nowrap tabular-nums">
+          {formatScore(submission.totalScore, submission.maxScore)}
+        </span>
+      )}
+      {showStatus && (
+        <span
+          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusStyles[submission.status]}`}
+        >
+          {statusLabels[submission.status]}
+        </span>
+      )}
+      <span className="block text-muted">
+        <time dateTime={submission.submittedAt}>
+          {dateFormatter.format(new Date(submission.submittedAt))}
+        </time>
+      </span>
+      {submission.isLate && <span className="block text-xs text-attention">Terlambat</span>}
+    </>
+  )
 }
 
 function RegradeAllConfirmation({ isBusy, onConfirm, onDismiss, returnFocusRef }) {
@@ -135,6 +216,8 @@ function RecapPage() {
   const [isRegradingAll, setIsRegradingAll] = useState(false)
   const [regradePollingScope, setRegradePollingScope] = useState(null)
   const [loadedKey, setLoadedKey] = useState(null)
+  const [rowFilter, setRowFilter] = useState('all')
+  const [search, setSearch] = useState('')
   const regradeAllTrigger = useRef(null)
   const awaitingRegradeRefresh = useRef(null)
   const pollingScope = `${assignmentId}:${page}`
@@ -148,6 +231,12 @@ function RecapPage() {
   const staleCount = rows.filter((row) =>
     row.questions.some((cell) => cell.bestSubmission?.staleGrade),
   ).length
+  const filterCounts = Object.fromEntries(
+    rowFilters.map((filter) => [filter.value, rows.filter(filter.test).length]),
+  )
+  const activeFilter = rowFilters.find((filter) => filter.value === rowFilter)
+  const visibleRows = rows.filter((row) => activeFilter.test(row) && matchesSearch(row, search))
+  const isNarrowed = rowFilter !== 'all' || search.trim() !== ''
 
   useEffect(() => {
     let isCurrent = true
@@ -295,7 +384,13 @@ function RecapPage() {
           </div>
         )}
       </div>
-      {isLoading && <p className="mt-4 text-muted">Memuat rekap nilai...</p>}
+      {isLoading && !recap && (
+        <div aria-busy="true" className="mt-4 space-y-2">
+          <p className="sr-only">Memuat rekap nilai...</p>
+          <Skeleton className="h-9 w-full max-w-md" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      )}
       {loadError && (
         <p className="mt-4 text-danger" role="alert">
           Gagal memuat rekap nilai: {loadError}
@@ -326,35 +421,69 @@ function RecapPage() {
         </p>
       )}
       {recap && recap.items.length === 0 && (
-        <p className="mt-4 rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-muted">
-          Belum ada mahasiswa yang terdaftar.
-        </p>
+        <EmptyState className="mt-4" title="Belum ada mahasiswa yang terdaftar">
+          Daftarkan mahasiswa lewat halaman Course; mereka muncul di sini setelah terdaftar.
+        </EmptyState>
       )}
       {recap && recap.items.length > 0 && (
-        <div className="mt-3 overflow-x-auto rounded-lg border border-line bg-surface">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <RowFilters counts={filterCounts} onChange={setRowFilter} value={rowFilter} />
+          <label className="flex items-center gap-2 text-sm">
+            <span className="sr-only">Cari mahasiswa</span>
+            <input
+              className="min-h-9 w-56 rounded-md border border-line-strong bg-surface px-3"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Cari nama atau email"
+              type="search"
+              value={search}
+            />
+          </label>
+          {isNarrowed && (
+            <p className="text-sm text-muted">
+              Menampilkan {visibleRows.length} dari {rows.length} mahasiswa
+              {recap.hasNextPage || page > 1 ? ' di halaman ini' : ''}.
+            </p>
+          )}
+        </div>
+      )}
+      {recap && recap.items.length > 0 && visibleRows.length === 0 && (
+        <EmptyState className="mt-3" title="Tidak ada mahasiswa yang cocok">
+          <button
+            className="underline"
+            onClick={() => {
+              setRowFilter('all')
+              setSearch('')
+            }}
+            type="button"
+          >
+            Hapus filter
+          </button>
+        </EmptyState>
+      )}
+      {recap && visibleRows.length > 0 && (
+        <div className="mt-3 max-h-[70vh] overflow-auto rounded-lg border border-line bg-surface">
           <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">
               Nilai terbaik setiap mahasiswa per soal dan nilai totalnya
             </caption>
             <thead>
               <tr className="border-b border-line-strong">
-                <th className="px-4 py-2" scope="col">Mahasiswa</th>
-                <th className="px-4 py-2 text-right" scope="col">Jumlah submission</th>
-                <th className="px-4 py-2" scope="col">Nilai total</th>
-                <th className="px-4 py-2" scope="col">Submission terakhir</th>
+                <th className={cx(headCell, 'left-0 z-20')} scope="col">Mahasiswa</th>
+                <th className={cx(headCell, 'text-right')} scope="col">Jumlah submission</th>
+                <th className={headCell} scope="col">Nilai total</th>
+                <th className={headCell} scope="col">Submission terakhir</th>
                 {questions.map((column) => (
-                  <th className="px-4 py-2" key={column.id} scope="col">
+                  <th className={headCell} key={column.id} scope="col">
                     Soal {column.position}: {column.title}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.map((row) => {
-                const newest = row.latestSubmission
+              {visibleRows.map((row) => {
                 return (
                   <tr className="align-top" key={row.userId}>
-                    <th className="px-4 py-3 font-normal" scope="row">
+                    <th className="sticky left-0 z-10 bg-surface px-4 py-3 font-normal" scope="row">
                       <span className="block font-medium">{row.name}</span>
                       <span className="block text-muted">{row.email}</span>
                     </th>
@@ -372,25 +501,7 @@ function RecapPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {newest ? (
-                        <>
-                          <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${statusStyles[newest.status]}`}
-                          >
-                            {statusLabels[newest.status]}
-                          </span>
-                          <span className="mt-1 block">
-                            <time dateTime={newest.submittedAt}>
-                              {dateFormatter.format(new Date(newest.submittedAt))}
-                            </time>
-                          </span>
-                          {newest.isLate && (
-                            <span className="mt-1 block text-xs text-attention">Terlambat</span>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-muted">Belum mengumpulkan</span>
-                      )}
+                      <LatestSubmission graded={graded} submission={row.latestSubmission} />
                     </td>
                     {questions.map((column) => (
                       <td className="px-4 py-3" key={column.id}>

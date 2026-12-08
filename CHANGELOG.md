@@ -9,6 +9,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Frontend (interface redesign, lecturer): the grade recap can be narrowed to the students a lecturer looks
+  for: filter chips with their counts (all, not submitted, stale grade, late) and a search by name or email,
+  applied to the page that was loaded (the page says so when there is another page). The header row and the
+  student column stay in view while the table scrolls. "Submission terakhir" shows the score of the newest
+  submission instead of the word "Selesai" (the status is spelled out only while it is waiting, running, failed
+  or cancelled). Loading shows placeholders, and an empty course says how to enrol students.
 - Frontend (interface redesign, student): the assignment list answers "what do I do now?". A block "Perlu
   dikerjakan" lists the open or late assignments that are not yet fully graded, soonest deadline first (up to
   five); each Course below has a new column "Nilai", the best grade of each question added up (with "1 dari 2
