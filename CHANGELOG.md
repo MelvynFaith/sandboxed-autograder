@@ -99,6 +99,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Scheduler auth review updates (`scheduler/`): audit administrator role changes and denied
   attempts; bound Argon2id concurrency; serialize refresh rotation/revocation against user
   credential changes; enforce 200-character display names and equalize unknown-email login work.
+- Scheduler (API): `GET /assignments/{id}/questions` gives the lecturer of the Course and administrators the
+  test case figures of each question: `test_case_count`, `hidden_test_case_count` and `max_score` (the sum of
+  the weights; retired test cases are not counted). A student gets none of them, so the number of hidden
+  tests is not disclosed (FR-03). The interface uses them to show, next to each question, how many tests it
+  has and its highest score.
 - Scheduler health check (`scheduler/internal/health`): the `/healthz` handler reports database
   reachability, live workers and queue depth, and answers `503` when the database is down or the
   worker pool is not at full strength (NFR-09).

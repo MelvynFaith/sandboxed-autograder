@@ -101,7 +101,23 @@ func decodeQuestionRequest(w http.ResponseWriter, r *http.Request, withLimit boo
 	}, true
 }
 
+// questionListItem is a question in the list. The test case figures are for the people who manage the
+// assignment only: a student gets the question as before, and never learns how many tests are hidden.
+type questionListItem struct {
+	courses.Question
+	*courses.QuestionStats
+}
+
+// questionListPage is the list of questions, in the shape of courses.QuestionPage.
+type questionListPage struct {
+	Items    []questionListItem `json:"items"`
+	Page     int                `json:"page"`
+	PageSize int                `json:"page_size"`
+	HasNext  bool               `json:"has_next"`
+}
+
 // listQuestions answers GET /assignments/{id}/questions: every question that is not deleted, in order.
+// A manager of the assignment also gets the test case figures of each question.
 func (a *API) listQuestions(w http.ResponseWriter, r *http.Request, user auth.User) {
 	assignmentID, ok := coursePathID(r, "id")
 	if !ok {
@@ -116,7 +132,28 @@ func (a *API) listQuestions(w http.ResponseWriter, r *http.Request, user auth.Us
 		internalError(w, "list questions", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, courses.QuestionPage{Items: questions, Page: 1, PageSize: len(questions)})
+	manager, err := a.courses.CanManageAssignment(r.Context(), assignmentID, user.ID, user.Role)
+	if err != nil {
+		internalError(w, "check assignment management access", err)
+		return
+	}
+	var stats map[int64]courses.QuestionStats
+	if manager {
+		if stats, err = a.courses.ListQuestionStats(r.Context(), assignmentID); err != nil {
+			internalError(w, "list question stats", err)
+			return
+		}
+	}
+	items := make([]questionListItem, 0, len(questions))
+	for _, question := range questions {
+		item := questionListItem{Question: question}
+		if manager {
+			figures := stats[question.ID]
+			item.QuestionStats = &figures
+		}
+		items = append(items, item)
+	}
+	writeJSON(w, http.StatusOK, questionListPage{Items: items, Page: 1, PageSize: len(items)})
 }
 
 // createQuestion answers POST /assignments/{id}/questions: a new question after the last one, with its

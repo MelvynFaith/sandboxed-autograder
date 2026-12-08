@@ -209,7 +209,10 @@ The client contract is:
   assignment reads and writes follow course ownership/enrollment checks. Only a course owner or
   administrator can create, update, or delete assignments.
 - `GET` and `POST /assignments/{id}/questions` list and create the questions of an assignment, in
-  position order. `GET`, `PUT` and `DELETE /questions/{id}` read, change and delete one question. A
+  position order. The list gives the lecturer of the Course and administrators the figures of each
+  question's test cases (`test_case_count`, `hidden_test_case_count`, `max_score`, retired test cases
+  not counted); a student gets none of them, so the number of hidden tests is not disclosed. `GET`,
+  `PUT` and `DELETE /questions/{id}` read, change and delete one question. A
   question has its own `title`, `description`, `languages` (one to three of `python`, `javascript`,
   `typescript`), and `code_rules`. Code rules need `python` to be the only language (400
   `invalid_code_rules`). Removing a language stops new submissions in it; submissions already made keep
