@@ -10,6 +10,7 @@ const tabs = [
   { to: '.', label: 'Pengaturan', end: true },
   { to: 'questions', label: 'Soal' },
   { to: 'testcases', label: 'Test case' },
+  { to: 'preview', label: 'Pratinjau' },
   { to: 'recap', label: 'Rekap nilai' },
 ]
 

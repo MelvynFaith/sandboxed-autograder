@@ -80,6 +80,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   typical Python programs under `strace -f` and in the sandbox and compares the calls they use with the
   seccomp allowlist, including the arguments of `clone`, `ioctl`, `prctl` and `socketpair`. The allowlist is
   unchanged. The result of the run on the campus server (Python 3.12.3) is recorded in the same note.
+- Frontend (interface redesign, lecturer): a "Pratinjau" tab on an assignment shows the problem page as a
+  student sees it, so a lecturer can check what students are told before the window opens. It is the same
+  view as the student's page (`ProblemView`), not a copy, and the examples are limited to the visible test
+  cases; a hidden one is neither named nor shown. Nothing can be submitted from it.
 - Sandbox host setup (`infra/`): an AppArmor profile that lets `sandbox-exec` create user
   namespaces on Ubuntu 24.04, a systemd unit with cgroup delegation, and install and verification
   steps.

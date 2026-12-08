@@ -34,6 +34,7 @@ const NewAssignmentPage = lazy(() => import('./pages/lecturer/NewAssignmentPage.
 const SettingsTab = lazy(() => import('./pages/lecturer/SettingsTab.jsx'))
 const QuestionsTab = lazy(() => import('./pages/lecturer/QuestionsTab.jsx'))
 const TestCasesTab = lazy(() => import('./pages/lecturer/TestCasesTab.jsx'))
+const PreviewTab = lazy(() => import('./pages/lecturer/PreviewTab.jsx'))
 
 function App() {
   return (
@@ -77,6 +78,7 @@ function App() {
                 <Route index element={<SettingsTab />} />
                 <Route path="questions" element={<QuestionsTab />} />
                 <Route path="testcases" element={<TestCasesTab />} />
+                <Route path="preview" element={<PreviewTab />} />
                 <Route path="recap" element={<RecapPage />} />
               </Route>
               <Route
