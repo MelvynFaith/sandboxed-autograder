@@ -18,9 +18,9 @@ function ThemeSetting() {
   }
 
   return (
-    <fieldset className="mt-6 rounded-md border border-line bg-surface p-4">
-      <legend className="px-1 text-lg font-semibold">Tampilan</legend>
-      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+    <fieldset>
+      <legend className="sr-only">Tampilan</legend>
+      <div className="grid gap-3 sm:grid-cols-3">
         {options.map((option) => (
           <label
             className={`flex min-h-11 cursor-pointer gap-3 rounded-md border p-3 ${

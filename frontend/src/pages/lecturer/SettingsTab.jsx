@@ -4,6 +4,7 @@ import { deleteLecturerAssignment } from '../../api/lecturerAssignments.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
 import AssignmentForm from './AssignmentForm.jsx'
+import { assignmentDeleteConsequence } from './deleteTexts.js'
 import { useFeedback } from './useFeedback.js'
 
 function SettingsTab() {
@@ -43,8 +44,8 @@ function SettingsTab() {
       >
         <h2 className="text-lg font-semibold text-danger" id="danger-title">Hapus assignment</h2>
         <p className="mt-1 text-sm text-muted">
-          Test case dan submission assignment ini ikut hilang. Data yang dihapus tidak dapat
-          dipulihkan.
+          Soal, test case, dan batas sumber dayanya ikut hilang. Assignment yang sudah punya
+          submission tidak dapat dihapus. Data yang dihapus tidak dapat dipulihkan.
         </p>
         <button
           className="mt-4 rounded-md border border-danger/50 px-4 py-2 font-medium text-danger"
@@ -60,9 +61,11 @@ function SettingsTab() {
       </section>
       {isConfirming && (
         <ConfirmDeleteDialog
+          consequence={assignmentDeleteConsequence}
           onConfirm={confirmDelete}
           onDismiss={() => setIsConfirming(false)}
           returnFocusRef={deleteTrigger}
+          subject={`assignment ${assignment.title}`}
         />
       )}
     </div>

@@ -22,14 +22,22 @@ function Brand({ onNavigate }) {
 // The signed-in frame. From 1024 px: a side column on the tinted frame and the page on a white sheet
 // inset from the edge. Below that: a bar that floats over the page and a sheet menu from the left.
 function ProtectedLayout() {
-  const { user, logout } = useAuth()
+  const { user, logout, signedOutOnPurpose } = useAuth()
   const location = useLocation()
   const [logoutError, setLogoutError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButton = useRef(null)
 
   if (!user) {
-    return <Navigate replace to="/login" />
+    // An expired session or a link to a screen behind the sign-in comes back to that screen after
+    // signing in. Signing out on purpose does not: the next person must not land in this page.
+    return (
+      <Navigate
+        replace
+        state={signedOutOnPurpose ? undefined : { from: `${location.pathname}${location.search}` }}
+        to="/login"
+      />
+    )
   }
 
   // The API refuses everything else until the one-time password is replaced.

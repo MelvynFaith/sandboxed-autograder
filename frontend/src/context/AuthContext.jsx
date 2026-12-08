@@ -50,6 +50,9 @@ function readStoredAuth() {
 function AuthProvider({ children }) {
   const [auth, setAuth] = useState(readStoredAuth)
   const [sessionNotice, setSessionNotice] = useState('')
+  // True after the user signed out or changed the password on purpose. The sign-in page then does not
+  // send the next person back to the screen the previous one was on; an expired session does.
+  const [signedOutOnPurpose, setSignedOutOnPurpose] = useState(false)
 
   useEffect(() => {
     function invalidateAuth() {
@@ -63,6 +66,7 @@ function AuthProvider({ children }) {
 
   async function login(email, password) {
     setSessionNotice('')
+    setSignedOutOnPurpose(false)
     const result = await requestLogin(email, password)
     localStorage.setItem(TOKEN_KEY, result.token)
     localStorage.setItem(REFRESH_TOKEN_KEY, result.refreshToken)
@@ -72,6 +76,7 @@ function AuthProvider({ children }) {
   }
 
   async function logout() {
+    setSignedOutOnPurpose(true)
     try {
       await requestLogout(auth?.refreshToken)
     } catch (error) {
@@ -102,14 +107,16 @@ function AuthProvider({ children }) {
     localStorage.removeItem(REFRESH_TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
     clearDrafts()
+    setSignedOutOnPurpose(true)
     setAuth(null)
-    setSessionNotice('Silakan masuk kembali')
+    setSessionNotice('Kata sandi sudah diganti. Masuk dengan kata sandi baru.')
   }
 
   const value = {
     token: auth?.token ?? null,
     user: auth?.user ?? null,
     sessionNotice,
+    signedOutOnPurpose,
     login,
     logout,
     updateName,

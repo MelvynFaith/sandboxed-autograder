@@ -60,9 +60,9 @@ describe('signed-in shell', () => {
     await screen.findByRole('main')
 
     expect(screen.getByText('Dosen Demo')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
     expect(localStorage.getItem('token')).toBeNull()
   })
 
@@ -88,7 +88,7 @@ describe('signed-in shell', () => {
     window.history.pushState({}, '', '/assignments')
     render(<App />)
 
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
   })
 })
 
@@ -143,7 +143,7 @@ describe('sheet menu of a narrow screen', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Buka menu' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Logout' }))
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keluar' }))
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
   })
 })
