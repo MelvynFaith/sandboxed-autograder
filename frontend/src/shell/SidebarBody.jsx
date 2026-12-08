@@ -46,7 +46,7 @@ function SidebarBody({ label, onLogout, onNavigate, user }) {
         </div>
         <Button className="w-full justify-start px-2.5" onClick={onLogout} variant="ghost">
           <LogoutIcon />
-          Logout
+          Keluar
         </Button>
       </div>
     </>

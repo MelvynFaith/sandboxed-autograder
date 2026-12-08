@@ -731,7 +731,8 @@ describe('lecturer assignment pages', () => {
     }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Hapus tc_01' }))
-    const dialog = screen.getByRole('dialog')
+    const dialog = screen.getByRole('dialog', { name: 'Konfirmasi penghapusan test case tc_01' })
+    expect(dialog).toHaveTextContent('menjadi usang sampai dinilai ulang')
     expect(within(dialog).getByRole('button', { name: 'Batal' })).toHaveFocus()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
     expect(await screen.findByText('Test case berhasil dihapus.')).toBeInTheDocument()
@@ -756,7 +757,8 @@ describe('lecturer assignment pages', () => {
     const deleteButton = await screen.findAllByRole('button', { name: /^Hapus / })
     fireEvent.click(deleteButton[0])
 
-    const dialog = screen.getByRole('dialog')
+    const dialog = screen.getByRole('dialog', { name: /^Konfirmasi penghapusan assignment \S/ })
+    expect(dialog).toHaveTextContent('Assignment yang sudah punya submission tidak dapat dihapus.')
     const cancelButton = within(dialog).getByRole('button', { name: 'Batal' })
     const confirmButton = within(dialog).getByRole('button', { name: 'Hapus' })
     expect(cancelButton).toHaveFocus()

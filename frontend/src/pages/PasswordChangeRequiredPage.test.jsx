@@ -98,8 +98,8 @@ describe('PasswordChangeRequiredPage', () => {
     await waitFor(() =>
       expect(updatePassword).toHaveBeenCalledWith('K7QM-2XWD-9HPT', 'a long enough one', expect.objectContaining({ id: 'u-1' })),
     )
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Silakan masuk kembali')
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Kata sandi sudah diganti. Masuk dengan kata sandi baru.')
     expect(localStorage.getItem('token')).toBeNull()
   })
 
@@ -125,7 +125,7 @@ describe('PasswordChangeRequiredPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Keluar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
     expect(localStorage.getItem('user')).toBeNull()
   })
 })

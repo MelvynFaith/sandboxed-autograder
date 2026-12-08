@@ -9,6 +9,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Frontend (interface redesign, lecturer): deleting an assignment, a question or a test case now asks with the
+  name of what is deleted and what follows from it (an assignment with submissions cannot be deleted; a question
+  or test case that was answered is hidden, not removed; a test case change makes existing grades stale). The
+  text under "Hapus assignment" no longer says submissions disappear with it, which the server never did.
+  Each question links to its own test cases (`?question=`), the test case table previews the input and the
+  output and names the matching mode in words ("Persis", "Abaikan spasi"), and a note above the form says
+  that a test case change makes existing grades stale until they are regraded in the recap.
 - Frontend (interface redesign, lecturer): the grade recap can be narrowed to the students a lecturer looks
   for: filter chips with their counts (all, not submitted, stale grade, late) and a search by name or email,
   applied to the page that was loaded (the page says so when there is another page). The header row and the
@@ -229,6 +236,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   While the question is being created, adding or removing Node.js moves the limits to the matching values as long
   as the lecturer has not changed them; "Isi nilai usulan" applies them on request. The values are shown and saved
   as explicit numbers, and the limits of an existing question are never changed by the form.
+- Frontend (interface redesign, admin): the administration is one screen per job under `/admin`: Pengguna,
+  Impor akun, Antrian dan worker, Batas laju and Audit log, with a tab row (`/admin` opens the users, and
+  that is now where an administrator starts). Users can be searched by name or email and filtered by role
+  (the `q` and `role` parameters of the API), a role is changed in one place and only after a question that
+  names both roles, and the "Menunggu ganti kata sandi" badge no longer wraps. The audit log can be filtered by
+  event and by day (WIB), names the actor instead of a number, shows the events in Indonesian beside the API
+  name, and links the submission. The queue refreshes itself every 15 seconds and shows the dead-worker
+  warning first. The account import stays mounted while another screen is open, so the one-time passwords it
+  holds are not thrown away by a click on another tab.
 
 ### Fixed
 
@@ -304,3 +320,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   used to sit above the list and show errors far from it). "Keluarkan" asks first, naming the student and the
   Course and saying that submissions stay saved (it removed the student at once). Loading shows placeholders,
   and having no Course offers to create one.
+- Frontend (interface redesign, authentication and profile): the sign-in and register pages are split from
+  1024 px, the form on one side and a sample grading result (the test strip and a verdict list, made-up data
+  drawn with the real components) on the other; on a phone it is one column. After registering, the sign-in
+  page says the account was created; after signing in the user lands on the screen they were sent away from
+  (an expired session, a link to a screen behind the sign-in), never on another address and never after
+  signing out on purpose. After a password change the sign-in page says to use the new password. The words
+  are the same everywhere (Masuk, Daftar, Keluar, Kata sandi). The profile has three sections: Akun (facts and
+  the name), Tampilan (theme), and Keamanan (password change with a field to repeat the new password).
