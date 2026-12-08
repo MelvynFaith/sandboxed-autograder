@@ -542,6 +542,66 @@ describe('code drafts', () => {
   })
 })
 
+describe('workspace on a wide screen', () => {
+  beforeEach(() => {
+    window.matchMedia = vi.fn(() => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+  })
+
+  afterEach(() => {
+    delete window.matchMedia
+  })
+
+  it.each(['/assignments/assignment-1', '/assignments/assignment-1/submit'])(
+    'puts the problem and the editor side by side at %s',
+    async (path) => {
+      open(path)
+
+      expect(await screen.findByTestId('assignment-description')).toBeInTheDocument()
+      expect(await screen.findByTestId('code-editor')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Kirim' })).toBeInTheDocument()
+      expect(screen.getByRole('separator', { name: 'Lebar soal dan editor' })).toBeInTheDocument()
+      const tabs = screen.getByRole('navigation', { name: 'Bagian assignment' })
+      expect(within(tabs).getByRole('link', { name: 'Ruang kerja' })).toHaveAttribute('aria-current', 'page')
+      expect(within(tabs).queryByRole('link', { name: 'Kirim kode' })).not.toBeInTheDocument()
+      expect(within(tabs).queryByRole('link', { name: 'Soal' })).not.toBeInTheDocument()
+    },
+  )
+
+  it('drops the link to the editor for a single question, and keeps it for several', async () => {
+    open('/assignments/assignment-3', '2026-10-01T12:00:00+07:00')
+    await screen.findByTestId('code-editor')
+    expect(screen.queryByRole('link', { name: /Kirim kode untuk soal/ })).not.toBeInTheDocument()
+    cleanup()
+
+    open('/assignments/assignment-2', '2026-10-01T12:00:00+07:00')
+    expect(await screen.findByRole('link', { name: 'Kirim kode untuk soal 2' })).toBeInTheDocument()
+  })
+
+  it('leaves the workspace tab when the submissions are shown', async () => {
+    open('/assignments/assignment-1/submissions')
+
+    const tabs = await screen.findByRole('navigation', { name: 'Bagian assignment' })
+    expect(within(tabs).getByRole('link', { name: 'Ruang kerja' })).not.toHaveAttribute('aria-current')
+    expect(within(tabs).getByRole('link', { name: 'Submission saya' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+  })
+
+  it('sends code while the problem stays on screen', async () => {
+    open('/assignments/assignment-1')
+    await typeCode('print(1)\n')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kirim' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Kode terkirim')
+    expect(screen.getByTestId('assignment-description')).toBeInTheDocument()
+    expect(submitSubmission).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('my submissions view', () => {
   it('lists the graded submission and opens its report in place', async () => {
     open('/assignments/assignment-1/submissions')

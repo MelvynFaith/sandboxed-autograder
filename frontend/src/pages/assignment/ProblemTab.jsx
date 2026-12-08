@@ -6,6 +6,7 @@ import AssignmentDescription from '../../components/AssignmentDescription.jsx'
 import CopyButton from '../../components/CopyButton.jsx'
 import { describeCodeRules, hasCodeRules } from '../../api/codeRules.js'
 import { languagesOf } from '../../api/languages.js'
+import { useMediaQuery, WIDE } from '../../hooks/useMediaQuery.js'
 import { describeLimits } from './assignmentInfo.js'
 
 const matchModeNotes = {
@@ -29,7 +30,7 @@ function ExampleBox({ label, text, copyLabel }) {
 
 // One question of the problem: its limits, language, code rules and statement, then every test case
 // the lecturer left visible, as examples (FR-03: hidden ones are never sent to a student).
-function QuestionPanel({ question, windowState }) {
+function QuestionPanel({ question, windowState, showSubmitLink }) {
   const [limits, setLimits] = useState(null)
   const [examples, setExamples] = useState(null)
   const [loadError, setLoadError] = useState('')
@@ -142,7 +143,7 @@ function QuestionPanel({ question, windowState }) {
         )}
       </section>
 
-      {windowState !== 'closed' && (
+      {windowState !== 'closed' && showSubmitLink && (
         <p>
           <Link
             className="inline-block rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover"
@@ -160,6 +161,10 @@ function QuestionPanel({ question, windowState }) {
 // language, code rules, statement and examples.
 function ProblemTab() {
   const { assignment, questions, windowState } = useOutletContext()
+  // Next to the editor, a link that only leads to the editor is noise; with several questions it
+  // still picks the question the editor is for.
+  const wide = useMediaQuery(WIDE)
+  const showSubmitLink = !wide || questions.length > 1
   // A single question shares the description of its assignment until the lecturer edits one of them.
   const showStatement =
     questions.length > 1 ||
@@ -178,7 +183,12 @@ function ProblemTab() {
         </section>
       )}
       {questions.map((question) => (
-        <QuestionPanel key={question.id} question={question} windowState={windowState} />
+        <QuestionPanel
+          key={question.id}
+          question={question}
+          showSubmitLink={showSubmitLink}
+          windowState={windowState}
+        />
       ))}
     </div>
   )

@@ -196,6 +196,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   expired sign-in. It is written shortly after the last keystroke and when the form is left, holds at most 40
   drafts of at most 256 KB for 30 days, never leaves the browser, and is deleted on Logout and after a password
   change.
+- Frontend (interface redesign, student): on a screen 1024 px wide or more the assignment page is a workspace,
+  the problem on the left and the code editor on the right, so the statement does not have to be remembered across
+  tabs. A divider between them moves by dragging or with the arrow keys (Home and End jump to 30 % and 70 %) and
+  is remembered; "Soal" and "Kirim kode" become one tab, "Ruang kerja", and both addresses open it. The link
+  "Kirim kode untuk soal N" is dropped next to the editor for a single question. On a narrower screen nothing
+  changes.
 
 ### Fixed
 

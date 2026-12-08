@@ -23,8 +23,7 @@ const SubmissionCodePage = lazy(() => import('./pages/SubmissionCodePage.jsx'))
 const SubmissionReportPage = lazy(() => import('./pages/SubmissionReportPage.jsx'))
 const AssignmentLayout = lazy(() => import('./pages/assignment/AssignmentLayout.jsx'))
 const MySubmissionsTab = lazy(() => import('./pages/assignment/MySubmissionsTab.jsx'))
-const ProblemTab = lazy(() => import('./pages/assignment/ProblemTab.jsx'))
-const SubmitTab = lazy(() => import('./pages/assignment/SubmitTab.jsx'))
+const Workspace = lazy(() => import('./pages/assignment/Workspace.jsx'))
 const LecturerAssignmentLayout = lazy(() => import('./pages/lecturer/LecturerAssignmentLayout.jsx'))
 const NewAssignmentPage = lazy(() => import('./pages/lecturer/NewAssignmentPage.jsx'))
 const SettingsTab = lazy(() => import('./pages/lecturer/SettingsTab.jsx'))
@@ -46,8 +45,8 @@ function App() {
                 path="/assignments/:assignmentId"
                 element={<RoleRoute allow={students}><AssignmentLayout /></RoleRoute>}
               >
-                <Route index element={<ProblemTab />} />
-                <Route path="submit" element={<SubmitTab />} />
+                <Route index element={<Workspace />} />
+                <Route path="submit" element={<Workspace />} />
                 <Route path="submissions" element={<MySubmissionsTab />} />
               </Route>
               <Route
