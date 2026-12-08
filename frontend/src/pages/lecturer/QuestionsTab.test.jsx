@@ -159,6 +159,72 @@ describe('questions tab', () => {
     expect(within(await openTable()).getAllByRole('row')).toHaveLength(4)
   })
 
+  describe('suggested limits', () => {
+    const value = (label) => screen.getByLabelText(label).value
+    const openCreate = async () => {
+      render(<App />)
+      await openTable()
+      fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    }
+
+    it('starts a new question from the Python values, all six filled in', async () => {
+      await openCreate()
+
+      expect(value('Batas waktu CPU (ms)')).toBe('1000')
+      expect(value('Batas memori (MB)')).toBe('128')
+      expect(value('Jumlah proses maksimum')).toBe('8')
+      expect(value('Waktu maksimum (detik)')).toBe('5')
+      expect(value('Output maksimum (byte)')).toBe('65536')
+      expect(value('Ukuran tmpfs (MB)')).toBe('32')
+      expect(screen.getByRole('button', { name: 'Isi nilai usulan Python' })).toBeInTheDocument()
+    })
+
+    it('moves untouched limits to the Node.js values when Node.js is added, and back', async () => {
+      await openCreate()
+
+      fireEvent.click(screen.getByRole('checkbox', { name: /JavaScript/ }))
+      expect(value('Batas memori (MB)')).toBe('256')
+      expect(value('Jumlah proses maksimum')).toBe('16')
+      expect(value('Batas waktu CPU (ms)')).toBe('2000')
+      expect(screen.getByRole('button', { name: 'Isi nilai usulan Node.js' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('checkbox', { name: /JavaScript/ }))
+      expect(value('Batas memori (MB)')).toBe('128')
+    })
+
+    it('leaves limits the lecturer has changed alone', async () => {
+      await openCreate()
+      fireEvent.change(screen.getByLabelText('Batas waktu CPU (ms)'), { target: { value: '1500' } })
+
+      fireEvent.click(screen.getByRole('checkbox', { name: /JavaScript/ }))
+
+      expect(value('Batas waktu CPU (ms)')).toBe('1500')
+      expect(value('Batas memori (MB)')).toBe('128')
+    })
+
+    it('applies the preset on request, also over changed values', async () => {
+      await openCreate()
+      fireEvent.change(screen.getByLabelText('Batas memori (MB)'), { target: { value: '512' } })
+
+      fireEvent.click(screen.getByRole('button', { name: 'Isi nilai usulan Python' }))
+
+      expect(value('Batas memori (MB)')).toBe('128')
+    })
+
+    it('never changes the limits of an existing question when a language is added', async () => {
+      render(<App />)
+      await openTable()
+      fireEvent.click(screen.getByRole('button', { name: 'Ubah soal 1' }))
+      await screen.findByRole('button', { name: 'Simpan soal' })
+      expect(value('Batas memori (MB)')).toBe('128')
+
+      fireEvent.click(screen.getByRole('checkbox', { name: /JavaScript/ }))
+
+      expect(value('Batas memori (MB)')).toBe('128')
+      expect(value('Jumlah proses maksimum')).toBe('8')
+    })
+  })
+
   it('creates a question with numeric limits and closes the form', async () => {
     createQuestion.mockResolvedValue(question(24, 4, 'Soal baru'))
     render(<App />)

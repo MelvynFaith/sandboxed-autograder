@@ -7,7 +7,7 @@ import {
 import {
   assignmentToForm,
   emptyAssignment,
-  emptyLimits,
+  presetForm,
   emptyQuestionForm,
   parseWibDateTime,
   questionCodeRules,
@@ -25,7 +25,7 @@ function AssignmentForm({ assignment, courseId, onSaved, setError, setSuccess })
   const [form, setForm] = useState(() => (
     isEditing ? assignmentToForm(assignment) : { ...emptyAssignment, ...emptyQuestionForm }
   ))
-  const [limitForm, setLimitForm] = useState(emptyLimits)
+  const [limitForm, setLimitForm] = useState(() => presetForm('python'))
 
   function handleChange(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -229,6 +229,7 @@ function AssignmentForm({ assignment, courseId, onSaved, setError, setSuccess })
             Soal setelah assignment dibuat.
           </p>
           <QuestionFields
+            followPreset
             form={form}
             limitForm={limitForm}
             onFormChange={(patch) => setForm((current) => ({ ...current, ...patch }))}

@@ -10,7 +10,51 @@ export const resourceLimitFields = [
   { name: 'tmpfs_size_mb', label: 'Ukuran tmpfs (MB)' },
 ]
 
-export const emptyLimits = Object.fromEntries(resourceLimitFields.map(({ name }) => [name, '']))
+
+// Values a new question starts from, so a lecturer confirms or adjusts them instead of inventing six
+// numbers. They are shown in the form and saved as explicit values like any other: nothing is filled in
+// behind the lecturer's back. Both satisfy the rules of validateResourceLimits below. Node.js needs more
+// memory and processes than Python to start (about 128 MB and several threads), and starts slower.
+export const limitPresets = {
+  python: {
+    label: 'Python',
+    values: {
+      cpu_time_ms: 1000,
+      memory_mb: 128,
+      max_processes: 8,
+      timeout_s: 5,
+      max_output_bytes: 65536,
+      tmpfs_size_mb: 32,
+    },
+  },
+  node: {
+    label: 'Node.js',
+    values: {
+      cpu_time_ms: 2000,
+      memory_mb: 256,
+      max_processes: 16,
+      timeout_s: 10,
+      max_output_bytes: 65536,
+      tmpfs_size_mb: 32,
+    },
+  },
+}
+
+// The preset that suits a set of languages: Python alone gets the Python one, anything with Node.js
+// (JavaScript or TypeScript) the Node.js one, because it has to fit the more demanding language.
+export function presetKeyFor(languageNames) {
+  return languageNames.every((name) => name === 'python') ? 'python' : 'node'
+}
+
+export function presetForm(key) {
+  return Object.fromEntries(
+    resourceLimitFields.map(({ name }) => [name, String(limitPresets[key].values[name])]),
+  )
+}
+
+export function limitsMatchPreset(limitForm, key) {
+  return resourceLimitFields.every(({ name }) => limitForm[name] === String(limitPresets[key].values[name]))
+}
 export const emptyAssignment = {
   title: '',
   description: '',
