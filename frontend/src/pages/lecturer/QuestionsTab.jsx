@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { hasCodeRules } from '../../api/codeRules.js'
 import { deleteQuestion } from '../../api/questions.js'
 import { isPythonOnly, languages } from '../../api/languages.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
 import QuestionForm from './QuestionForm.jsx'
+import { questionDeleteConsequence } from './deleteTexts.js'
 import { useFeedback } from './useFeedback.js'
 
 // The questions of an assignment, in order. Each one has its own statement, languages, code rules,
@@ -74,6 +75,7 @@ function QuestionsTab() {
                 <th className={tableCell} scope="col">Judul</th>
                 <th className={tableCell} scope="col">Bahasa</th>
                 <th className={tableCell} scope="col">Aturan kode</th>
+                <th className={tableCell} scope="col">Test case</th>
                 <th className={tableCell} scope="col">Aksi</th>
               </tr>
             </thead>
@@ -94,6 +96,15 @@ function QuestionsTab() {
                       : hasCodeRules(question.codeRules) ? 'Ada' : 'Tidak ada'}
                   </td>
                   <td className={tableCell}>
+                    <Link
+                      aria-label={`Test case soal ${question.position}`}
+                      className="font-medium text-link hover:underline"
+                      to={`../testcases?question=${encodeURIComponent(question.id)}`}
+                    >
+                      Kelola
+                    </Link>
+                  </td>
+                  <td className={tableCell}>
                     <div className="flex gap-2">
                       <button
                         aria-label={`Ubah soal ${question.position}`}
@@ -110,7 +121,7 @@ function QuestionsTab() {
                           onClick={(event) => {
                             deleteTrigger.current = event.currentTarget
                             event.currentTarget.focus()
-                            setPendingDelete({ id: question.id, position: question.position })
+                            setPendingDelete({ id: question.id, position: question.position, title: question.title })
                           }}
                           type="button"
                         >
@@ -140,9 +151,11 @@ function QuestionsTab() {
       </section>
       {pendingDelete && (
         <ConfirmDeleteDialog
+          consequence={questionDeleteConsequence}
           onConfirm={confirmDelete}
           onDismiss={() => setPendingDelete(null)}
           returnFocusRef={deleteTrigger}
+          subject={`soal ${pendingDelete.position}: ${pendingDelete.title}`}
         />
       )}
     </div>

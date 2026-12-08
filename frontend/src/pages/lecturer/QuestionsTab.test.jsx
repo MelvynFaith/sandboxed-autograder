@@ -108,13 +108,24 @@ describe('questions tab', () => {
     expect(screen.getByText(/^3 soal\./)).toBeInTheDocument()
   })
 
+  it('links each question to its own test cases', async () => {
+    render(<App />)
+    await openTable()
+
+    expect(screen.getByRole('link', { name: 'Test case soal 2' })).toHaveAttribute(
+      'href',
+      '/lecturer/assignments/7/testcases?question=22',
+    )
+  })
+
   it('deletes a question only after the dialog is confirmed, then reloads the list', async () => {
     deleteQuestion.mockResolvedValue(undefined)
     render(<App />)
     await openTable()
 
     fireEvent.click(screen.getByRole('button', { name: 'Hapus soal 2' }))
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('dialog', { name: 'Konfirmasi penghapusan soal 2: Urutkan Data' })
+    expect(dialog).toHaveTextContent('submission lamanya tetap tersimpan')
     expect(deleteQuestion).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
 
