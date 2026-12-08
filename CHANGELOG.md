@@ -9,6 +9,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Frontend (interface redesign, lecturer): deleting an assignment, a question or a test case now asks with the
+  name of what is deleted and what follows from it (an assignment with submissions cannot be deleted; a question
+  or test case that was answered is hidden, not removed; a test case change makes existing grades stale). The
+  text under "Hapus assignment" no longer says submissions disappear with it, which the server never did.
+  Each question links to its own test cases (`?question=`), the test case table previews the input and the
+  output and names the matching mode in words ("Persis", "Abaikan spasi"), and a note above the form says
+  that a test case change makes existing grades stale until they are regraded in the recap.
 - Frontend (interface redesign, lecturer): the grade recap can be narrowed to the students a lecturer looks
   for: filter chips with their counts (all, not submitted, stale grade, late) and a search by name or email,
   applied to the page that was loaded (the page says so when there is another page). The header row and the

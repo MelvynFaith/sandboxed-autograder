@@ -8,6 +8,7 @@ import DeadlineTime from '../components/DeadlineTime.jsx'
 import FormFeedback from '../components/FormFeedback.jsx'
 import KindBadge from '../components/KindBadge.jsx'
 import { dateFormatter } from '../components/submissionLabels.js'
+import { assignmentDeleteConsequence } from './lecturer/deleteTexts.js'
 import { useFeedback } from './lecturer/useFeedback.js'
 
 // The lecturer's list of assignments of one course. Each row leads to the assignment's own pages
@@ -174,7 +175,7 @@ function LecturerAssignmentsPage() {
                               onClick={(event) => {
                                 deleteTrigger.current = event.currentTarget
                                 event.currentTarget.focus()
-                                setPendingDelete({ id: assignment.id })
+                                setPendingDelete({ id: assignment.id, title: assignment.title })
                               }}
                               type="button"
                             >
@@ -193,9 +194,11 @@ function LecturerAssignmentsPage() {
       )}
       {pendingDelete && (
         <ConfirmDeleteDialog
+          consequence={assignmentDeleteConsequence}
           onConfirm={confirmDelete}
           onDismiss={() => setPendingDelete(null)}
           returnFocusRef={deleteTrigger}
+          subject={`assignment ${pendingDelete.title}`}
         />
       )}
     </main>
