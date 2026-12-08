@@ -194,6 +194,15 @@ function TestCasesTab() {
 
   const tableCell = 'px-4 py-3'
 
+  // The last question can be deleted; test cases belong to a question, so there is nothing to show.
+  if (!question) {
+    return (
+      <p className="rounded-lg border border-line bg-surface p-4 text-muted" role="status">
+        Assignment ini belum punya soal, jadi belum ada test case. Tambahkan soal di tab Soal.
+      </p>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <FormFeedback announcementKey={revision} error={error} success={success} />

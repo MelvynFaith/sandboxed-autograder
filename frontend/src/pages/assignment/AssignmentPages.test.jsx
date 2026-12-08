@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import App from '../../App.jsx'
 import { subscribeToSubmissionStatus } from '../../api/submissionStatus.js'
 import { updateQuestion } from '../../api/questions.js'
+import { updateMockAssignment } from '../../api/mockStore.js'
 import { submitSubmission } from '../../api/submissions.js'
 
 vi.mock('../../api/submissions.js', async (importOriginal) => ({
@@ -127,6 +128,23 @@ describe('problem page', () => {
         name: 'Daftar Assignment',
       }),
     ).toHaveAttribute('href', '/assignments')
+  })
+
+  it('shows the assignment description of a single-question assignment once it differs from the question', async () => {
+    open('/assignments/assignment-1')
+    expect(await screen.findByTestId('assignment-description')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Deskripsi assignment' })).not.toBeInTheDocument()
+    cleanup()
+
+    const original = 'Buat program Python untuk menyelesaikan soal algoritma dasar.'
+    updateMockAssignment('assignment-1', { description: 'Catatan baru: kerjakan sebelum praktikum.' })
+    try {
+      open('/assignments/assignment-1')
+      expect(await screen.findByRole('heading', { name: 'Deskripsi assignment' })).toBeInTheDocument()
+      expect(screen.getByText(/Catatan baru: kerjakan sebelum praktikum/)).toBeInTheDocument()
+    } finally {
+      updateMockAssignment('assignment-1', { description: original })
+    }
   })
 
   it('names the language of the assignment on its problem page', async () => {
