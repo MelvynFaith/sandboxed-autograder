@@ -206,10 +206,18 @@ export async function updateQuestion(questionId, question) {
   return readQuestion(payload)
 }
 
+// What the server answers (409 last_question) when the only question of an assignment is deleted.
+const LAST_QUESTION_MESSAGE =
+  'Soal terakhir sebuah assignment tidak dapat dihapus. Tambahkan soal lain dulu, atau hapus assignment-nya.'
+
 export async function deleteQuestion(questionId) {
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     const index = mockQuestions.findIndex((entry) => String(entry.id) === String(questionId))
     if (index >= 0) {
+      const assignmentId = mockQuestions[index].assignment_id
+      if (mockQuestions.filter((entry) => entry.assignment_id === assignmentId).length <= 1) {
+        throw new Error(LAST_QUESTION_MESSAGE)
+      }
       const [removed] = mockQuestions.splice(index, 1)
       changeMockQuestionCount(removed.assignment_id, -1)
     }

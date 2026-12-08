@@ -124,6 +124,17 @@ describe('questions tab', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('offers no delete for the only question and says why', async () => {
+    getQuestions.mockResolvedValue([questions[0]])
+    render(<App />)
+    const table = await openTable()
+
+    expect(screen.queryByRole('button', { name: /Hapus soal/ })).not.toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: 'Ubah soal 1' })).toBeInTheDocument()
+    expect(within(table).getByText('Soal terakhir')).toBeInTheDocument()
+    expect(screen.getByText(/minimal satu soal/)).toBeInTheDocument()
+  })
+
   it('keeps the question when the delete dialog is dismissed', async () => {
     render(<App />)
     await openTable()
