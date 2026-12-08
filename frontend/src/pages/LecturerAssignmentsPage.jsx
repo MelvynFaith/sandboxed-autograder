@@ -164,7 +164,7 @@ function LecturerAssignmentsPage() {
                               Kelola
                             </Link>
                             <Link
-                              aria-label={`Rekap nilai ${assignment.title}`}
+                              aria-label={`Rekap nilai & CSV ${assignment.title}`}
                               className="rounded-md border border-line-strong px-3 py-1.5 font-medium text-link hover:bg-raised"
                               to={`/lecturer/assignments/${encodeURIComponent(assignment.id)}/recap${courseQuery}`}
                             >

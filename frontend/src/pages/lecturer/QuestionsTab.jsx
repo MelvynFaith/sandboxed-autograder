@@ -113,7 +113,7 @@ function QuestionsTab() {
                   <Td className={tableCell} label="Test case">
                     {question.figures && <TestCaseFigures figures={question.figures} />}
                     <Link
-                      aria-label={`Test case soal ${question.position}`}
+                      aria-label={`Kelola test case soal ${question.position}`}
                       className="inline-flex min-h-9 items-center font-medium text-link hover:underline"
                       to={`../testcases?question=${encodeURIComponent(question.id)}`}
                     >

@@ -108,7 +108,7 @@ describe('question test case figures', () => {
     // Without figures (an older server, or a student's list) the cell is only the link.
     const third = within(screen.getByRole('row', { name: /Hitung Kata/ }))
     expect(third.queryByText(/nilai maks/)).not.toBeInTheDocument()
-    expect(third.getByRole('link', { name: 'Test case soal 3' })).toBeInTheDocument()
+    expect(third.getByRole('link', { name: 'Kelola test case soal 3' })).toBeInTheDocument()
   })
 })
 
@@ -132,7 +132,7 @@ describe('questions tab', () => {
     render(<App />)
     await openTable()
 
-    expect(screen.getByRole('link', { name: 'Test case soal 2' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Kelola test case soal 2' })).toHaveAttribute(
       'href',
       '/lecturer/assignments/7/testcases?question=22',
     )

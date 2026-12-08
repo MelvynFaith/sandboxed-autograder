@@ -271,8 +271,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   command palette, the theme (IBM Plex, one accent, where shadow and transparency are allowed) and the
   current routes; the NFR-11 report has a new section with a measurement of every screen at 360, 768 and
   1280 px (no overflow, unnamed control, unlabelled field or heading problem in 84 combinations) and says
-  what was not measured again (axe-core, 44 px targets, dark theme scan, screen reader); the keyboard
-  checklist has rows for the skip link and the palette. Five links under 24 px (the "Kelola" link of the
+  what was not measured again (44 px targets, screen reader); the keyboard checklist has rows for the skip
+  link and the palette. A pass with axe-core against a real backend (3 roles, both themes, 1280 and 390 px,
+  100 page states) found two problems, now fixed: the accessible names of the "Rekap nilai & CSV" and
+  "Kelola" (test case) links did not contain their visible text (WCAG 2.5.3), and the scrolling table of the
+  audit log could not be reached with the keyboard. Five links under 24 px (the "Kelola" link of the
   question table, the breadcrumb links, the submission link of the audit log, the assignment title on a
   phone) are now at least 24 px tall.
 
