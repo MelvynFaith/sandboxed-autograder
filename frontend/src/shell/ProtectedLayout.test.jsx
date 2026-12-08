@@ -34,7 +34,7 @@ function sideMenu() {
 describe('signed-in shell', () => {
   it.each([
     ['mahasiswa', ['Daftar Assignment', 'Riwayat', 'Profil']],
-    ['dosen', ['Daftar Assignment', 'Course', 'Kelola Assignment', 'Profil']],
+    ['dosen', ['Kelola Assignment', 'Course', 'Profil']],
     ['admin', ['Course', 'Kelola Assignment', 'Administrasi', 'Profil']],
   ])('offers a %s exactly their own sections', async (role, labels) => {
     signIn(role)

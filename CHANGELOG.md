@@ -9,6 +9,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Frontend (interface redesign, student): the assignment list answers "what do I do now?". A block "Perlu
+  dikerjakan" lists the open or late assignments that are not yet fully graded, soonest deadline first (up to
+  five); each Course below has a new column "Nilai", the best grade of each question added up (with "1 dari 2
+  soal" while a question has no grade yet), filter buttons narrow the list to Aktif, Masa terlambat or Ditutup,
+  loading shows placeholders instead of "Memuat...", and on a phone a row is two lines. One request per
+  assignment now asks for up to 50 submissions instead of one, which is enough for the 30-per-assignment limit.
+- Frontend: each role opens on its own home. A lecturer lands on "Kelola Assignment" and an administrator on
+  "Administrasi" (Login, `/`, and a page the role may not open all lead there). The staff version of
+  `/assignments`, a dead-end list of statements, is replaced by a redirect, and the lecturer menu no longer
+  has "Daftar Assignment".
 - Frontend (interface redesign, student): the "pita uji", one cell per test case. While a submission runs the
   cells fill one by one (up to 30 tests; beyond that the plain bar stays); in a report each cell carries the
   verdict of its test with a mark of its own (check, cross, clock, warning, shield) and a text for screen readers,
