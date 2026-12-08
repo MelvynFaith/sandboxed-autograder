@@ -7,9 +7,7 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
-import { javascript } from '@codemirror/lang-javascript'
-import { python } from '@codemirror/lang-python'
-import { EditorState } from '@codemirror/state'
+import { Compartment, EditorState } from '@codemirror/state'
 import {
   drawSelection,
   EditorView,
@@ -29,7 +27,7 @@ const theme = EditorView.theme({
   '&': { fontSize: '0.875rem', backgroundColor: 'var(--surface)', color: 'var(--ink)' },
   '&.cm-focused': { outline: '2px solid var(--link)', outlineOffset: '2px' },
   '.cm-scroller': {
-    fontFamily: '"Google Sans Code Variable", ui-monospace, Menlo, Consolas, monospace',
+    fontFamily: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace',
     minHeight: '16rem',
     maxHeight: '32rem',
   },
@@ -64,12 +62,16 @@ const frameCss = `
   .hint { margin: 0.25rem 0 0; font-size: 0.875rem; line-height: 1.25rem; color: var(--muted); }
 `
 
-// The CodeMirror language support of an assignment language (the names of the API).
-function editorLanguage(language) {
-  if (language === 'typescript') {
-    return javascript({ typescript: true })
+// The CodeMirror language support of an assignment language (the names of the API). Each package is
+// its own download and loads when a language needs it, so a student of a Python assignment never
+// fetches the JavaScript one (and the other way round).
+async function loadLanguage(language) {
+  if (language === 'typescript' || language === 'javascript') {
+    const { javascript } = await import('@codemirror/lang-javascript')
+    return javascript({ typescript: language === 'typescript' })
   }
-  return language === 'javascript' ? javascript() : python()
+  const { python } = await import('@codemirror/lang-python')
+  return python()
 }
 
 // A code editor (CodeMirror 6) for Python, JavaScript or TypeScript.
@@ -86,6 +88,7 @@ function CodeEditor({ label, language = 'python', onChange, value }) {
   const host = useRef(null)
   const view = useRef(null)
   const labelNode = useRef(null)
+  const languageSlot = useRef(new Compartment())
   const latestOnChange = useRef(onChange)
 
   useEffect(() => {
@@ -126,7 +129,7 @@ function CodeEditor({ label, language = 'python', onChange, value }) {
           bracketMatching(),
           indentUnit.of('    '),
           EditorState.tabSize.of(4),
-          editorLanguage(language),
+          languageSlot.current.of([]),
           syntaxHighlighting(highlight, { fallback: true }),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.contentAttributes.of({
@@ -153,9 +156,23 @@ function CodeEditor({ label, language = 'python', onChange, value }) {
       view.current = null
       labelNode.current = null
     }
-    // The editor is created again when the language changes (the highlighter is part of its state);
-    // value and label changes are applied below.
+    // Created once; value, label and language changes are applied below. The initial value is read
+    // here on purpose: later changes go through the effect for `value`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // The language is swapped in a compartment, without rebuilding the editor (the text, the cursor
+  // and the undo history stay). A later choice wins over a slower earlier download.
+  useEffect(() => {
+    let current = true
+    loadLanguage(language).then((support) => {
+      if (current && view.current) {
+        view.current.dispatch({ effects: languageSlot.current.reconfigure(support) })
+      }
+    })
+    return () => {
+      current = false
+    }
   }, [language])
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.jsx'
 
@@ -159,19 +159,20 @@ describe('authentication routes', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Profil' }))
 
     const nameInput = await screen.findByLabelText('Nama tampilan')
-    expect(screen.getByText('Mahasiswa Demo')).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getByText('Mahasiswa Demo')).toBeInTheDocument()
     fireEvent.change(nameInput, { target: { value: 'Nama Baru' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan nama' }))
 
     expect(await screen.findByText('Nama berhasil diperbarui.')).toBeInTheDocument()
-    expect(screen.getByText('Nama Baru')).toBeInTheDocument()
+    // The name is on the profile page and, as who is signed in, in the side menu.
+    expect(within(screen.getByRole('main')).getByText('Nama Baru')).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('user')).nama).toBe('Nama Baru')
 
     unmount()
     window.history.pushState({}, '', '/profile')
     render(<App />)
     expect(await screen.findByLabelText('Nama tampilan')).toHaveValue('Nama Baru')
-    expect(screen.getByText('Nama Baru')).toBeInTheDocument()
+    expect(within(screen.getByRole('main')).getByText('Nama Baru')).toBeInTheDocument()
   })
 
   it('clears the session after a password change and redirects to login', async () => {
