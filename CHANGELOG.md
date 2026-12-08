@@ -9,6 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Frontend (lecturer recap): the total of a student who has a graded answer to only some of the questions
+  now says "Baru N dari M soal dinilai" under the score. The API adds up only the questions that have a graded
+  best submission, so one correct answer out of three questions showed "3 / 3", which reads as a full score.
+  The score itself is unchanged.
+
 - Frontend (interface redesign, lecturer): deleting an assignment, a question or a test case now asks with the
   name of what is deleted and what follows from it (an assignment with submissions cannot be deleted; a question
   or test case that was answered is hidden, not removed; a test case change makes existing grades stale). The

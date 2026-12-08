@@ -165,6 +165,8 @@ describe('RecapPage', () => {
     const ayu = within(rowOf('Ayu Lestari'))
     // The total and the first question's cell both show 90 / 100.
     expect(ayu.getAllByText('90 / 100')).toHaveLength(2)
+    // She has a graded answer to one of the two questions, so the total says it covers only that one.
+    expect(ayu.getByText('Baru 1 dari 2 soal dinilai')).toBeInTheDocument()
     expect(ayu.getByText('Terlambat')).toBeInTheDocument()
     expect(ayu.getByText('Nilai usang')).toBeInTheDocument()
     expect(ayu.getByText('Belum dinilai')).toBeInTheDocument()
@@ -179,6 +181,28 @@ describe('RecapPage', () => {
 
     fireEvent.click(ayu.getByRole('button', { name: 'Nilai ulang Ayu Lestari' }))
     await waitFor(() => expect(regradeSubmission).toHaveBeenCalledWith('9'))
+  })
+
+  it('says nothing about coverage once every question has a graded answer', async () => {
+    setUser()
+    const ayuRow = recap.items[0]
+    const graded = ayuRow.questions[0].bestSubmission
+    getAssignmentRecap.mockResolvedValue({
+      ...recap,
+      items: [
+        {
+          ...ayuRow,
+          totalScore: 180,
+          maxScore: 200,
+          questions: [ayuRow.questions[0], { questionId: '9', bestSubmission: { ...graded, id: '10' } }],
+        },
+      ],
+    })
+    render(<App />)
+
+    const ayu = within(await screen.findByRole('row', { name: /Ayu Lestari/ }))
+    expect(ayu.getByText('180 / 200')).toBeInTheDocument()
+    expect(ayu.queryByText(/soal dinilai/)).not.toBeInTheDocument()
   })
 
   it('shows no grades for a practice assignment', async () => {
