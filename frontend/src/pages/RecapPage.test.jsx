@@ -143,6 +143,17 @@ afterEach(() => {
 })
 
 describe('RecapPage', () => {
+  it('names every cell after its column, for the card layout of a phone', async () => {
+    setUser()
+    render(<App />)
+    await screen.findByRole('columnheader', { name: 'Nilai total' })
+
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
+    const cells = within(rowOf('Ayu Lestari')).getAllByRole('cell')
+    // The first column is the name (a row header); every other cell carries the name of its column.
+    expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual(headers.slice(1))
+  })
+
   it('shows the total and one cell per question with its best graded submission', async () => {
     setUser()
     render(<App />)

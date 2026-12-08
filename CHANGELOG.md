@@ -48,6 +48,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dependabot for the Go modules, the Python and the npm dependencies (`.github/dependabot.yml`): a weekly
   pull request for the minor and patch updates of each ecosystem, one for each major update, and a
   7-day wait before a new version is proposed; `CONTRIBUTING.md` says how to review them.
+- Frontend (interface redesign, small screens): below 640 px the grade recap and a student's own submissions
+  are lists of cards instead of tables that scroll sideways and cut off the actions (the markup is the
+  same: each cell shows its column name above its value, and the table roles are kept for assistive
+  technology). The note that grades are stale after a test case changed is in the warning colour, not the
+  error colour. Times and scores are written by one module (`components/format.js`); the two label modules
+  and the pages that had their own copy use it.
 - Issue templates for bug reports and user stories, and a pull request template.
 - Weekly progress and sprint review templates under `docs/`.
 - Sandbox Executor (`sandbox/`): `sandbox-exec` runs one command in user, PID, mount, network, UTS

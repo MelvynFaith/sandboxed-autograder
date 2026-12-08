@@ -415,7 +415,7 @@ function RecapPage() {
         )}
       </div>
       {staleCount > 0 && (
-        <p className="mt-1 rounded-md border border-danger/40 bg-danger-tint px-4 py-3 text-sm text-ink">
+        <p className="mt-1 rounded-md border border-attention/40 bg-attention-tint px-4 py-3 text-sm text-ink">
           Test case berubah sesudah beberapa submission dinilai, jadi nilainya usang. Nilai ulang
           tidak berjalan otomatis: pakai Nilai ulang pada sel soalnya atau Nilai ulang semua.
         </p>
@@ -461,34 +461,36 @@ function RecapPage() {
         </EmptyState>
       )}
       {recap && visibleRows.length > 0 && (
-        <div className="mt-3 max-h-[70vh] overflow-auto rounded-lg border border-line bg-surface">
-          <table className="w-full border-collapse text-left text-sm">
+        <div className="mt-3 overflow-auto rounded-lg border border-line bg-surface sm:max-h-[70vh]">
+          <table className="reflow w-full border-collapse text-left text-sm" role="table">
             <caption className="sr-only">
               Nilai terbaik setiap mahasiswa per soal dan nilai totalnya
             </caption>
-            <thead>
-              <tr className="border-b border-line-strong">
-                <th className={cx(headCell, 'left-0 z-20')} scope="col">Mahasiswa</th>
-                <th className={cx(headCell, 'text-right')} scope="col">Jumlah submission</th>
-                <th className={headCell} scope="col">Nilai total</th>
-                <th className={headCell} scope="col">Submission terakhir</th>
+            <thead role="rowgroup">
+              <tr className="border-b border-line-strong" role="row">
+                <th className={cx(headCell, 'left-0 z-20')} role="columnheader" scope="col">Mahasiswa</th>
+                <th className={cx(headCell, 'text-right')} role="columnheader" scope="col">Jumlah submission</th>
+                <th className={headCell} role="columnheader" scope="col">Nilai total</th>
+                <th className={headCell} role="columnheader" scope="col">Submission terakhir</th>
                 {questions.map((column) => (
-                  <th className={headCell} key={column.id} scope="col">
+                  <th className={headCell} key={column.id} role="columnheader" scope="col">
                     Soal {column.position}: {column.title}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody className="divide-y divide-line" role="rowgroup">
               {visibleRows.map((row) => {
                 return (
-                  <tr className="align-top" key={row.userId}>
-                    <th className="sticky left-0 z-10 bg-surface px-4 py-3 font-normal" scope="row">
+                  <tr className="align-top" key={row.userId} role="row">
+                    <th className="sticky left-0 z-10 bg-surface px-4 py-3 font-normal" role="rowheader" scope="row">
                       <span className="block font-medium">{row.name}</span>
                       <span className="block text-muted">{row.email}</span>
                     </th>
-                    <td className="px-4 py-3 text-right tabular-nums">{row.submissionCount}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 tabular-nums sm:text-right" data-label="Jumlah submission" role="cell">
+                      {row.submissionCount}
+                    </td>
+                    <td className="px-4 py-3" data-label="Nilai total" role="cell">
                       {!graded ? (
                         <span className="text-muted">Tidak dinilai</span>
                       ) : row.totalScore === null ? (
@@ -500,11 +502,16 @@ function RecapPage() {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3" data-label="Submission terakhir" role="cell">
                       <LatestSubmission graded={graded} submission={row.latestSubmission} />
                     </td>
                     {questions.map((column) => (
-                      <td className="px-4 py-3" key={column.id}>
+                      <td
+                        className="px-4 py-3"
+                        data-label={`Soal ${column.position}: ${column.title}`}
+                        key={column.id}
+                        role="cell"
+                      >
                         <QuestionCell
                           busyRegradeId={busyRegradeId}
                           graded={graded}

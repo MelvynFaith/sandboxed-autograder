@@ -271,6 +271,49 @@
   }
 }
 
+/*
+ * A wide table that becomes a list of cards below 640 px, with the same markup: each row is a card
+ * and each cell shows its column name (data-label) above its value. The header row stays for assistive
+ * technology only. The table, row and cell roles are set in the markup, because a browser may drop them
+ * once the elements are no longer displayed as a table. Unlayered on purpose: it must win over the
+ * padding and alignment utilities on the cells.
+ */
+@media (max-width: 639px) {
+  .reflow,
+  .reflow tbody,
+  .reflow tr,
+  .reflow td,
+  .reflow th {
+    display: block;
+  }
+
+  .reflow thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .reflow tr {
+    padding: 0.75rem 1rem;
+  }
+
+  .reflow td,
+  .reflow th[scope="row"] {
+    position: static;
+    padding: 0.25rem 0;
+    text-align: left;
+  }
+
+  .reflow td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

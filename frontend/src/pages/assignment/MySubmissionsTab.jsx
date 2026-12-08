@@ -8,19 +8,14 @@ import CancelSubmissionDialog from '../../components/CancelSubmissionDialog.jsx'
 import ScoreMeter from '../../components/ScoreMeter.jsx'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import SubmissionReport from '../../components/SubmissionReport.jsx'
+import { dateFormatter, formatScore } from '../../components/format.js'
 import {
-  formatScore,
   submissionStatusLabels,
   submissionStatusStyles,
 } from '../../components/submissionLabels.js'
 
 const PAGE_SIZE = 20
 const ACTIVE = new Set(['QUEUED', 'RUNNING'])
-const shortDate = new Intl.DateTimeFormat('id-ID', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Jakarta',
-})
 
 // The student's own submissions for this assignment, newest first (FR-09), with the report of each
 // opened in place (FR-10). FR-14 allows one active submission per assignment, so at most one row is
@@ -168,60 +163,60 @@ function MySubmissionsTab() {
       {result?.items.length > 0 && (
         // A narrow screen scrolls the table, never the page (NFR-11).
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="reflow w-full border-collapse text-left text-sm" role="table">
             <caption className="sr-only">Submission saya untuk {assignment.title}</caption>
-            <thead>
-              <tr className="border-b border-line-strong text-muted">
-                <th className="py-2 pr-3 font-medium" scope="col">
+            <thead role="rowgroup">
+              <tr className="border-b border-line-strong text-muted" role="row">
+                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
                   Waktu (WIB)
                 </th>
                 {showQuestion && (
-                  <th className="py-2 pr-3 font-medium" scope="col">
+                  <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
                     Soal
                   </th>
                 )}
-                <th className="py-2 pr-3 font-medium" scope="col">
+                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
                   Bahasa
                 </th>
-                <th className="py-2 pr-3 font-medium" scope="col">
+                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
                   Status
                 </th>
-                <th className="py-2 pr-3 font-medium" scope="col">
+                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
                   Skor
                 </th>
-                <th className="py-2 font-medium" scope="col">
+                <th className="py-2 font-medium" role="columnheader" scope="col">
                   <span className="sr-only">Aksi</span>
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {result.items.map((submission) => {
                 const report = reports[submission.id]
                 const isOpen = openReport === submission.id
                 return (
                   <Fragment key={submission.id}>
-                    <tr className="border-b border-line align-middle">
-                      <td className="py-3 pr-3">
+                    <tr className="border-b border-line align-middle" role="row">
+                      <td className="py-3 pr-3" data-label="Waktu (WIB)" role="cell">
                         <time dateTime={submission.submittedAt}>
-                          {shortDate.format(new Date(submission.submittedAt))}
+                          {dateFormatter.format(new Date(submission.submittedAt))}
                         </time>
                       </td>
                       {showQuestion && (
-                        <td className="py-3 pr-3">
+                        <td className="py-3 pr-3" data-label="Soal" role="cell">
                           {submission.questionPosition === null
                             ? '-'
                             : `Soal ${submission.questionPosition}: ${submission.questionTitle}`}
                         </td>
                       )}
-                      <td className="py-3 pr-3">{languageLabel(submission.language)}</td>
-                      <td className="py-3 pr-3">{statusCell(submission)}</td>
-                      <td className="py-3 pr-3 font-medium tabular-nums">
+                      <td className="py-3 pr-3" data-label="Bahasa" role="cell">{languageLabel(submission.language)}</td>
+                      <td className="py-3 pr-3" data-label="Status" role="cell">{statusCell(submission)}</td>
+                      <td className="py-3 pr-3 font-medium tabular-nums" data-label="Skor" role="cell">
                         <span className="inline-flex items-center gap-3">
                           {formatScore(submission.totalScore, submission.maxScore)}
                           <ScoreMeter max={submission.maxScore} total={submission.totalScore} />
                         </span>
                       </td>
-                      <td className="py-3">
+                      <td className="py-3" role="cell">
                         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 leading-6">
                           {submission.status === 'COMPLETED' && (
                             <button
@@ -257,8 +252,8 @@ function MySubmissionsTab() {
                       </td>
                     </tr>
                     {isOpen && (
-                      <tr className="border-b border-line">
-                        <td colSpan={showQuestion ? 6 : 5} id={`report-${submission.id}`}>
+                      <tr className="border-b border-line" role="row">
+                        <td colSpan={showQuestion ? 6 : 5} id={`report-${submission.id}`} role="cell">
                           {report?.loading && <p className="py-3 text-muted">Memuat laporan...</p>}
                           {report?.error && (
                             <p className="py-3 text-danger" role="alert">
