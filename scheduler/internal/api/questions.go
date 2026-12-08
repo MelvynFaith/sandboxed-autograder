@@ -217,7 +217,8 @@ func (a *API) updateQuestion(w http.ResponseWriter, r *http.Request, user auth.U
 	writeJSON(w, http.StatusOK, question)
 }
 
-// deleteQuestion answers DELETE /questions/{id}. A question with submissions is kept, marked deleted.
+// deleteQuestion answers DELETE /questions/{id}. A question with submissions is kept, marked deleted. The
+// last question of an assignment cannot be deleted (409 last_question).
 func (a *API) deleteQuestion(w http.ResponseWriter, r *http.Request, user auth.User) {
 	questionID, ok := coursePathID(r, "id")
 	if !ok {
@@ -228,6 +229,10 @@ func (a *API) deleteQuestion(w http.ResponseWriter, r *http.Request, user auth.U
 		return
 	}
 	deleted, err := a.courses.DeleteQuestion(r.Context(), questionID, user.ID)
+	if errors.Is(err, courses.ErrLastQuestion) {
+		writeError(w, http.StatusConflict, "last_question", "Soal terakhir sebuah assignment tidak dapat dihapus. Tambahkan soal lain dulu, atau hapus assignment-nya.")
+		return
+	}
 	if err != nil {
 		internalError(w, "delete question", err)
 		return

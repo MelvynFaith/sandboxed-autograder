@@ -109,7 +109,7 @@ describe('HistoryPage', () => {
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'Riwayat Submission' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Dasar Algoritma' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Dasar Algoritma' })).toBeInTheDocument()
     expect(screen.getByText('Skor: 85 / 100')).toBeInTheDocument()
     expect(screen.getByText('Terlambat')).toBeInTheDocument()
     expect(screen.getByText('4 Oktober 2026 pukul 10.30')).toBeInTheDocument()

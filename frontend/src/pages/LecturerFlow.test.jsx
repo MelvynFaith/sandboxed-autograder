@@ -254,7 +254,7 @@ describe('lecturer workflow navigation', () => {
       pageSize: 50,
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unduh CSV' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Unduh CSV' }))
     expect(await screen.findByRole('status')).toHaveTextContent('rekap-assignment-1.csv')
     expect(downloadRecapCsv).toHaveBeenCalledWith('assignment-1')
 

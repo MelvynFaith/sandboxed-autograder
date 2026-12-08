@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
+import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import CodeEditor from './CodeEditor.jsx'
@@ -53,6 +54,19 @@ describe('CodeEditor', () => {
     rerender(<CodeEditor label="Kode jawaban" onChange={() => {}} value="" />)
 
     expect(within(shadow()).getByRole('textbox', { name: 'Kode jawaban' })).toBeInTheDocument()
+  })
+
+  it('changes language without losing the text or the editor', async () => {
+    const { rerender } = render(<CodeEditor label="Kode" language="python" onChange={() => {}} value={'a = 1\n'} />)
+    const before = editorView()
+    await waitFor(() => expect(editorView().state.facet(language)?.name).toBe('python'))
+    editorView().dispatch({ changes: { from: 0, insert: '# ' } })
+
+    rerender(<CodeEditor label="Kode" language="javascript" onChange={() => {}} value={'# a = 1\n'} />)
+    await waitFor(() => expect(editorView().state.facet(language)?.name).toBe('javascript'))
+
+    expect(editorView()).toBe(before)
+    expect(editorView().state.doc.toString()).toBe('# a = 1\n')
   })
 
   it('keeps its text across parent re-renders', () => {

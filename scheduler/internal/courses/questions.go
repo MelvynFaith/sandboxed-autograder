@@ -196,9 +196,16 @@ func (s *Store) UpdateQuestion(ctx context.Context, questionID int64, title, des
 	return true, nil
 }
 
+// ErrLastQuestion means deleting the question would leave its assignment without any question, which
+// nobody could submit to: an assignment is created with one question and keeps at least one.
+var ErrLastQuestion = errors.New("the last question of an assignment cannot be deleted")
+
 // DeleteQuestion removes a question. While submissions or results refer to it, it is only marked deleted,
 // so the grades stay explainable; otherwise its test cases and limit go with it. It returns false when the
-// question does not exist or is already deleted.
+// question does not exist or is already deleted, and ErrLastQuestion when it is the only one left.
+//
+// The assignment row is locked before the question row, the order AddQuestion uses for the assignment,
+// so two requests deleting the last two questions at the same time cannot both pass the count.
 func (s *Store) DeleteQuestion(ctx context.Context, questionID, actorID int64) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -207,15 +214,34 @@ func (s *Store) DeleteQuestion(ctx context.Context, questionID, actorID int64) (
 	defer tx.Rollback(ctx)
 
 	var assignmentID int64
+	err = tx.QueryRow(ctx, `SELECT assignment_id FROM questions WHERE id = $1 AND NOT is_deleted`, questionID).Scan(&assignmentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("find question for deletion: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM assignments WHERE id = $1 FOR UPDATE`, assignmentID); err != nil {
+		return false, fmt.Errorf("lock assignment for question deletion: %w", err)
+	}
 	var position int
 	err = tx.QueryRow(ctx, `
-		SELECT assignment_id, position FROM questions WHERE id = $1 AND NOT is_deleted FOR UPDATE
-	`, questionID).Scan(&assignmentID, &position)
+		SELECT position FROM questions WHERE id = $1 AND NOT is_deleted FOR UPDATE
+	`, questionID).Scan(&position)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("lock question for deletion: %w", err)
+	}
+	var remaining int
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*) FROM questions WHERE assignment_id = $1 AND NOT is_deleted
+	`, assignmentID).Scan(&remaining); err != nil {
+		return false, fmt.Errorf("count questions of the assignment: %w", err)
+	}
+	if remaining <= 1 {
+		return false, ErrLastQuestion
 	}
 	var hasSubmissions bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM submissions WHERE question_id = $1)`, questionID).Scan(&hasSubmissions); err != nil {

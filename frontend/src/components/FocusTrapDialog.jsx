@@ -9,7 +9,9 @@ const focusableSelector = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ')
 
-function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, children }) {
+// `variant="sheet"` is a panel that slides in from the left edge (the phone menu); a click on the
+// scrim beside it dismisses it. The default is a centred card.
+function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, variant = 'center', children }) {
   const dialogRef = useRef(null)
   const onDismissRef = useRef(onDismiss)
 
@@ -73,6 +75,28 @@ function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, children }) {
     }
   }, [returnFocusRef])
 
+  if (variant === 'sheet') {
+    return (
+      <div
+        aria-labelledby={labelledBy}
+        aria-modal="true"
+        className="fixed inset-0 z-20 bg-scrim"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onDismiss?.()
+          }
+        }}
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <div className="flex h-full w-72 max-w-[85vw] flex-col overflow-y-auto bg-surface p-4 shadow-sheet">
+          {children}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       aria-labelledby={labelledBy}
@@ -82,7 +106,7 @@ function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, children }) {
       role="dialog"
       tabIndex={-1}
     >
-      <div className="w-full max-w-md space-y-4 rounded-lg bg-surface p-6">
+      <div className="w-full max-w-md space-y-4 rounded-lg bg-surface p-6 shadow-float">
         {children}
       </div>
     </div>
