@@ -223,6 +223,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   each submission links to its assignment, loading shows placeholders, and an empty history offers a way to the
   assignment list. Cancelling a queued submission now asks first on the assignment's own "Submission saya" tab
   as well, with the same dialog as the history page (it cancelled at once there before).
+- Frontend (interface redesign, lecturer): a new question no longer starts with six empty limits. The form
+  shows suggested values, 1 s CPU, 128 MB, 8 processes, 5 s, 64 KB output and 32 MB tmpfs for Python, and 2 s,
+  256 MB, 16 processes, 10 s for a question that takes JavaScript or TypeScript (Node.js needs more to start).
+  While the question is being created, adding or removing Node.js moves the limits to the matching values as long
+  as the lecturer has not changed them; "Isi nilai usulan" applies them on request. The values are shown and saved
+  as explicit numbers, and the limits of an existing question are never changed by the form.
 
 ### Fixed
 
