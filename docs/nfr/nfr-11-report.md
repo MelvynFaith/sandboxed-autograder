@@ -238,21 +238,45 @@ terbuka sampai langkah tersebut diperiksa pada browser normal.
 | Halaman kosong (teks < 40 karakter) | 0 dari 84 |
 | Target lebih kecil dari 24 × 24 CSS px (WCAG 2.2, SC 2.5.8) | Awalnya 20 kombinasi bermasalah; 5 di antaranya tautan (tautan "Kelola" pada tabel soal, tautan Breadcrumb, tautan "Submission #…" pada audit log, judul assignment pada kartu 360 px). Tautan itu diberi tinggi minimal 24-36 px pada PR ini. Sisa 15 kombinasi adalah radio/checkbox bawaan 13 × 13 px (pilihan tema, jenis assignment, test case tersembunyi) di dalam label berukuran minimal 189 × 36 px yang ikut menjadi target klik; diterima sebagai target berupa label. |
 
+### Pemindaian axe-core pada server sungguhan
+
+axe-core 4.14.1 (diunduh ke folder sementara di luar repositori, bukan dependensi proyek) dijalankan dengan
+tag `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, dan `wcag22aa`. Lingkungannya stack lokal dengan backend
+sungguhan (Nginx dengan CSP repositori di depan backend Go, PostgreSQL, Harness, dan sandbox sungguhan) dan
+akun uji sekali pakai pada basis data sementara; bukan server kampus. Cakupan: tiga peran (mahasiswa, dosen,
+admin), tema terang dan gelap, lebar 1280 dan 390 px, setiap layar peran itu, ditambah palet perintah yang
+terbuka = 100 keadaan halaman.
+
+| Putaran | Hasil |
+| --- | --- |
+| Pertama | 2 jenis pelanggaran: `label-content-name-mismatch` (WCAG 2.5.3, 24 elemen: tautan "Rekap nilai & CSV" pada daftar assignment dosen dan tautan "Kelola" pada tabel soal punya `aria-label` yang tidak memuat teks yang terlihat) dan `scrollable-region-focusable` (2 elemen: pembungkus tabel audit log yang dapat menggulir tidak dapat dijangkau keyboard bila barisnya tidak memuat tautan) |
+| Sesudah perbaikan pada PR ini | 0 pelanggaran pada 100 keadaan. `aria-label` kini diawali teks yang terlihat ("Kelola test case soal 1", "Rekap nilai & CSV <judul>"); pembungkus tabel audit menjadi `region` bernama "Catatan audit" dengan `tabindex="0"` |
+
+Pemeriksaan ini mencakup kontras warna kedua tema pada keadaan yang dipindai. axe-core hanya menemukan
+sebagian masalah aksesibilitas; 0 pelanggaran bukan bukti lulus WCAG.
+
+### Uji browser pada server sungguhan
+
+Dengan stack yang sama, tiga peran masuk lewat formulir, lalu 22 layar dibuka pada 1440, 768, dan 390 px
+(66 halaman): tidak ada pengalihan yang tidak diharapkan, overflow horizontal, galat konsol, pelanggaran CSP,
+atau respons HTTP 4xx/5xx. Alur mahasiswa lewat antarmuka: mengetik kode di editor, Kirim, status berubah
+menjadi "Selesai", "Test 3 dari 3" dengan tiga sel lulus, dinilai oleh sandbox sungguhan; rekap dosen
+menampilkan 3 / 3 untuk soal itu. Palet perintah: dosen mencari "kuadrat" dan membuka rekap; admin mencari
+"budi" dan daftar pengguna terbuka dengan akun itu. Status "menunggu" dan "berjalan" tidak sempat terlihat
+karena penilaian selesai dalam kurang dari 0,75 detik.
+
 Tidak diukur ulang atau tidak dijalankan pada audit ini, sehingga angka lama tidak boleh dianggap berlaku
 untuk antarmuka yang baru:
 
-- Pemindaian axe-core (0 pelanggaran pada 21 kombinasi di atas berlaku untuk antarmuka lama). axe-core tidak
-  terpasang di proyek dan tidak diunduh; **BELUM DIVERIFIKASI** pada antarmuka baru.
 - Ukuran target 44 × 44 px pada pointer kasar (CSS `@media (pointer: coarse)`); pengukuran ini hanya
   memeriksa batas minimum 24 px.
-- Tema gelap pada pengukuran di atas. Kontras kedua tema dijaga oleh `src/theme.test.js` (teks 4,5:1, batas
-  kontrol 3:1), dan inspector desain memeriksa layar utama pada tema terang dan gelap, tetapi bukan
-  pemindaian aksesibilitas.
-- Pembaca layar (NVDA, VoiceOver), Safari/Firefox, 768 px untuk beberapa layar yang hanya dilihat pada 1440
-  dan 390 px, server sungguhan (semua pengukuran memakai data mock), dan perangkat sentuh fisik.
+- Pembaca layar (NVDA, VoiceOver), Safari/Firefox, 768 px untuk pemindaian axe-core (hanya 1280 dan 390 px),
+  dialog selain palet pada pemindaian axe-core, dan perangkat sentuh fisik.
+- Server kampus (semua pengukuran memakai stack lokal).
 
 Pemeriksaan keyboard untuk shell dan palet perintah ditambahkan ke
 [checklist keyboard](./nfr-11-keyboard-checklist.md) (baris Skip link dan Palet perintah). Status NFR-11
 secara keseluruhan tetap **belum lulus penuh**: item parsial dari audit sebelumnya (kontrol tanggal native,
 dialog berkas OS, penelusuran seluruh kontrol, pembaca layar) belum ditutup, dan beberapa halaman sudah berubah
-sejak diperiksa.
+sejak diperiksa. Dua bagian di bawah ini (axe-core dan uji browser pada server sungguhan) ditambahkan sesudah
+pengukuran di atas.

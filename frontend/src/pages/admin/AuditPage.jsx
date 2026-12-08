@@ -89,7 +89,12 @@ function AuditPage() {
           {isFiltered ? 'Ubah peristiwa atau rentang tanggalnya.' : 'Peristiwa keamanan dan perubahan data tercatat di sini.'}
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+        <div
+          aria-label="Catatan audit"
+          className="overflow-x-auto rounded-lg border border-line bg-surface"
+          role="region"
+          tabIndex={0}
+        >
           <Table className="min-w-full text-left text-sm">
             <caption className="sr-only">Catatan audit, yang terbaru di atas</caption>
             <THead className="bg-inset">
