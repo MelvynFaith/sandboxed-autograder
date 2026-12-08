@@ -8,9 +8,8 @@ export const roleMenus = {
     { label: 'Riwayat', to: '/history', icon: HistoryIcon },
   ],
   dosen: [
-    { label: 'Daftar Assignment', to: '/assignments', icon: AssignmentIcon },
-    { label: 'Course', to: '/courses', icon: CourseIcon },
     { label: 'Kelola Assignment', to: '/lecturer/assignments', icon: ManageIcon },
+    { label: 'Course', to: '/courses', icon: CourseIcon },
   ],
   admin: [
     { label: 'Course', to: '/courses', icon: CourseIcon },

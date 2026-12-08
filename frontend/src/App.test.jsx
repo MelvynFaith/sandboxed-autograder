@@ -115,7 +115,7 @@ describe('authentication routes', () => {
     const { unmount } = render(<App />)
     submitLogin('dosen@example.test', 'password123')
 
-    expect(await screen.findByRole('heading', { name: 'Daftar Assignment' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Kelola Assignment' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Riwayat' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Profil' })).toHaveAttribute('href', '/profile')
     expect(screen.getByRole('link', { name: 'Kelola Assignment' })).toHaveAttribute(

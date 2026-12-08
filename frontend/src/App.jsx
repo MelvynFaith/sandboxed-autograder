@@ -4,6 +4,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import AuthProvider from './context/AuthContext.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
+import HomeRedirect from './routes/HomeRedirect.jsx'
 import RoleRoute from './routes/RoleRoute.jsx'
 import { admins, staff, students } from './routes/roles.js'
 import ProtectedLayout from './shell/ProtectedLayout.jsx'
@@ -40,7 +41,7 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route element={<ProtectedLayout />}>
-              <Route path="/" element={<Navigate replace to="/assignments" />} />
+              <Route path="/" element={<HomeRedirect />} />
               <Route path="/assignments" element={<AssignmentsPage />} />
               <Route
                 path="/assignments/:assignmentId"

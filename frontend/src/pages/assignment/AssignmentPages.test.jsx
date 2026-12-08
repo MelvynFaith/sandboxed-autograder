@@ -226,8 +226,8 @@ describe('problem page', () => {
     localStorage.setItem('user', JSON.stringify({ id: 'user-1', nama: 'D', email: 'd@example.test', role: 'dosen' }))
     open('/assignments/assignment-1')
 
-    await screen.findByRole('heading', { name: 'Daftar Assignment' })
-    expect(window.location.pathname).toBe('/assignments')
+    await screen.findByRole('heading', { name: 'Kelola Assignment' })
+    expect(window.location.pathname).toBe('/lecturer/assignments')
   })
 })
 
