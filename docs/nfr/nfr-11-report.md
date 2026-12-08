@@ -222,7 +222,7 @@ terbuka sampai langkah tersebut diperiksa pada browser normal.
 
 ## Audit ulang — 8 Des 2026 (setelah perombakan antarmuka)
 
-- Kode yang diukur: `develop` `61d4b95` ditambah perbaikan ukuran target pada PR ini.
+- Kode yang diukur: `develop` `a5ef862` (sudah memuat #208 sampai #211: palet perintah, kartu pada ponsel, tab Pratinjau) ditambah perbaikan ukuran target pada PR ini. Pengukuran dijalankan dua kali, sebelum dan sesudah #209-#211 masuk; hasilnya sama.
 - Lingkungan: frontend mock (`VITE_USE_MOCK=true`), Vite `http://localhost:5199`, Chromium headless
   yang digerakkan lewat Chrome DevTools Protocol, tema terang. Lebar 360 px (emulasi ponsel), 768 px, dan
   1280 px. Skrip pengukur tidak disimpan di repositori.

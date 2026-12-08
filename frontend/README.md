@@ -87,8 +87,16 @@ npm run build
   screens. One `Suspense` in the shell shows a skeleton while a screen loads. `ErrorBoundary` keeps a render
   error from emptying the page.
 - `src/components/ui/` holds the shared parts: `Button`/`ButtonLink`/`IconButton`, `PageHeader`, `Panel`,
-  `EmptyState`, `Skeleton`, `cx`. Icons are lucide outline icons re-exported from `src/components/icons.js`
+  `EmptyState`, `Skeleton`, `Table`, `cx`. Icons are lucide outline icons re-exported from `src/components/icons.js`
   (inline SVG, nothing injected, so the CSP is untouched).
+
+- Wide tables are `Table`, `THead`, `TBody`, `TFoot`, `Tr`, `Th`, `Td` from `components/ui/Table.jsx`: a table
+  from 640 px, and below that a list of cards, each cell showing its column name (`label`) above its value
+  (the `.reflow` rules of `src/index.css`). The ARIA table roles are set on every part, so assistive
+  technology still reads a table. Give a `Td` the text of its column header as `label`, and none when it has
+  no header (a column of actions).
+- Times and scores are written in one place, `src/components/format.js` (WIB, one date style for lists and
+  one for heads, `formatScore`); `gradingLabels.js` and `submissionLabels.js` re-export from it.
 
 ### Command palette
 
@@ -152,7 +160,7 @@ The dashboard has a light and a dark theme. It follows the system setting (`pref
 | `/courses` | Lecturer, administrator | Courses as a list with a detail: enrollments, import, remove a student after a question |
 | `/lecturer/assignments` | Lecturer, administrator | Assignments of a Course as a table, with links to manage, to the recap, and to create one |
 | `/lecturer/assignments/new` | Lecturer, administrator | New assignment; after the save, its questions open |
-| `/lecturer/assignments/:id` | Lecturer, administrator | One assignment in four tabs: settings (and deletion), questions (`/questions`), test cases (`/testcases`, YAML import/export, `?question=` picks the question), recap (`/recap`, grade summary, CSV, regrade) |
+| `/lecturer/assignments/:id` | Lecturer, administrator | One assignment in five tabs: settings (and deletion), questions (`/questions`, with the number of test cases and the highest score of each), test cases (`/testcases`, YAML import/export, `?question=` picks the question), preview (`/preview`, the assignment as a student sees it: only the visible test cases), recap (`/recap`, grade summary, CSV, regrade) |
 | `/admin` | Administrator | Goes to `/admin/users`. The tabs: users (`/users`, `?q=` pre-fills the search), account import (`/import`, one-time passwords shown once, downloadable), queue and workers (`/queue`), rate limits (`/limits`), audit log (`/audit`) |
 | `/profile` | Authenticated users | Account, appearance (theme) and security (password) |
 | `/submissions/:id/report` | Lecturer, administrator | Report of one submission |
