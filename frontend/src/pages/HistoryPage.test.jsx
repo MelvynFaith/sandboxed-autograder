@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.jsx'
 import { cancelSubmission, getSubmissionHistory } from '../api/submissionHistory.js'
@@ -36,6 +36,10 @@ const queuedSubmission = {
   isLate: false,
   submittedAt: '2026-10-05T10:30:00+07:00',
 }
+
+// The submissions on the page (the side menu has list items of its own).
+const entries = () => within(screen.getByRole('main')).getAllByRole('listitem')
+const entry = () => within(screen.getByRole('main')).getByRole('listitem')
 
 function pageOf(items) {
   return { items, page: 1, pageSize: 50, hasNextPage: false }
@@ -124,7 +128,7 @@ describe('HistoryPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Struktur Data' })).toBeInTheDocument()
     expect(screen.getByText('Skor: Belum dinilai')).toBeInTheDocument()
-    expect(screen.getByText('Antre')).toBeInTheDocument()
+    expect(within(entry()).getByText('Antre')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -328,7 +332,7 @@ describe('HistoryPage', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('Submission berhasil dibatalkan.')
     expect(cancelSubmission).toHaveBeenCalledWith('submission-2')
-    expect(screen.getByText('Dibatalkan')).toBeInTheDocument()
+    expect(within(entry()).getByText('Dibatalkan')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Batalkan/ })).not.toBeInTheDocument()
     expect(confirm).not.toHaveBeenCalled()
     confirm.mockRestore()
@@ -398,7 +402,8 @@ describe('HistoryPage', () => {
     })
     render(<App />)
 
-    expect(await screen.findByText('Belum ada submission.')).toBeInTheDocument()
+    expect(await screen.findByText('Belum ada submission')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Lihat daftar assignment' })).toHaveAttribute('href', '/assignments')
   })
 
   it('shows an explicit error when the history request fails', async () => {
@@ -417,5 +422,75 @@ describe('HistoryPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Daftar Assignment' })).toBeInTheDocument()
     expect(getSubmissionHistory).not.toHaveBeenCalled()
+  })
+
+  it('links each submission to its assignment', async () => {
+    setUser()
+    getSubmissionHistory.mockResolvedValue(pageOf([queuedSubmission]))
+    render(<App />)
+
+    expect(await screen.findByRole('link', { name: 'Struktur Data' })).toHaveAttribute(
+      'href',
+      '/assignments/assignment-2',
+    )
+  })
+
+  it('asks the API for one assignment and goes back to the first page', async () => {
+    setUser()
+    getSubmissionHistory.mockResolvedValue(pageOf([submission, queuedSubmission]))
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Dasar Algoritma' })
+
+    const select = screen.getByLabelText('Assignment')
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Semua assignment',
+      'Dasar Algoritma',
+      'Struktur Data',
+    ])
+    getSubmissionHistory.mockResolvedValue(pageOf([queuedSubmission]))
+    fireEvent.change(select, { target: { value: 'assignment-2' } })
+
+    await waitFor(() =>
+      expect(getSubmissionHistory).toHaveBeenLastCalledWith({
+        page: 1,
+        pageSize: 50,
+        assignmentId: 'assignment-2',
+      }),
+    )
+    expect(await screen.findByRole('heading', { name: 'Struktur Data' })).toBeInTheDocument()
+    // The choices stay, so another assignment can be picked without clearing first.
+    expect(within(screen.getByLabelText('Assignment')).getAllByRole('option')).toHaveLength(3)
+  })
+
+  it('narrows the page by status, says when none match, and clears the filters', async () => {
+    setUser()
+    getSubmissionHistory.mockResolvedValue(pageOf([submission, queuedSubmission]))
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Dasar Algoritma' })
+
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'QUEUED' } })
+    expect(entries()).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'Struktur Data' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Dasar Algoritma' })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'CANCELLED' } })
+    expect(screen.getByText('Tidak ada submission yang cocok dengan filter ini.')).toBeInTheDocument()
+    expect(screen.queryByText('Belum ada submission')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hapus filter' }))
+    expect(entries()).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Hapus filter' })).not.toBeInTheDocument()
+  })
+
+  it('says the status filter only covers the page when there is another page', async () => {
+    setUser()
+    getSubmissionHistory.mockResolvedValue({ ...pageOf([submission]), hasNextPage: true })
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Dasar Algoritma' })
+    expect(screen.queryByText('Filter status hanya menyaring halaman ini.')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'COMPLETED' } })
+
+    expect(screen.getByText('Filter status hanya menyaring halaman ini.')).toBeInTheDocument()
   })
 })

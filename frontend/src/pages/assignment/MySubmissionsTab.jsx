@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { cancelSubmission, getSubmissionHistory } from '../../api/submissionHistory.js'
 import { languageLabel } from '../../api/languages.js'
 import { getSubmissionReport } from '../../api/submissionReport.js'
 import { subscribeToSubmissionStatus } from '../../api/submissionStatus.js'
+import CancelSubmissionDialog from '../../components/CancelSubmissionDialog.jsx'
 import ScoreMeter from '../../components/ScoreMeter.jsx'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import SubmissionReport from '../../components/SubmissionReport.jsx'
@@ -36,6 +37,9 @@ function MySubmissionsTab() {
   const [openReport, setOpenReport] = useState(null)
   const [reports, setReports] = useState({})
   const [live, setLive] = useState(null)
+  const [confirmingId, setConfirmingId] = useState(null)
+  const [isCancelling, setIsCancelling] = useState(false)
+  const cancelTrigger = useRef(null)
   const reload = useCallback(() => setReloadCount((count) => count + 1), [])
 
   useEffect(() => {
@@ -93,12 +97,16 @@ function MySubmissionsTab() {
 
   async function handleCancel(submissionId) {
     setActionMessage(null)
+    setIsCancelling(true)
     try {
       await cancelSubmission(submissionId)
       setActionMessage({ type: 'success', text: 'Submission dibatalkan.' })
       reload()
     } catch (error) {
       setActionMessage({ type: 'failure', text: error.message })
+    } finally {
+      setIsCancelling(false)
+      setConfirmingId(null)
     }
   }
 
@@ -235,7 +243,11 @@ function MySubmissionsTab() {
                           {currentStatus(submission) === 'QUEUED' && (
                             <button
                               className="font-medium text-danger hover:underline"
-                              onClick={() => handleCancel(submission.id)}
+                              onClick={(event) => {
+                                setActionMessage(null)
+                                cancelTrigger.current = event.currentTarget
+                                setConfirmingId(submission.id)
+                              }}
                               type="button"
                             >
                               Batalkan
@@ -287,6 +299,15 @@ function MySubmissionsTab() {
             Berikutnya
           </button>
         </nav>
+      )}
+      {confirmingId && (
+        <CancelSubmissionDialog
+          assignmentTitle={assignment.title}
+          isCancelling={isCancelling}
+          onCancel={() => handleCancel(confirmingId)}
+          onDismiss={() => setConfirmingId(null)}
+          returnFocusRef={cancelTrigger}
+        />
       )}
     </section>
   )
