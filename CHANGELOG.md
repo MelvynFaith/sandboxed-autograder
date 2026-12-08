@@ -313,3 +313,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   used to sit above the list and show errors far from it). "Keluarkan" asks first, naming the student and the
   Course and saying that submissions stay saved (it removed the student at once). Loading shows placeholders,
   and having no Course offers to create one.
+- Frontend (interface redesign, authentication and profile): the sign-in and register pages are split from
+  1024 px, the form on one side and a sample grading result (the test strip and a verdict list, made-up data
+  drawn with the real components) on the other; on a phone it is one column. After registering, the sign-in
+  page says the account was created; after signing in the user lands on the screen they were sent away from
+  (an expired session, a link to a screen behind the sign-in), never on another address and never after
+  signing out on purpose. After a password change the sign-in page says to use the new password. The words
+  are the same everywhere (Masuk, Daftar, Keluar, Kata sandi). The profile has three sections: Akun (facts and
+  the name), Tampilan (theme), and Keamanan (password change with a field to repeat the new password).
