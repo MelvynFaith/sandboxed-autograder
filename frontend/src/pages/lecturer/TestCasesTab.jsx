@@ -11,6 +11,7 @@ import {
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
+import { Table, TBody, Td, TFoot, Th, THead, Tr } from '../../components/ui/Table.jsx'
 import { testCaseDeleteConsequence } from './deleteTexts.js'
 import { useFeedback } from './useFeedback.js'
 
@@ -264,39 +265,39 @@ function TestCasesTab() {
           </EmptyState>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-            <table className="w-full border-collapse text-left text-sm">
+            <Table className="w-full border-collapse text-left text-sm">
               <caption className="sr-only">Test case soal ini</caption>
-              <thead>
-                <tr className="border-b border-line-strong">
-                  <th className={tableCell} scope="col">ID</th>
-                  <th className={`${tableCell} text-right`} scope="col">Bobot</th>
-                  <th className={tableCell} scope="col">Input</th>
-                  <th className={tableCell} scope="col">Keluaran</th>
-                  <th className={tableCell} scope="col">Mode pencocokan</th>
-                  <th className={tableCell} scope="col">Visibilitas</th>
-                  <th className={tableCell} scope="col">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
+              <THead>
+                <Tr className="border-b border-line-strong">
+                  <Th className={tableCell}>ID</Th>
+                  <Th className={`${tableCell} text-right`}>Bobot</Th>
+                  <Th className={tableCell}>Input</Th>
+                  <Th className={tableCell}>Keluaran</Th>
+                  <Th className={tableCell}>Mode pencocokan</Th>
+                  <Th className={tableCell}>Visibilitas</Th>
+                  <Th className={tableCell}>Aksi</Th>
+                </Tr>
+              </THead>
+              <TBody className="divide-y divide-line">
                 {testCases.map((testCase) => (
-                  <tr
+                  <Tr
                     className={editingTestCaseId === testCase.id ? 'bg-accent-tint' : undefined}
                     key={testCase.id}
                   >
-                    <th className={`${tableCell} font-mono font-medium`} scope="row">
+                    <Th className={`${tableCell} font-mono font-medium`} scope="row">
                       {testCase.externalId}
-                    </th>
-                    <td className={`${tableCell} text-right tabular-nums`}>{testCase.weight}</td>
-                    <td className={`${tableCell} max-w-48 truncate font-mono text-xs`} title={testCase.input}>
+                    </Th>
+                    <Td className={`${tableCell} tabular-nums sm:text-right`} label="Bobot">{testCase.weight}</Td>
+                    <Td className={`${tableCell} max-w-48 truncate font-mono text-xs`} label="Input" title={testCase.input}>
                       {preview(testCase.input) || <span className="text-muted">kosong</span>}
-                    </td>
-                    <td className={`${tableCell} max-w-48 truncate font-mono text-xs`} title={testCase.expectedOutput}>
+                    </Td>
+                    <Td className={`${tableCell} max-w-48 truncate font-mono text-xs`} label="Keluaran" title={testCase.expectedOutput}>
                       {preview(testCase.expectedOutput) || <span className="text-muted">kosong</span>}
-                    </td>
-                    <td className={tableCell} title={testCase.matchMode}>
+                    </Td>
+                    <Td className={tableCell} label="Mode pencocokan" title={testCase.matchMode}>
                       {matchModeLabels[testCase.matchMode] ?? testCase.matchMode}
-                    </td>
-                    <td className={tableCell}>
+                    </Td>
+                    <Td className={tableCell} label="Visibilitas">
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
                           testCase.hidden ? 'bg-inset text-muted' : 'bg-accent-tint text-link'
@@ -304,8 +305,8 @@ function TestCasesTab() {
                       >
                         {testCase.hidden ? 'Tersembunyi' : 'Terlihat'}
                       </span>
-                    </td>
-                    <td className={tableCell}>
+                    </Td>
+                    <Td className={tableCell}>
                       <div className="flex gap-2">
                         <button
                           aria-label={`Ubah ${testCase.externalId}`}
@@ -324,20 +325,20 @@ function TestCasesTab() {
                           Hapus
                         </button>
                       </div>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-line-strong">
-                  <th className={tableCell} scope="row">Total bobot</th>
-                  <td className={`${tableCell} text-right font-semibold tabular-nums`}>
+              </TBody>
+              <TFoot>
+                <Tr className="border-t border-line-strong">
+                  <Th className={tableCell} scope="row">Total bobot</Th>
+                  <Td className={`${tableCell} font-semibold tabular-nums sm:text-right`} label="Bobot">
                     {totalWeight}
-                  </td>
-                  <td className={tableCell} colSpan="5" />
-                </tr>
-              </tfoot>
-            </table>
+                  </Td>
+                  <Td className={tableCell} colSpan="5" />
+                </Tr>
+              </TFoot>
+            </Table>
           </div>
         )}
         <p className="rounded-md border border-line bg-inset px-4 py-3 text-sm text-muted">

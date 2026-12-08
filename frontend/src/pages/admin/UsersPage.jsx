@@ -5,6 +5,7 @@ import ResetPasswordDialog from '../../components/ResetPasswordDialog.jsx'
 import { Button } from '../../components/ui/Button.jsx'
 import EmptyState from '../../components/ui/EmptyState.jsx'
 import { Skeleton } from '../../components/ui/Skeleton.jsx'
+import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/Table.jsx'
 import { useAuth } from '../../context/useAuth.js'
 import ChangeRoleDialog from './ChangeRoleDialog.jsx'
 import { fieldClass, PAGE_SIZE, roleLabels } from './constants.js'
@@ -153,21 +154,22 @@ function UsersPage() {
         </EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-inset">
-              <tr>
-                <th className="p-3" scope="col">Nama</th>
-                <th className="p-3" scope="col">Email</th>
-                <th className="p-3" scope="col">Peran</th>
-                <th className="p-3" scope="col">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="min-w-full text-left text-sm">
+            <caption className="sr-only">Akun pengguna</caption>
+            <THead className="bg-inset">
+              <Tr>
+                <Th className="p-3">Nama</Th>
+                <Th className="p-3">Email</Th>
+                <Th className="p-3">Peran</Th>
+                <Th className="p-3">Aksi</Th>
+              </Tr>
+            </THead>
+            <TBody>
               {data.items.map((user) => {
                 const isMe = String(me?.id) === user.id
                 return (
-                  <tr className="border-t border-line" key={user.id}>
-                    <td className="p-3">
+                  <Tr className="border-t border-line" key={user.id}>
+                    <Td className="p-3" label="Nama">
                       {user.name}
                       {user.mustChangePassword && (
                         <span className={`${badge} bg-attention-tint text-attention`}>
@@ -177,9 +179,9 @@ function UsersPage() {
                       {user.disabled && (
                         <span className={`${badge} bg-danger-tint text-danger`}>Dinonaktifkan</span>
                       )}
-                    </td>
-                    <td className="p-3">{user.email}</td>
-                    <td className="p-3">
+                    </Td>
+                    <Td className="p-3" label="Email">{user.email}</Td>
+                    <Td className="p-3" label="Peran">
                       <select
                         aria-label={`Ubah peran ${user.name}`}
                         className={fieldClass}
@@ -194,8 +196,8 @@ function UsersPage() {
                           <option key={value} value={value}>{label}</option>
                         ))}
                       </select>
-                    </td>
-                    <td className="p-3">
+                    </Td>
+                    <Td className="p-3">
                       <div className="flex flex-wrap gap-2">
                         <Button
                           aria-label={`Reset kata sandi ${user.name}`}
@@ -227,12 +229,12 @@ function UsersPage() {
                           </Button>
                         )}
                       </div>
-                    </td>
-                  </tr>
+                    </Td>
+                  </Tr>
                 )
               })}
-            </tbody>
-          </table>
+            </TBody>
+          </Table>
         </div>
       )}
       {changingRole && (

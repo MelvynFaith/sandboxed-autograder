@@ -81,6 +81,20 @@ describe('getQuestions', () => {
     ])
   })
 
+  it('reads the test case figures a manager is given, and none when they are not all there', async () => {
+    const withFigures = { ...questionPayload, test_case_count: 3, hidden_test_case_count: 1, max_score: 12 }
+    const partial = { ...questionPayload, id: 9, position: 2, test_case_count: 3, max_score: 12 }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ items: [withFigures, partial], page: 1, page_size: 50, has_next: false }),
+    }))
+
+    const [first, second] = await getQuestions('4')
+
+    expect(first.figures).toEqual({ count: 3, hidden: 1, maxScore: 12 })
+    expect(second.figures).toBeUndefined()
+  })
+
   it('rejects a page that does not match the request', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,

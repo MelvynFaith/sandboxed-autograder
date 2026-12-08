@@ -281,6 +281,7 @@
 @media (max-width: 639px) {
   .reflow,
   .reflow tbody,
+  .reflow tfoot,
   .reflow tr,
   .reflow td,
   .reflow th {
@@ -304,6 +305,10 @@
     position: static;
     padding: 0.25rem 0;
     text-align: left;
+  }
+
+  .reflow td:empty {
+    display: none;
   }
 
   .reflow td::before {

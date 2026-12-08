@@ -16,6 +16,7 @@ import FocusTrapDialog from '../components/FocusTrapDialog.jsx'
 import ScoreMeter from '../components/ScoreMeter.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import { Skeleton } from '../components/ui/Skeleton.jsx'
+import { Table, TBody, Td, Th, THead, Tr } from '../components/ui/Table.jsx'
 import { cx } from '../components/ui/cx.js'
 
 const regradableStatuses = new Set(['COMPLETED', 'FAILED'])
@@ -462,35 +463,35 @@ function RecapPage() {
       )}
       {recap && visibleRows.length > 0 && (
         <div className="mt-3 overflow-auto rounded-lg border border-line bg-surface sm:max-h-[70vh]">
-          <table className="reflow w-full border-collapse text-left text-sm" role="table">
+          <Table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">
               Nilai terbaik setiap mahasiswa per soal dan nilai totalnya
             </caption>
-            <thead role="rowgroup">
-              <tr className="border-b border-line-strong" role="row">
-                <th className={cx(headCell, 'left-0 z-20')} role="columnheader" scope="col">Mahasiswa</th>
-                <th className={cx(headCell, 'text-right')} role="columnheader" scope="col">Jumlah submission</th>
-                <th className={headCell} role="columnheader" scope="col">Nilai total</th>
-                <th className={headCell} role="columnheader" scope="col">Submission terakhir</th>
+            <THead>
+              <Tr className="border-b border-line-strong">
+                <Th className={cx(headCell, 'left-0 z-20')}>Mahasiswa</Th>
+                <Th className={cx(headCell, 'text-right')}>Jumlah submission</Th>
+                <Th className={headCell}>Nilai total</Th>
+                <Th className={headCell}>Submission terakhir</Th>
                 {questions.map((column) => (
-                  <th className={headCell} key={column.id} role="columnheader" scope="col">
+                  <Th className={headCell} key={column.id}>
                     Soal {column.position}: {column.title}
-                  </th>
+                  </Th>
                 ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line" role="rowgroup">
+              </Tr>
+            </THead>
+            <TBody className="divide-y divide-line">
               {visibleRows.map((row) => {
                 return (
-                  <tr className="align-top" key={row.userId} role="row">
-                    <th className="sticky left-0 z-10 bg-surface px-4 py-3 font-normal" role="rowheader" scope="row">
+                  <Tr className="align-top" key={row.userId}>
+                    <Th className="sticky left-0 z-10 bg-surface px-4 py-3 font-normal" scope="row">
                       <span className="block font-medium">{row.name}</span>
                       <span className="block text-muted">{row.email}</span>
-                    </th>
-                    <td className="px-4 py-3 tabular-nums sm:text-right" data-label="Jumlah submission" role="cell">
+                    </Th>
+                    <Td className="px-4 py-3 tabular-nums sm:text-right" label="Jumlah submission">
                       {row.submissionCount}
-                    </td>
-                    <td className="px-4 py-3" data-label="Nilai total" role="cell">
+                    </Td>
+                    <Td className="px-4 py-3" label="Nilai total">
                       {!graded ? (
                         <span className="text-muted">Tidak dinilai</span>
                       ) : row.totalScore === null ? (
@@ -501,16 +502,15 @@ function RecapPage() {
                           <ScoreMeter max={row.maxScore} total={row.totalScore} />
                         </span>
                       )}
-                    </td>
-                    <td className="px-4 py-3" data-label="Submission terakhir" role="cell">
+                    </Td>
+                    <Td className="px-4 py-3" label="Submission terakhir">
                       <LatestSubmission graded={graded} submission={row.latestSubmission} />
-                    </td>
+                    </Td>
                     {questions.map((column) => (
-                      <td
+                      <Td
                         className="px-4 py-3"
-                        data-label={`Soal ${column.position}: ${column.title}`}
                         key={column.id}
-                        role="cell"
+                        label={`Soal ${column.position}: ${column.title}`}
                       >
                         <QuestionCell
                           busyRegradeId={busyRegradeId}
@@ -519,13 +519,13 @@ function RecapPage() {
                           onRegrade={regradeOne}
                           submission={bestOf(row, column.id)}
                         />
-                      </td>
+                      </Td>
                     ))}
-                  </tr>
+                  </Tr>
                 )
               })}
-            </tbody>
-          </table>
+            </TBody>
+          </Table>
         </div>
       )}
       {recap && (page > 1 || recap.hasNextPage) && (

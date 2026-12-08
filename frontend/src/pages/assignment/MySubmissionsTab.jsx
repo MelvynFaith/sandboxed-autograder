@@ -8,6 +8,7 @@ import CancelSubmissionDialog from '../../components/CancelSubmissionDialog.jsx'
 import ScoreMeter from '../../components/ScoreMeter.jsx'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import SubmissionReport from '../../components/SubmissionReport.jsx'
+import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/Table.jsx'
 import { dateFormatter, formatScore } from '../../components/format.js'
 import {
   submissionStatusLabels,
@@ -163,60 +164,48 @@ function MySubmissionsTab() {
       {result?.items.length > 0 && (
         // A narrow screen scrolls the table, never the page (NFR-11).
         <div className="overflow-x-auto">
-          <table className="reflow w-full border-collapse text-left text-sm" role="table">
+          <Table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">Submission saya untuk {assignment.title}</caption>
-            <thead role="rowgroup">
-              <tr className="border-b border-line-strong text-muted" role="row">
-                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
-                  Waktu (WIB)
-                </th>
-                {showQuestion && (
-                  <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
-                    Soal
-                  </th>
-                )}
-                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
-                  Bahasa
-                </th>
-                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
-                  Status
-                </th>
-                <th className="py-2 pr-3 font-medium" role="columnheader" scope="col">
-                  Skor
-                </th>
-                <th className="py-2 font-medium" role="columnheader" scope="col">
+            <THead>
+              <Tr className="border-b border-line-strong text-muted">
+                <Th className="py-2 pr-3 font-medium">Waktu (WIB)</Th>
+                {showQuestion && <Th className="py-2 pr-3 font-medium">Soal</Th>}
+                <Th className="py-2 pr-3 font-medium">Bahasa</Th>
+                <Th className="py-2 pr-3 font-medium">Status</Th>
+                <Th className="py-2 pr-3 font-medium">Skor</Th>
+                <Th className="py-2 font-medium">
                   <span className="sr-only">Aksi</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
+                </Th>
+              </Tr>
+            </THead>
+            <TBody>
               {result.items.map((submission) => {
                 const report = reports[submission.id]
                 const isOpen = openReport === submission.id
                 return (
                   <Fragment key={submission.id}>
-                    <tr className="border-b border-line align-middle" role="row">
-                      <td className="py-3 pr-3" data-label="Waktu (WIB)" role="cell">
+                    <Tr className="border-b border-line align-middle">
+                      <Td className="py-3 pr-3" label="Waktu (WIB)">
                         <time dateTime={submission.submittedAt}>
                           {dateFormatter.format(new Date(submission.submittedAt))}
                         </time>
-                      </td>
+                      </Td>
                       {showQuestion && (
-                        <td className="py-3 pr-3" data-label="Soal" role="cell">
+                        <Td className="py-3 pr-3" label="Soal">
                           {submission.questionPosition === null
                             ? '-'
                             : `Soal ${submission.questionPosition}: ${submission.questionTitle}`}
-                        </td>
+                        </Td>
                       )}
-                      <td className="py-3 pr-3" data-label="Bahasa" role="cell">{languageLabel(submission.language)}</td>
-                      <td className="py-3 pr-3" data-label="Status" role="cell">{statusCell(submission)}</td>
-                      <td className="py-3 pr-3 font-medium tabular-nums" data-label="Skor" role="cell">
+                      <Td className="py-3 pr-3" label="Bahasa">{languageLabel(submission.language)}</Td>
+                      <Td className="py-3 pr-3" label="Status">{statusCell(submission)}</Td>
+                      <Td className="py-3 pr-3 font-medium tabular-nums" label="Skor">
                         <span className="inline-flex items-center gap-3">
                           {formatScore(submission.totalScore, submission.maxScore)}
                           <ScoreMeter max={submission.maxScore} total={submission.totalScore} />
                         </span>
-                      </td>
-                      <td className="py-3" role="cell">
+                      </Td>
+                      <Td className="py-3">
                         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 leading-6">
                           {submission.status === 'COMPLETED' && (
                             <button
@@ -249,11 +238,11 @@ function MySubmissionsTab() {
                             </button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </Td>
+                    </Tr>
                     {isOpen && (
-                      <tr className="border-b border-line" role="row">
-                        <td colSpan={showQuestion ? 6 : 5} id={`report-${submission.id}`} role="cell">
+                      <Tr className="border-b border-line">
+                        <Td colSpan={showQuestion ? 6 : 5} id={`report-${submission.id}`}>
                           {report?.loading && <p className="py-3 text-muted">Memuat laporan...</p>}
                           {report?.error && (
                             <p className="py-3 text-danger" role="alert">
@@ -261,14 +250,14 @@ function MySubmissionsTab() {
                             </p>
                           )}
                           {report?.report && <SubmissionReport report={report.report} />}
-                        </td>
-                      </tr>
+                        </Td>
+                      </Tr>
                     )}
                   </Fragment>
                 )
               })}
-            </tbody>
-          </table>
+            </TBody>
+          </Table>
         </div>
       )}
       {result && (page > 1 || result.hasNextPage) && (
