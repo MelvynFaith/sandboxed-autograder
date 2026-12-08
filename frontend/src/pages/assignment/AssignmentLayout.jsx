@@ -1,19 +1,26 @@
 import { Suspense, useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useParams } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { getAssignment } from '../../api/assignments.js'
 import { getQuestions } from '../../api/questions.js'
 import DeadlineTime from '../../components/DeadlineTime.jsx'
 import KindBadge from '../../components/KindBadge.jsx'
 import { dateFormatter } from '../../components/submissionLabels.js'
+import { useMediaQuery, WIDE } from '../../hooks/useMediaQuery.js'
 import { submissionWindow, useNow, windowLabels, windowStyles } from './assignmentInfo.js'
 
-const tabs = [
+// One screen at a time on a narrow window; on a wide one the problem and the editor share the workspace,
+// so "Soal" and "Kirim kode" are one tab and both addresses keep it active.
+const narrowTabs = [
   { to: '.', label: 'Soal', end: true },
   { to: 'submit', label: 'Kirim kode' },
   { to: 'submissions', label: 'Submission saya' },
 ]
+const wideTabs = [
+  { to: '.', label: 'Ruang kerja', workspace: true },
+  { to: 'submissions', label: 'Submission saya' },
+]
 
-function tabClass({ isActive }) {
+function tabClass(isActive) {
   return `-mb-px inline-flex min-h-11 items-center border-b-2 px-3 font-medium ${
     isActive
       ? 'border-accent font-semibold text-ink'
@@ -27,6 +34,9 @@ function tabClass({ isActive }) {
 function AssignmentLayout() {
   const { assignmentId } = useParams()
   const now = useNow()
+  const wide = useMediaQuery(WIDE)
+  const { pathname } = useLocation()
+  const tabs = wide ? wideTabs : narrowTabs
   // The loaded data carries the id it belongs to, so a change of id shows the loading state
   // without resetting anything inside the effect.
   const [loaded, setLoaded] = useState({ id: null })
@@ -52,7 +62,7 @@ function AssignmentLayout() {
   const windowState = assignment ? submissionWindow(assignment, now) : null
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <nav aria-label="Breadcrumb" className="text-sm">
         <ol className="flex flex-wrap items-center gap-2 text-muted">
           <li>
@@ -105,11 +115,28 @@ function AssignmentLayout() {
             aria-label="Bagian assignment"
             className="mt-6 flex flex-wrap gap-1 border-b border-line"
           >
-            {tabs.map((tab) => (
-              <NavLink className={tabClass} end={tab.end} key={tab.label} to={tab.to}>
-                {tab.label}
-              </NavLink>
-            ))}
+            {tabs.map((tab) =>
+              tab.workspace ? (
+                // Active on both the problem and the submit address, which NavLink cannot express.
+                <Link
+                  aria-current={pathname.endsWith('/submissions') ? undefined : 'page'}
+                  className={tabClass(!pathname.endsWith('/submissions'))}
+                  key={tab.label}
+                  to={tab.to}
+                >
+                  {tab.label}
+                </Link>
+              ) : (
+                <NavLink
+                  className={({ isActive }) => tabClass(isActive)}
+                  end={tab.end}
+                  key={tab.label}
+                  to={tab.to}
+                >
+                  {tab.label}
+                </NavLink>
+              ),
+            )}
           </nav>
           <Suspense fallback={<p className="mt-6 text-muted">Memuat...</p>}>
             <Outlet context={{ assignment, questions, windowState }} />
