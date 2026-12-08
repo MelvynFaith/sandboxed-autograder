@@ -115,7 +115,7 @@ describe('lecturer assignment layout', () => {
       'href',
       '/lecturer/assignments/7?courseId=3',
     )
-    expect(within(row).getByRole('link', { name: 'Rekap nilai Deret Fibonacci' })).toHaveAttribute(
+    expect(within(row).getByRole('link', { name: 'Rekap nilai & CSV Deret Fibonacci' })).toHaveAttribute(
       'href',
       '/lecturer/assignments/7/recap?courseId=3',
     )

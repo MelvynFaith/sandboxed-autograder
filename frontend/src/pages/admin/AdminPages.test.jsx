@@ -268,6 +268,8 @@ describe('AdminPage', () => {
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'Audit log keamanan dan administrasi' })).toBeInTheDocument()
+    // The table scrolls sideways when a detail is long: the scroller must be reachable with the keyboard.
+    expect(await screen.findByRole('region', { name: 'Catatan audit' })).toHaveAttribute('tabindex', '0')
     const rows = within(await screen.findByRole('table')).getAllByRole('row')
     expect(within(rows[1]).getByText('Pelanggaran sandbox')).toBeInTheDocument()
     expect(within(rows[1]).getByText('SANDBOX_VIOLATION')).toBeInTheDocument()
