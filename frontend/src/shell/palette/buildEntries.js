@@ -2,6 +2,7 @@ import {
   AssignmentIcon,
   CourseIcon,
   ManageIcon,
+  AdminIcon,
   PlusIcon,
   ProfileIcon,
   LogoutIcon,
@@ -17,12 +18,13 @@ export const groups = [
   { id: 'page', label: 'Halaman' },
   { id: 'assignment', label: 'Assignment' },
   { id: 'course', label: 'Course' },
+  { id: 'user', label: 'Pengguna' },
   { id: 'recap', label: 'Rekap nilai' },
   { id: 'action', label: 'Pengaturan' },
 ]
 
 // How many of a group show: a short list while nothing is typed, a longer one once something is.
-const idleLimit = { page: 8, assignment: 4, course: 4, recap: 0, action: 5 }
+const idleLimit = { page: 12, assignment: 4, course: 4, user: 0, recap: 0, action: 5 }
 const typedLimit = 8
 
 const themeLabels = { system: 'Ikuti sistem', light: 'Terang', dark: 'Gelap' }
@@ -36,6 +38,15 @@ const wibDate = new Intl.DateTimeFormat('id-ID', {
 function deadlineHint(assignment) {
   return assignment.deadlineAt ? `Tenggat ${wibDate.format(new Date(assignment.deadlineAt))}` : 'Tanpa deadline'
 }
+
+// The screens of the administration, which the side menu reaches through one item ("Administrasi").
+const adminPages = [
+  { to: '/admin/users', label: 'Pengguna', keywords: 'akun peran role nonaktif reset kata sandi' },
+  { to: '/admin/import', label: 'Impor akun', keywords: 'csv massal akun baru' },
+  { to: '/admin/queue', label: 'Antrian dan worker', keywords: 'queue penilaian status' },
+  { to: '/admin/limits', label: 'Batas laju', keywords: 'rate limit pengiriman' },
+  { to: '/admin/audit', label: 'Audit log', keywords: 'jejak kejadian keamanan' },
+]
 
 function pageEntries(role) {
   const pages = roleMenus[role].map(({ label, to, icon }) => ({
@@ -54,6 +65,11 @@ function pageEntries(role) {
       to: '/lecturer/assignments/new',
       icon: PlusIcon,
     })
+  }
+  if (role === 'admin') {
+    for (const page of adminPages) {
+      pages.push({ id: `page:${page.to}`, group: 'page', ...page, hint: 'Administrasi', icon: AdminIcon })
+    }
   }
   pages.push({ id: 'page:/profile', group: 'page', label: 'Profil', keywords: 'akun nama kata sandi password', to: '/profile', icon: ProfileIcon })
   return pages
@@ -102,6 +118,20 @@ function courseEntries(courses) {
   }))
 }
 
+// Accounts the server found for the typed words (administrators only): each opens the user list
+// filtered to that account.
+function userEntries(users) {
+  return users.map((user) => ({
+    id: `user:${user.id}`,
+    group: 'user',
+    label: user.name,
+    hint: user.email,
+    keywords: user.role,
+    to: `/admin/users?q=${encodeURIComponent(user.email)}`,
+    icon: ProfileIcon,
+  }))
+}
+
 function settingEntries(onSignOut) {
   return [
     ...THEMES.map((theme) => ({
@@ -125,12 +155,13 @@ function settingEntries(onSignOut) {
 
 // Everything the palette can offer this user right now, in the order of `groups`. `data` holds what
 // the API gave for the signed-in role: a student gets their assignments; staff also the Courses.
-export function buildEntries({ role, data, onSignOut }) {
+export function buildEntries({ role, data, users = [], onSignOut }) {
   const courseById = new Map(data.courses.map((course) => [course.id, course]))
   return [
     ...pageEntries(role),
     ...assignmentEntries(role, data.assignments, courseById),
     ...(role === 'mahasiswa' ? [] : courseEntries(data.courses)),
+    ...(role === 'admin' ? userEntries(users) : []),
     ...settingEntries(onSignOut),
   ]
 }

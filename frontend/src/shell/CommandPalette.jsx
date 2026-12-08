@@ -12,6 +12,38 @@ const notes = {
   error: 'Assignment dan Course tidak bisa dimuat. Halaman dan pengaturan tetap bisa dicari.',
 }
 
+const USER_SEARCH_DELAY_MS = 250
+const USER_SEARCH_MIN = 2
+
+// The accounts that match what an administrator types, asked of the server after a short pause (the
+// user list is paged and can be long, so it is searched there, not in the browser). The answer is kept
+// with the words it was for, so an old answer is never shown for new words.
+function useUserHits(role, query) {
+  const [found, setFound] = useState({ words: '', items: [] })
+  const words = query.trim()
+  const active = role === 'admin' && words.length >= USER_SEARCH_MIN
+
+  useEffect(() => {
+    if (!active) {
+      return undefined
+    }
+    let isCurrent = true
+    const timer = window.setTimeout(() => {
+      // Loaded on demand: only an administrator ever needs the admin API in the browser.
+      import('../api/admin.js')
+        .then(({ getAdminUsers }) => getAdminUsers(1, 6, { q: words }))
+        .then((page) => isCurrent && setFound({ words, items: page.items }))
+        .catch(() => isCurrent && setFound({ words, items: [] }))
+    }, USER_SEARCH_DELAY_MS)
+    return () => {
+      isCurrent = false
+      window.clearTimeout(timer)
+    }
+  }, [active, words])
+
+  return active && found.words === words ? found.items : []
+}
+
 function Kbd({ children }) {
   return (
     <kbd className="rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted">
@@ -31,7 +63,8 @@ function CommandPalette({ role, data, status, onClose, onSignOut }) {
   const [activeIndex, setActiveIndex] = useState(0)
   const activeRef = useRef(null)
 
-  const entries = useMemo(() => buildEntries({ role, data, onSignOut }), [role, data, onSignOut])
+  const users = useUserHits(role, query)
+  const entries = useMemo(() => buildEntries({ role, data, users, onSignOut }), [role, data, users, onSignOut])
   const groups = useMemo(() => visibleGroups(entries, query), [entries, query])
   const flat = useMemo(() => groups.flatMap((group) => group.entries), [groups])
   const active = flat[Math.min(activeIndex, flat.length - 1)]

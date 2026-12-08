@@ -93,7 +93,7 @@ function ProtectedLayout() {
           type="button"
         >
           <SearchIcon />
-          <span className="flex-1 text-left">Cari</span>
+          <span className="flex-1 text-left">Cari cepat</span>
           <kbd aria-hidden="true" className="font-mono text-[0.6875rem]">{shortcutLabel}</kbd>
         </button>
         <SidebarBody label="Navigasi utama" onLogout={handleLogout} user={user} />
@@ -102,7 +102,7 @@ function ProtectedLayout() {
       <header className="bar-float sticky top-0 z-10 flex h-12 items-center justify-between border-b border-line px-4 lg:hidden">
         <Brand />
         <div className="flex items-center">
-          <IconButton label="Cari" onClick={openPalette}>
+          <IconButton label="Cari cepat" onClick={openPalette}>
             <SearchIcon size={20} />
           </IconButton>
           <IconButton

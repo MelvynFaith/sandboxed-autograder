@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.jsx'
 
 const users = {
+  admin: { id: 'u3', nama: 'Admin Demo', email: 'admin@example.test', role: 'admin' },
   mahasiswa: { id: 'u1', nama: 'Mahasiswa Demo', email: 'm@example.test', role: 'mahasiswa' },
   dosen: { id: 'u2', nama: 'Dosen Demo', email: 'd@example.test', role: 'dosen' },
 }
@@ -168,6 +169,45 @@ describe('command palette', () => {
     fireEvent.keyDown(box(again), { key: 'Enter' })
     await waitFor(() => expect(window.location.pathname).toBe('/login'))
     expect(localStorage.getItem('token')).toBeNull()
+  })
+
+  it('offers an administrator the screens of the administration and finds an account', async () => {
+    signIn('admin', '/admin/users')
+    render(<App />)
+    const dialog = await openWithShortcut()
+
+    const pages = within(within(dialog).getByRole('group', { name: 'Halaman' })).getAllByRole('option')
+    expect(pages.map((page) => page.textContent)).toEqual(
+      expect.arrayContaining(['PenggunaAdministrasi', 'Audit logAdministrasi', 'Antrian dan workerAdministrasi']),
+    )
+
+    fireEvent.change(box(dialog), { target: { value: 'dosen' } })
+    const account = await within(dialog).findByRole('option', { name: /Dosen Demo/ })
+    fireEvent.click(account)
+
+    await waitFor(() => expect(window.location.search).toBe('?q=dosen%40example.test'))
+    expect(window.location.pathname).toBe('/admin/users')
+    // The user list opens already filtered to that account.
+    expect(await screen.findByRole('searchbox', { name: 'Cari pengguna' })).toHaveValue('dosen@example.test')
+    expect(await screen.findByText('Dosen Demo', { selector: 'td *, td' })).toBeInTheDocument()
+  })
+
+  it('does not ask for accounts for anyone but an administrator, nor for a single letter', async () => {
+    signIn('dosen', '/lecturer/assignments')
+    render(<App />)
+    const dialog = await openWithShortcut()
+    fireEvent.change(box(dialog), { target: { value: 'dosen' } })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(within(dialog).queryByRole('group', { name: 'Pengguna' })).not.toBeInTheDocument()
+    cleanup()
+
+    localStorage.clear()
+    signIn('admin', '/admin/users')
+    render(<App />)
+    const adminDialog = await openWithShortcut()
+    fireEvent.change(box(adminDialog), { target: { value: 'd' } })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(within(adminDialog).queryByRole('group', { name: 'Pengguna' })).not.toBeInTheDocument()
   })
 
   it('leaves another open dialog alone', async () => {
