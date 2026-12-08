@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.jsx'
 
@@ -29,6 +29,12 @@ function jsonResponse(status, payload) {
   }
 }
 
+// The create form is a dialog: opens it and returns its first field.
+async function openCreateDialog() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Course baru' }))
+  return screen.findByLabelText('Nama')
+}
+
 beforeEach(() => {
   localStorage.clear()
   window.history.pushState({}, '', '/courses')
@@ -47,7 +53,7 @@ describe('Course management and student assignment routes', () => {
     setUser('dosen')
     render(<App />)
 
-    const nameField = await screen.findByLabelText('Nama')
+    const nameField = await openCreateDialog()
     expect(screen.queryByLabelText('Email dosen pengampu')).not.toBeInTheDocument()
     fireEvent.change(nameField, { target: { value: 'Basis Data' } })
     fireEvent.change(screen.getByLabelText('Kode'), { target: { value: 'CS220' } })
@@ -62,7 +68,8 @@ describe('Course management and student assignment routes', () => {
     setUser('admin')
     render(<App />)
 
-    const lecturerEmail = await screen.findByLabelText('Email dosen pengampu')
+    await openCreateDialog()
+    const lecturerEmail = screen.getByLabelText('Email dosen pengampu')
     expect(lecturerEmail).toBeRequired()
     fireEvent.change(screen.getByLabelText('Nama'), { target: { value: 'Basis Data' } })
     fireEvent.change(screen.getByLabelText('Kode'), { target: { value: 'CS220' } })
@@ -99,7 +106,7 @@ describe('Course management and student assignment routes', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(<App />)
 
-    fireEvent.change(await screen.findByLabelText('Nama'), { target: { value: 'Basis Data' } })
+    fireEvent.change(await openCreateDialog(), { target: { value: 'Basis Data' } })
     fireEvent.change(screen.getByLabelText('Kode'), { target: { value: 'CS220' } })
     fireEvent.change(screen.getByLabelText('Term'), { target: { value: '2026' } })
     fireEvent.change(screen.getByLabelText('Email dosen pengampu'), {
@@ -134,10 +141,66 @@ describe('Course management and student assignment routes', () => {
       'Mahasiswa berhasil ditambahkan ke Course.',
     )
     expect(screen.getByText('mahasiswa@example.test')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Keluarkan mahasiswa' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Keluarkan/ }))
+    const confirmation = screen.getByRole('dialog', { name: /^Konfirmasi mengeluarkan/ })
+    expect(confirmation).toHaveTextContent('Submission yang sudah dikirim tetap tersimpan.')
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Ya, keluarkan' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Enrollment berhasil dihapus.')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByText('Belum ada mahasiswa yang terdaftar pada Course ini.')).toBeInTheDocument()
+  })
+
+  it('keeps the student when the removal is dismissed', async () => {
+    setUser('dosen')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /CS102 — Struktur Data/ }))
+    fireEvent.change(screen.getByLabelText('Email mahasiswa'), {
+      target: { value: 'mahasiswa@example.test' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah enrollment' }))
+    await screen.findByText('mahasiswa@example.test')
+
+    fireEvent.click(screen.getByRole('button', { name: /^Keluarkan/ }))
+    const confirmation = screen.getByRole('dialog', { name: /^Konfirmasi mengeluarkan/ })
+    expect(within(confirmation).getByRole('button', { name: 'Tidak' })).toHaveFocus()
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Tidak' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('mahasiswa@example.test')).toBeInTheDocument()
+  })
+
+  it('closes the create dialog with Batal and starts empty the next time', async () => {
+    setUser('dosen')
+    render(<App />)
+    fireEvent.change(await openCreateDialog(), { target: { value: 'Setengah jadi' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Batal' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    expect(await openCreateDialog()).toHaveValue('')
+  })
+
+  it('keeps the validation message inside the create dialog', async () => {
+    setUser('dosen')
+    render(<App />)
+    await openCreateDialog()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Course' }))
+
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent(
+      'Nama Course, kode, dan term wajib diisi.',
+    )
+  })
+
+  it('offers to create the first Course when there is none', async () => {
+    setUser('dosen')
+    vi.stubEnv('VITE_USE_MOCK', 'false')
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse(200, paginated([])))))
+    render(<App />)
+
+    expect(await screen.findByText('Belum ada Course yang dapat dikelola')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Course baru' })).toBeInTheDocument()
   })
 
   it('redirects students away from Course management and shows their assignments grouped by Course', async () => {
@@ -197,7 +260,7 @@ describe('Course management and student assignment routes', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(<App />)
 
-    fireEvent.change(await screen.findByLabelText('Nama'), { target: { value: 'Algoritma Baru' } })
+    fireEvent.change(await openCreateDialog(), { target: { value: 'Algoritma Baru' } })
     fireEvent.change(screen.getByLabelText('Kode'), { target: { value: 'CS101' } })
     fireEvent.change(screen.getByLabelText('Term'), { target: { value: '2026' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan Course' }))
@@ -244,7 +307,7 @@ describe('Course management and student assignment routes', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(<App />)
 
-    fireEvent.change(await screen.findByLabelText('Nama'), { target: { value: 'Basis Data' } })
+    fireEvent.change(await openCreateDialog(), { target: { value: 'Basis Data' } })
     fireEvent.change(screen.getByLabelText('Kode'), { target: { value: 'CS220' } })
     fireEvent.change(screen.getByLabelText('Term'), { target: { value: '2026' } })
     fireEvent.change(screen.getByLabelText('Email dosen pengampu'), {

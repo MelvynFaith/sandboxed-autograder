@@ -292,3 +292,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Frontend (interface redesign, lecturer): the "Hapus" button is no longer offered on the only question of an
   assignment; the row says "Soal terakhir" and the list explains that an assignment always keeps at least one
   question (the server already refused it with 409 `last_question`). Mock mode refuses it with the same message.
+- Frontend (interface redesign, lecturer): the Course page is a list with a detail beside it (one column on a
+  phone). "Course baru" opens the create form in a dialog that keeps its messages next to the fields (the form
+  used to sit above the list and show errors far from it). "Keluarkan" asks first, naming the student and the
+  Course and saying that submissions stay saved (it removed the student at once). Loading shows placeholders,
+  and having no Course offers to create one.

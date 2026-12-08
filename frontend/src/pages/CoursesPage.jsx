@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import {
   createCourse,
   createEnrollment,
@@ -9,7 +9,16 @@ import {
 } from '../api/courses.js'
 import EnrollmentImport from '../components/EnrollmentImport.jsx'
 import FormFeedback from '../components/FormFeedback.jsx'
+import { Button, ButtonLink } from '../components/ui/Button.jsx'
+import EmptyState from '../components/ui/EmptyState.jsx'
+import PageHeader from '../components/ui/PageHeader.jsx'
+import Panel from '../components/ui/Panel.jsx'
+import { Skeleton } from '../components/ui/Skeleton.jsx'
+import { cx } from '../components/ui/cx.js'
+import { PlusIcon } from '../components/icons.js'
 import { useAuth } from '../context/useAuth.js'
+import CreateCourseDialog from './courses/CreateCourseDialog.jsx'
+import RemoveEnrollmentDialog from './courses/RemoveEnrollmentDialog.jsx'
 
 const PAGE_SIZE = 10
 
@@ -62,12 +71,11 @@ function CoursesPage() {
     has_next: false,
   })
   const [enrollmentPage, setEnrollmentPage] = useState(1)
-  const [courseForm, setCourseForm] = useState({
-    name: '',
-    code: '',
-    term: '',
-    lecturerEmail: '',
-  })
+  const [isCreatingCourse, setIsCreatingCourse] = useState(false)
+  const [removing, setRemoving] = useState(null)
+  const [isRemoving, setIsRemoving] = useState(false)
+  const createTrigger = useRef(null)
+  const removeTrigger = useRef(null)
   const [enrollmentEmail, setEnrollmentEmail] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setErrorState] = useState('')
@@ -173,42 +181,21 @@ function CoursesPage() {
     setEnrollmentsPage(result)
   }
 
-  async function handleCourseSubmit(event) {
-    event.preventDefault()
+  // Called by the create dialog, which shows the message of a failure itself.
+  async function handleCreateCourse(course) {
     setError('')
     setSuccess('')
-
-    const course = {
-      name: courseForm.name.trim(),
-      code: courseForm.code.trim(),
-      term: courseForm.term.trim(),
-      lecturerEmail: courseForm.lecturerEmail.trim(),
-    }
-    if (!course.name || !course.code || !course.term) {
-      setError('Nama Course, kode, dan term wajib diisi.')
-      return
-    }
-    if (isAdmin && !course.lecturerEmail) {
-      setError('Email dosen pengampu wajib diisi.')
-      return
-    }
-    if (isAdmin && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(course.lecturerEmail)) {
-      setError('Format email dosen pengampu tidak valid.')
-      return
-    }
-
+    const created = await createCourse(course, user.role)
+    setIsCreatingCourse(false)
+    setCoursePage(1)
+    setSelectedCourseId(String(created.id))
+    requestedCourseIdRef.current = String(created.id)
+    setSearchParams({ courseId: String(created.id) })
     try {
-      const created = await createCourse(course, user.role)
-      setCourseForm({ name: '', code: '', term: '', lecturerEmail: '' })
-      setCoursePage(1)
-      setSelectedCourseId(String(created.id))
-      requestedCourseIdRef.current = String(created.id)
-      setSearchParams({ courseId: String(created.id) })
-      const result = await getCoursesPage({ page: 1, pageSize: PAGE_SIZE })
-      setCoursesPage(result)
+      setCoursesPage(await getCoursesPage({ page: 1, pageSize: PAGE_SIZE }))
       setSuccess('Course berhasil dibuat.')
-    } catch (createError) {
-      setError(createError.message)
+    } catch (loadError) {
+      setError(loadError.message)
     }
   }
 
@@ -232,114 +219,107 @@ function CoursesPage() {
     }
   }
 
-  async function handleDeleteEnrollment(userId) {
-    if (!activeCourseId) return
+  async function handleDeleteEnrollment() {
+    if (!activeCourseId || !removing) return
 
     setError('')
     setSuccess('')
+    setIsRemoving(true)
     try {
-      await deleteEnrollment(activeCourseId, userId)
+      await deleteEnrollment(activeCourseId, removing.userId)
       await refreshEnrollments()
       setSuccess('Enrollment berhasil dihapus.')
     } catch (deleteError) {
       setError(deleteError.message)
+    } finally {
+      setIsRemoving(false)
+      setRemoving(null)
     }
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="text-2xl font-semibold">Course</h1>
-      <FormFeedback
-        announcementKey={feedbackRevision}
-        error={error}
-        success={success}
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+      <PageHeader
+        actions={
+          <Button
+            onClick={(event) => {
+              createTrigger.current = event.currentTarget
+              setError('')
+              setSuccess('')
+              setIsCreatingCourse(true)
+            }}
+            variant="primary"
+          >
+            <PlusIcon size={16} />
+            Course baru
+          </Button>
+        }
+        title="Course"
       />
+      <FormFeedback announcementKey={feedbackRevision} error={error} success={success} />
+      {isCreatingCourse && (
+        <CreateCourseDialog
+          isAdmin={isAdmin}
+          onCreate={handleCreateCourse}
+          onDismiss={() => setIsCreatingCourse(false)}
+          returnFocusRef={createTrigger}
+        />
+      )}
+      {removing && activeCourse && (
+        <RemoveEnrollmentDialog
+          courseName={activeCourse.name}
+          isRemoving={isRemoving}
+          onConfirm={handleDeleteEnrollment}
+          onDismiss={() => setRemoving(null)}
+          returnFocusRef={removeTrigger}
+          student={removing}
+        />
+      )}
 
-      <section className="mt-6 rounded-lg border border-line bg-surface p-4 sm:p-5">
-        <h2 className="text-lg font-semibold">Buat Course baru</h2>
-        <form className="mt-4 grid gap-4 md:grid-cols-3" onSubmit={handleCourseSubmit}>
-          <label className="block text-sm font-medium text-ink">
-            Nama
-            <input
-              className="mt-1 block w-full min-w-0 rounded-md border border-line-strong bg-surface p-2"
-              onChange={(event) => setCourseForm((current) => ({ ...current, name: event.target.value }))}
-              value={courseForm.name}
-            />
-          </label>
-          <label className="block text-sm font-medium text-ink">
-            Kode
-            <input
-              className="mt-1 block w-full min-w-0 rounded-md border border-line-strong bg-surface p-2"
-              onChange={(event) => setCourseForm((current) => ({ ...current, code: event.target.value }))}
-              value={courseForm.code}
-            />
-          </label>
-          <label className="block text-sm font-medium text-ink">
-            Term
-            <input
-              className="mt-1 block w-full min-w-0 rounded-md border border-line-strong bg-surface p-2"
-              onChange={(event) => setCourseForm((current) => ({ ...current, term: event.target.value }))}
-              value={courseForm.term}
-            />
-          </label>
-          {isAdmin && (
-            <label className="block text-sm font-medium text-ink">
-              Email dosen pengampu
-              <input
-                className="mt-1 block w-full min-w-0 rounded-md border border-line-strong bg-surface p-2"
-                autoComplete="email"
-                onChange={(event) =>
-                  setCourseForm((current) => ({ ...current, lecturerEmail: event.target.value }))
-                }
-                required
-                type="email"
-                value={courseForm.lecturerEmail}
-              />
-            </label>
-          )}
-          <div className="md:col-span-3">
-            <button
-              className="w-full rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover sm:w-auto"
-              type="submit"
-            >
-              Simpan Course
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section className="mt-6">
-        <h2 className="text-xl font-semibold">Daftar Course</h2>
-        {isLoading ? (
-          <p className="mt-4 text-muted">Memuat Course...</p>
-        ) : coursesPage.items.length === 0 ? (
-          <p className="mt-4 text-muted">Belum ada Course yang dapat dikelola.</p>
-        ) : (
-          <>
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-              {coursesPage.items.map((course) => (
-                <li key={course.id}>
-                  <button
-                    aria-pressed={activeCourseId === String(course.id)}
-                    className={`w-full rounded-lg border p-4 text-left ${
-                      activeCourseId === String(course.id)
-                        ? 'border-accent bg-accent-tint'
-                        : 'border-line bg-surface hover:bg-raised'
-                    }`}
-                    onClick={() => {
-                      setError('')
-                      setSelectedCourseId(String(course.id))
-                      requestedCourseIdRef.current = String(course.id)
-                      setSearchParams({ courseId: String(course.id) })
-                      setEnrollmentPage(1)
-                    }}
-                    type="button"
-                  >
-                    <span className="block font-medium">{course.code} — {course.name}</span>
-                    <span className="mt-1 block text-sm text-muted">Term: {course.term}</span>
-                  </button>
-                </li>
-              ))}
+      {isLoading && (
+        <div aria-busy="true" className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+          <p className="sr-only">Memuat Course...</p>
+          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      )}
+      {!isLoading && coursesPage.items.length === 0 && (
+        <EmptyState title="Belum ada Course yang dapat dikelola">
+          Buat Course lebih dulu; assignment dan mahasiswa menempel pada Course.
+        </EmptyState>
+      )}
+      {!isLoading && coursesPage.items.length > 0 && (
+        <div className="grid items-start gap-6 lg:grid-cols-[18rem_1fr]">
+          <section aria-labelledby="course-list-title">
+            <h2 className="sr-only" id="course-list-title">Daftar Course</h2>
+            <ul className="space-y-1.5">
+              {coursesPage.items.map((course) => {
+                const isActive = activeCourseId === String(course.id)
+                return (
+                  <li key={course.id}>
+                    <button
+                      aria-pressed={isActive}
+                      className={cx(
+                        'w-full rounded-lg border px-3 py-2.5 text-left transition-colors',
+                        isActive
+                          ? 'border-primary bg-inset'
+                          : 'border-line bg-surface hover:bg-raised',
+                      )}
+                      onClick={() => {
+                        setError('')
+                        setSelectedCourseId(String(course.id))
+                        requestedCourseIdRef.current = String(course.id)
+                        setSearchParams({ courseId: String(course.id) })
+                        setEnrollmentPage(1)
+                      }}
+                      type="button"
+                    >
+                      <span className="block font-medium">{course.code} — {course.name}</span>
+                      <span className="mt-0.5 block text-sm text-muted">Term: {course.term}</span>
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
             <PageControls
               hasNext={coursesPage.has_next}
@@ -352,75 +332,79 @@ function CoursesPage() {
               }}
               page={coursesPage.page}
             />
-          </>
-        )}
-      </section>
+          </section>
 
-      {activeCourse && (
-        <section className="mt-8 rounded-lg border border-line bg-surface p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">Enrollment untuk {activeCourse.name}</h2>
-            <Link
-              className="rounded-md border border-line-strong px-3 py-1.5 text-sm font-medium text-link hover:bg-raised"
-              to={`/lecturer/assignments?courseId=${encodeURIComponent(activeCourseId)}`}
-            >
-              Assignment &amp; test case
-            </Link>
-          </div>
-          <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={handleEnrollmentSubmit}>
-            <label className="sr-only" htmlFor="enrollment-email">Email mahasiswa</label>
-            <input
-              className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface p-2"
-              id="enrollment-email"
-              onChange={(event) => setEnrollmentEmail(event.target.value)}
-              placeholder="Email mahasiswa"
-              type="email"
-              value={enrollmentEmail}
-            />
-            <button
-              className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover"
-              type="submit"
-            >
-              Tambah enrollment
-            </button>
-          </form>
-          <EnrollmentImport
-            courseId={activeCourseId}
-            key={activeCourseId}
-            onImported={refreshEnrollments}
-            setError={setError}
-          />
-          {enrollmentsPage.items.length === 0 ? (
-            <p className="mt-4 text-muted">Belum ada mahasiswa yang terdaftar pada Course ini.</p>
-          ) : (
-            <ul className="mt-4 divide-y divide-line">
-              {enrollmentsPage.items.map((entry) => (
-                <li
-                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-                  key={entry.id}
+          {activeCourse && (
+            <Panel className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">Enrollment untuk {activeCourse.name}</h2>
+                  <p className="text-sm text-muted">
+                    {activeCourse.code} · Term {activeCourse.term}
+                  </p>
+                </div>
+                <ButtonLink
+                  to={`/lecturer/assignments?courseId=${encodeURIComponent(activeCourseId)}`}
                 >
-                  <div className="min-w-0">
-                    <p className="break-words font-medium">{entry.name}</p>
-                    <p className="break-all text-sm text-muted">{entry.email}</p>
-                  </div>
-                  <button
-                    className="self-start rounded-md border border-danger/50 px-3 py-2 text-sm text-danger hover:bg-danger-tint sm:self-auto"
-                    onClick={() => handleDeleteEnrollment(entry.userId)}
-                    type="button"
-                  >
-                    Keluarkan mahasiswa
-                  </button>
-                </li>
-              ))}
-            </ul>
+                  Assignment &amp; test case
+                </ButtonLink>
+              </div>
+              <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={handleEnrollmentSubmit}>
+                <label className="sr-only" htmlFor="enrollment-email">Email mahasiswa</label>
+                <input
+                  className="min-h-9 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3"
+                  id="enrollment-email"
+                  onChange={(event) => setEnrollmentEmail(event.target.value)}
+                  placeholder="Email mahasiswa"
+                  type="email"
+                  value={enrollmentEmail}
+                />
+                <Button className="min-h-9" type="submit" variant="primary">
+                  Tambah enrollment
+                </Button>
+              </form>
+              <EnrollmentImport
+                courseId={activeCourseId}
+                key={activeCourseId}
+                onImported={refreshEnrollments}
+                setError={setError}
+              />
+              {enrollmentsPage.items.length === 0 ? (
+                <p className="mt-4 text-muted">Belum ada mahasiswa yang terdaftar pada Course ini.</p>
+              ) : (
+                <ul className="mt-4 divide-y divide-line">
+                  {enrollmentsPage.items.map((entry) => (
+                    <li
+                      className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                      key={entry.id}
+                    >
+                      <div className="min-w-0">
+                        <p className="break-words font-medium">{entry.name}</p>
+                        <p className="break-all text-sm text-muted">{entry.email}</p>
+                      </div>
+                      <Button
+                        aria-label={`Keluarkan ${entry.name}`}
+                        className="min-h-9 self-start sm:self-auto"
+                        onClick={(event) => {
+                          removeTrigger.current = event.currentTarget
+                          setRemoving(entry)
+                        }}
+                      >
+                        Keluarkan
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <PageControls
+                hasNext={enrollmentsPage.has_next}
+                label="Halaman enrollment"
+                onPageChange={setEnrollmentPage}
+                page={enrollmentsPage.page}
+              />
+            </Panel>
           )}
-          <PageControls
-            hasNext={enrollmentsPage.has_next}
-            label="Halaman enrollment"
-            onPageChange={setEnrollmentPage}
-            page={enrollmentsPage.page}
-          />
-        </section>
+        </div>
       )}
     </main>
   )
