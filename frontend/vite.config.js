@@ -23,6 +23,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    setupFiles: ['./src/test/setup.js'],
     testTimeout: 10_000,
     maxWorkers: 2,
     // Used by `npm test -- --coverage` (CI). NFR-07 asks for at least 70%; these sit a few points
