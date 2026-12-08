@@ -214,3 +214,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one on screen. (3) The assignment description a lecturer edits under "Pengaturan" now reaches students of a
   single-question assignment: the problem page shows it as "Deskripsi assignment" as soon as it differs from the
   question's own statement (it was shown only when there were two or more questions).
+- Scheduler (FR-22): the last question of an assignment can no longer be deleted (`DELETE /questions/{id}` answers
+  409 `last_question`). An assignment with no question cannot be submitted to and its test case tab had nothing to
+  show. The assignment row is locked before the count, so two requests that delete the last two questions at the
+  same time cannot both succeed.
