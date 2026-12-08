@@ -272,7 +272,7 @@ function AssignmentTable({ group, items, summaries, now }) {
               >
                 <td className="py-3 pr-3 max-sm:col-span-2 max-sm:py-0">
                   <Link
-                    className="inline-flex min-h-11 items-center font-medium break-words text-link hover:underline max-sm:min-h-0"
+                    className="inline-flex min-h-11 items-center font-medium break-words text-link hover:underline max-sm:min-h-6"
                     to={`/assignments/${encodeURIComponent(assignment.id)}`}
                   >
                     {assignment.title}

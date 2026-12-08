@@ -43,7 +43,9 @@ npm run build
   the selector.
 - Lecturers can import and export an assignment's test cases as YAML from the
   assignment management page using the schema-versioned YAML API.
-- Administrators can manage user roles and review audit logs.
+- Administrators manage accounts (search by name or email, filter by role, change a role after a
+  question, reset a password, disable or enable), import accounts from CSV, watch the queue and the
+  workers, set the rate limits and read the audit log. Each job is its own screen under `/admin`.
 - Lecturers and administrators can review per-assignment grade summaries and
   export results as CSV (FR-11). Recap rows refresh while regraded submissions
   are queued or running. Only `GRADED` assignments have scores: on a practice or pre-test the
@@ -70,22 +72,68 @@ npm run build
 - Copy buttons use the Clipboard API on HTTPS and fall back to a hidden textarea
   on plain HTTP.
 
-## Theme
+## Interface
+
+### Shell and navigation
+
+- Every screen behind the sign-in sits in one shell (`src/shell/ProtectedLayout.jsx`): a tinted frame
+  (`canvas`) with a side column on screens from 1024 px, and a white sheet (`surface`) for the content. Below
+  1024 px the side column becomes a 48 px bar with a menu button; the menu opens as a sheet (a dialog with a
+  focus trap, closed with Esc or by choosing a link).
+- What each role can open from the menu is in `src/shell/navigation.js`; where each role starts (`/`) is
+  `homeFor` in `src/routes/roles.js`. The first Tab on any page reaches "Lewati ke isi halaman".
+- Every page behind the sign-in is loaded on first visit (`lazy` in `src/App.jsx`), so the first download
+  is the sign-in pages, the shell and one chunk per screen; a student never downloads the lecturer and admin
+  screens. One `Suspense` in the shell shows a skeleton while a screen loads. `ErrorBoundary` keeps a render
+  error from emptying the page.
+- `src/components/ui/` holds the shared parts: `Button`/`ButtonLink`/`IconButton`, `PageHeader`, `Panel`,
+  `EmptyState`, `Skeleton`, `cx`. Icons are lucide outline icons re-exported from `src/components/icons.js`
+  (inline SVG, nothing injected, so the CSP is untouched).
+
+### Command palette
+
+`Ctrl+K` (`Cmd+K` on a Mac), or the "Cari cepat" button in the side column and the phone bar, opens a
+search over what a role can go to (`src/shell/CommandPalette.jsx`, entries in `src/shell/palette/`):
+
+- Every role: its screens, the Assignments it can open, and the settings (theme, sign out). Staff also get
+  the grade recap of each Assignment and the Courses.
+- Administrators also get the five screens of the administration and, after two letters, the accounts that
+  match: the server is asked after a 250 ms pause (the list is paged, so it is not searched in the
+  browser), and choosing one opens `/admin/users?q=<email>`. The admin API is loaded only when an
+  administrator types.
+- The Assignments and Courses are read when the palette opens (not before) and again after 60 s; staff get at
+  most 30 Courses' Assignments. When a list does not load the palette says so under the results and still
+  offers the screens.
+- It is an ARIA combobox: the input keeps the focus, the arrow keys move `aria-activedescendant` through
+  the grouped listbox (wrapping), Enter chooses, Esc closes and returns the focus to where it was. The
+  shortcut is ignored while another modal dialog is open.
+
+### Theme
 
 The dashboard has a light and a dark theme. It follows the system setting (`prefers-color-scheme`);
-`data-theme="light"` or `data-theme="dark"` on `<html>` forces one, which the browser tests use.
+`data-theme="light"` or `data-theme="dark"` on `<html>` forces one, which the browser tests use. The choice
+(follow the system, light or dark) is made on the profile page and in the palette.
 
 - Colours are semantic tokens in `src/index.css` (`canvas`, `surface`, `inset`, `raised`, `line`,
-  `line-strong`, `ink`, `muted`, `link`, `accent`, and the status pairs `success`, `danger`, `attention`,
-  `done` with their `-tint` background). Components use the token classes (`bg-surface`, `text-muted`,
-  `border-line`), never a raw palette colour.
-- A higher layer is a lighter one in dark mode (canvas, surface, raised), as in Material's dark theme.
-  Panels are flat: a border and a tone step, no shadow.
-- There is one accent (azure). Status colours are only for status, and every status also has a text
-  label, so colour is never the only signal (NFR-11).
+  `line-strong`, `ink`, `muted`, `link`, `accent`, `primary`/`on-primary`, `bar`, `scrim`, and the status
+  pairs `success`, `danger`, `attention`, `done` with their `-tint` background). Components use the token
+  classes (`bg-surface`, `text-muted`, `border-line`), never a raw palette colour.
+- Light is a cool grey-teal frame with a white sheet; dark is neutral grey with no hue. A higher layer is a
+  lighter one in dark mode (canvas, surface, raised). The sheet is flat: a 1 px edge and a tone step, no
+  shadow. Shadow (`--shadow-float`, `--shadow-sheet`) is only for layers that float over content: menus,
+  dialogs, the sheet menu and the palette, which also have a translucent scrim (`--scrim`) behind them.
+  Transparency with a blur (`.bar-float`) is only for the phone top bar, over scrolling content; without
+  `backdrop-filter` or with `prefers-reduced-transparency` it is a solid surface.
+- There is one accent (teal), used on data, status and one action; the main button is near black in light and
+  near white in dark. Status colours are only for status, and every status also has a text label, so colour
+  is never the only signal (NFR-11).
 - `src/theme.test.js` reads the tokens and checks WCAG contrast: text 4.5:1, control borders 3:1, status
   text on its tint 4.5:1, white text on the filled buttons 4.5:1, in both themes.
-- Fonts are the system fonts: the Content-Security-Policy (`default-src 'self'`) blocks font CDNs.
+- Fonts are IBM Plex Sans (variable) and IBM Plex Mono, bundled from Fontsource (OFL) and served from the
+  same origin: the Content-Security-Policy (`default-src 'self'`) blocks font CDNs. `src/index.css` imports
+  only the Latin subsets and the weights in use.
+- Transitions and animations are cut to near zero under `prefers-reduced-motion`. Controls are 36 px tall (44 px on a coarse pointer); no target is under 24 px
+  (WCAG 2.2, 2.5.8).
 - The code editor reads the same tokens; custom properties pass through its shadow root, and the syntax
   colours are `--syn-*` tokens.
 
@@ -93,22 +141,25 @@ The dashboard has a light and a dark theme. It follows the system setting (`pref
 
 | Route | Roles | Page |
 | --- | --- | --- |
-| `/login` | Public | Sign in |
+| `/login` | Public | Sign in (returns to the page the visitor came from) |
 | `/register` | Public | Student registration |
-| `/assignments` | Student, lecturer | Student: each Course as a table of assignments with deadlines and the latest submission. Lecturer: assignment list |
-| `/assignments/:id` | Student | Problem view: limits, Markdown statement, visible test cases as examples |
-| `/assignments/:id/submit` | Student | Submit code from the editor (CodeMirror) or a `.py` file; live status |
+| `/` | Authenticated users | Goes to the home of the role: `/assignments`, `/lecturer/assignments` or `/admin/users` |
+| `/assignments` | Student | Each Course as a table of assignments with deadlines and the latest submission; staff are sent to their home |
+| `/assignments/:id` | Student | Workspace: the statement beside the code editor (a draggable divider, the arrow keys also move it); a draft is kept per user, question and language in this browser |
+| `/assignments/:id/submit` | Student | The same workspace (the old address still works) |
 | `/assignments/:id/submissions` | Student | This assignment's submissions, reports in place, cancel while queued |
 | `/history` | Student | Submission history and report |
-| `/courses` | Lecturer, administrator | Course creation and enrollment management |
+| `/courses` | Lecturer, administrator | Courses as a list with a detail: enrollments, import, remove a student after a question |
 | `/lecturer/assignments` | Lecturer, administrator | Assignments of a Course as a table, with links to manage, to the recap, and to create one |
-| `/lecturer/assignments/new` | Lecturer, administrator | New assignment with its resource limits; after the save, the test cases of the new assignment open |
-| `/lecturer/assignments/:id` | Lecturer, administrator | One assignment in three tabs: statement and settings (and deletion), test cases (YAML import/export), recap (`/recap`, grade summary, CSV, regrade) |
-| `/admin` | Administrator | User administration, account import from CSV (one-time passwords shown once, downloadable), queue, rate limits and audit log |
-| `/profile` | Authenticated users | Profile and password settings |
+| `/lecturer/assignments/new` | Lecturer, administrator | New assignment; after the save, its questions open |
+| `/lecturer/assignments/:id` | Lecturer, administrator | One assignment in four tabs: settings (and deletion), questions (`/questions`), test cases (`/testcases`, YAML import/export, `?question=` picks the question), recap (`/recap`, grade summary, CSV, regrade) |
+| `/admin` | Administrator | Goes to `/admin/users`. The tabs: users (`/users`, `?q=` pre-fills the search), account import (`/import`, one-time passwords shown once, downloadable), queue and workers (`/queue`), rate limits (`/limits`), audit log (`/audit`) |
+| `/profile` | Authenticated users | Account, appearance (theme) and security (password) |
+| `/submissions/:id/report` | Lecturer, administrator | Report of one submission |
+| `/submissions/:id/code` | Authenticated users | The code of one submission |
 
-The UI is expected to work at 360 px, 768 px, and 1280 px without horizontal
-scrolling. Forms expose accessible labels. Timestamps are stored in UTC and
+The UI is expected to work at 360 px, 768 px, and 1280 px without the page scrolling
+sideways. Forms expose accessible labels. Timestamps are stored in UTC and
 displayed in WIB (UTC+7). The detailed responsive and accessibility audit,
 including the manual keyboard checklist and the unverified browser checks, is
 kept in [the NFR-11 report](../docs/nfr/nfr-11-report.md).
