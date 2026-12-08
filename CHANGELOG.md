@@ -206,3 +206,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dashboard: the confirmation under the submit form follows the live status. It said "sedang diantrekan untuk
   dinilai" for good, even after the badge showed "Selesai"; it now says running, finished, failed or cancelled
   (and keeps the late mark).
+- Scheduler (FR-22): the last question of an assignment can no longer be deleted (`DELETE /questions/{id}` answers
+  409 `last_question`). An assignment with no question cannot be submitted to and its test case tab had nothing to
+  show. The assignment row is locked before the count, so two requests that delete the last two questions at the
+  same time cannot both succeed.
