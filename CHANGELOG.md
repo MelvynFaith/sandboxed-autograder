@@ -260,6 +260,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Frontend (interface redesign, command palette): Ctrl+K (⌘K on a Mac), or the "Cari" button in the side column
+  and the bar of a phone, opens a search to jump to a screen. It finds the pages of the role, the assignments
+  (a student's own; for staff those of every Course, and each one's grade recap), the Courses for staff, the
+  screens of the administration and, once two letters are typed, the accounts that match (administrators:
+  the server is asked, and the user list opens filtered to that account), and the settings (theme, sign
+  out). The buttons that open it are named "Cari cepat". Words are matched anywhere in the name, the start of a word first. It is a
+  combobox: the arrow keys move the highlight, Enter opens it, Escape closes it and gives the focus back.
+  It stays shut while another dialog is open, and when the lists cannot be loaded the pages and settings
+  still work and a note says what is missing.
 - Dashboard (`frontend/`): `react-router` and `react-router-dom` 7.18.4 -> 7.18.7, which fix two advisories
   `npm audit` reported as high (a denial of service through route-manifest expansion and a prototype pollution in
   the turbo-stream deserializer). Both are in server-side rendering; this single-page app does not render on a

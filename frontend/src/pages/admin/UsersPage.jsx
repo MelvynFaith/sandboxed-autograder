@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { getAdminUsers, setUserDisabled, updateUserRole } from '../../api/admin.js'
 import DisableAccountDialog from '../../components/DisableAccountDialog.jsx'
 import ResetPasswordDialog from '../../components/ResetPasswordDialog.jsx'
@@ -16,10 +17,10 @@ const badge = 'ml-2 inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-
 
 // The accounts (FR-19): find one by name, email or role, change its role, reset its password,
 // disable or enable it. A role is changed in one place (the select of the row), after a question.
-function UsersPage() {
+function UsersList({ initialQuery }) {
   const [page, setPage] = useState(1)
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState(initialQuery)
+  const [query, setQuery] = useState(initialQuery)
   const [role, setRole] = useState('')
   const load = useCallback(() => getAdminUsers(page, PAGE_SIZE, { q: query, role }), [page, query, role])
   const { data, error, isLoading, retry, setData } = useResource(load)
@@ -271,6 +272,14 @@ function UsersPage() {
       />
     </section>
   )
+}
+
+// The command palette opens this screen with ?q=, so the account it found is the one listed. The list
+// starts over when the address changes to another q (the same screen stays mounted otherwise).
+function UsersPage() {
+  const [searchParams] = useSearchParams()
+  const initialQuery = (searchParams.get('q') ?? '').slice(0, 100).trim()
+  return <UsersList initialQuery={initialQuery} key={initialQuery} />
 }
 
 export default UsersPage
