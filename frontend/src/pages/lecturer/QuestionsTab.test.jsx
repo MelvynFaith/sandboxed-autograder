@@ -285,7 +285,7 @@ describe('questions tab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
     fillCreateForm({ title: '   ' })
-    fireEvent.submit(screen.getByRole('heading', { name: 'Tambah soal' }).closest('form'))
+    fireEvent.submit(screen.getByRole('dialog', { name: 'Tambah soal' }).querySelector('form'))
 
     expect(await screen.findByText('Judul dan deskripsi soal wajib diisi.')).toBeInTheDocument()
     expect(createQuestion).not.toHaveBeenCalled()
@@ -298,7 +298,7 @@ describe('questions tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
     fillCreateForm()
     fireEvent.change(screen.getByLabelText('Ukuran tmpfs (MB)'), { target: { value: '120' } })
-    fireEvent.submit(screen.getByRole('heading', { name: 'Tambah soal' }).closest('form'))
+    fireEvent.submit(screen.getByRole('dialog', { name: 'Tambah soal' }).querySelector('form'))
 
     expect(await screen.findByText('Ukuran tmpfs ditambah 16 MB tidak boleh melebihi batas memori.')).toBeInTheDocument()
     expect(createQuestion).not.toHaveBeenCalled()
@@ -312,7 +312,7 @@ describe('questions tab', () => {
     fillCreateForm()
     fireEvent.click(screen.getByRole('checkbox', { name: /JavaScript/ }))
     fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: 'sorted' } })
-    fireEvent.submit(screen.getByRole('heading', { name: 'Tambah soal' }).closest('form'))
+    fireEvent.submit(screen.getByRole('dialog', { name: 'Tambah soal' }).querySelector('form'))
 
     // The same sentence is also the permanent hint under the field; only the alert is the refusal.
     expect(await screen.findByRole('alert')).toHaveTextContent(/Aturan kode hanya bisa dipakai jika Python satu-satunya bahasa/)
@@ -379,5 +379,78 @@ describe('questions tab', () => {
 
     expect(screen.queryByRole('heading', { name: 'Tambah soal' })).not.toBeInTheDocument()
     expect(createQuestion).not.toHaveBeenCalled()
+  })
+})
+
+describe('question drawer', () => {
+  it('opens as a dialog with the title field focused, and Escape closes it when nothing was typed', async () => {
+    render(<App />)
+    await openTable()
+
+    const edit = screen.getByRole('button', { name: 'Ubah soal 1' })
+    fireEvent.click(edit)
+    const dialog = await screen.findByRole('dialog', { name: 'Ubah soal' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    await waitFor(() => expect(within(dialog).getByLabelText('Judul')).toHaveFocus())
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(edit).toHaveFocus()
+  })
+
+  it('puts the focus back on "Tambah soal" after closing a new question', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Batal' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tambah soal' })).toHaveFocus())
+  })
+
+  it('asks before Escape throws away what was typed, and Batal does not ask', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fireEvent.change(await screen.findByLabelText('Judul'), { target: { value: 'Setengah jadi' } })
+    fireEvent.keyDown(window, { key: 'Escape' })
+
+    const dialog = screen.getByRole('dialog', { name: 'Tambah soal' })
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('belum disimpan')
+    expect(within(dialog).getByLabelText('Judul')).toHaveValue('Setengah jadi')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lanjut mengedit' }))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Judul')).toHaveValue('Setengah jadi')
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Buang perubahan' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(createQuestion).not.toHaveBeenCalled()
+  })
+
+  it('is not dismissed by a click on the scrim, so a stray click keeps what was typed', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tambah soal' })
+    fireEvent.click(dialog)
+
+    expect(screen.getByRole('dialog', { name: 'Tambah soal' })).toBeInTheDocument()
+  })
+
+  it('shows a refusal inside the drawer, where the person is looking', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fillCreateForm({ title: '   ' })
+    const dialog = screen.getByRole('dialog', { name: 'Tambah soal' })
+    fireEvent.submit(dialog.querySelector('form'))
+
+    expect(await within(dialog).findByText('Judul dan deskripsi soal wajib diisi.')).toBeInTheDocument()
+    expect(screen.getAllByText('Judul dan deskripsi soal wajib diisi.')).toHaveLength(1)
   })
 })

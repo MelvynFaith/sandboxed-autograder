@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { hasCodeRules } from '../../api/codeRules.js'
 import { deleteQuestion } from '../../api/questions.js'
 import { isPythonOnly, languages } from '../../api/languages.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
+import FocusTrapDialog from '../../components/FocusTrapDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
+import { CloseIcon } from '../../components/icons.js'
+import { Button, IconButton } from '../../components/ui/Button.jsx'
 import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/Table.jsx'
 import QuestionForm from './QuestionForm.jsx'
 import { questionDeleteConsequence } from './deleteTexts.js'
@@ -29,11 +32,50 @@ function TestCaseFigures({ figures }) {
 function QuestionsTab() {
   const { assignment, questions, onQuestionsChanged } = useOutletContext()
   const { error, success, revision, setError, setSuccess } = useFeedback()
-  // null, { mode: 'create' } or { mode: 'edit', question }.
+  // null, { mode: 'create' } or { mode: 'edit', question }. The form is in a drawer over the table.
   const [editor, setEditor] = useState(null)
+  // Whether something was typed in the drawer, and whether Escape asked about throwing it away. Batal is
+  // a deliberate choice and closes at once; only Escape and the close button ask.
+  const dirty = useRef(false)
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  const editorTrigger = useRef(null)
+  const addButton = useRef(null)
+  const restoreAddFocus = useRef(false)
   const [pendingDelete, setPendingDelete] = useState(null)
   const deleteTrigger = useRef(null)
   const tableCell = 'px-4 py-3'
+
+  function openEditor(next, event) {
+    dirty.current = false
+    setConfirmingDiscard(false)
+    // The "Ubah" button stays on the page, so focus goes back to it; "Tambah soal" is hidden while the
+    // drawer is open, so focus goes to its new copy once the drawer is gone (the effect below).
+    editorTrigger.current = next.mode === 'edit' ? event.currentTarget : null
+    restoreAddFocus.current = next.mode === 'create'
+    setEditor(next)
+  }
+
+  function closeEditor() {
+    dirty.current = false
+    setConfirmingDiscard(false)
+    setError('')
+    setEditor(null)
+  }
+
+  function requestClose() {
+    if (dirty.current) {
+      setConfirmingDiscard(true)
+    } else {
+      closeEditor()
+    }
+  }
+
+  useEffect(() => {
+    if (editor === null && restoreAddFocus.current) {
+      restoreAddFocus.current = false
+      addButton.current?.focus()
+    }
+  }, [editor])
 
   async function confirmDelete() {
     if (!pendingDelete) return
@@ -49,6 +91,7 @@ function QuestionsTab() {
   }
 
   async function handleSaved(saved, message) {
+    dirty.current = false
     setEditor(null)
     setSuccess(message)
     try {
@@ -61,7 +104,7 @@ function QuestionsTab() {
 
   return (
     <div className="space-y-6">
-      <FormFeedback announcementKey={revision} error={error} success={success} />
+      <FormFeedback announcementKey={revision} error={editor ? '' : error} success={success} />
       <section aria-labelledby="questions-title" className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -74,7 +117,8 @@ function QuestionsTab() {
           {editor === null && (
             <button
               className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover"
-              onClick={() => setEditor({ mode: 'create' })}
+              onClick={(event) => openEditor({ mode: 'create' }, event)}
+              ref={addButton}
               type="button"
             >
               Tambah soal
@@ -125,7 +169,7 @@ function QuestionsTab() {
                       <button
                         aria-label={`Ubah soal ${question.position}`}
                         className="rounded-md border border-line-strong px-3 py-1.5 font-medium hover:bg-raised"
-                        onClick={() => setEditor({ mode: 'edit', question })}
+                        onClick={(event) => openEditor({ mode: 'edit', question }, event)}
                         type="button"
                       >
                         Ubah
@@ -153,18 +197,49 @@ function QuestionsTab() {
             </TBody>
           </Table>
         </div>
-        {editor && (
-          <QuestionForm
-            assignmentId={assignment.id}
-            key={editor.mode === 'edit' ? editor.question.id : 'create'}
-            onCancel={() => setEditor(null)}
-            onSaved={handleSaved}
-            question={editor.mode === 'edit' ? editor.question : null}
-            setError={setError}
-            setSuccess={setSuccess}
-          />
-        )}
       </section>
+      {editor && (
+        <FocusTrapDialog
+          labelledBy="question-drawer-title"
+          onDismiss={requestClose}
+          returnFocusRef={editorTrigger}
+          variant="drawer"
+        >
+          <div
+            className="space-y-5"
+            onChangeCapture={() => { dirty.current = true }}
+            onInputCapture={() => { dirty.current = true }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <h2 className="text-lg font-semibold" id="question-drawer-title">
+                {editor.mode === 'edit' ? 'Ubah soal' : 'Tambah soal'}
+              </h2>
+              <IconButton label="Tutup" onClick={requestClose}>
+                <CloseIcon />
+              </IconButton>
+            </div>
+            {confirmingDiscard && (
+              <div className="space-y-3 rounded-md border border-attention/40 bg-attention-tint p-4" role="alert">
+                <p>Perubahan pada soal ini belum disimpan. Buang perubahan dan tutup?</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button autoFocus onClick={() => setConfirmingDiscard(false)}>Lanjut mengedit</Button>
+                  <Button onClick={closeEditor}>Buang perubahan</Button>
+                </div>
+              </div>
+            )}
+            <FormFeedback announcementKey={revision} error={error} success="" />
+            <QuestionForm
+              assignmentId={assignment.id}
+              key={editor.mode === 'edit' ? editor.question.id : 'create'}
+              onCancel={closeEditor}
+              onSaved={handleSaved}
+              question={editor.mode === 'edit' ? editor.question : null}
+              setError={setError}
+              setSuccess={setSuccess}
+            />
+          </div>
+        </FocusTrapDialog>
+      )}
       {pendingDelete && (
         <ConfirmDeleteDialog
           consequence={questionDeleteConsequence}
