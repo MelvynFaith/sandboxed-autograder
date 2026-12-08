@@ -525,9 +525,9 @@ describe('code drafts', () => {
     await typeCode('x = 1\n')
     await waitFor(() => expect(storedDrafts()).toHaveLength(1))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
     expect(storedDrafts()).toHaveLength(0)
   })
 
