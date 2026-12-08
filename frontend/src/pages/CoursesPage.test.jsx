@@ -47,8 +47,9 @@ describe('Course management and student assignment routes', () => {
     setUser('dosen')
     render(<App />)
 
+    const nameField = await screen.findByLabelText('Nama')
     expect(screen.queryByLabelText('Email dosen pengampu')).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Nama'), { target: { value: 'Basis Data' } })
+    fireEvent.change(nameField, { target: { value: 'Basis Data' } })
     fireEvent.change(screen.getByLabelText('Kode'), { target: { value: 'CS220' } })
     fireEvent.change(screen.getByLabelText('Term'), { target: { value: '2026' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan Course' }))

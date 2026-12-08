@@ -1,31 +1,41 @@
 @import "tailwindcss";
-@import "@fontsource-variable/mona-sans";
-@import "@fontsource-variable/google-sans-code";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource-variable/ibm-plex-sans/wght-italic.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
 
 /*
  * Theme tokens. Light and dark share one set of names; components use the names only
  * (bg-surface, text-muted, border-line), never a raw colour.
  *
- * Structure follows GitHub Primer (flat panels, thin borders, tinted status), surfaces follow
- * Material's dark rule (a higher layer is a lighter one: canvas < surface < raised), and there is
- * one accent. Values were checked for WCAG AA: text 4.5:1, control borders (line-strong) 3:1.
+ * Shell: a tinted frame (canvas) around a white sheet (surface); depth is one step of tone and a
+ * 1 px edge, not shadow. Shadow and transparency are for layers that float over content (menus,
+ * dialogs, the sheet menu, the sticky phone bar), see the utilities at the end of this file.
+ * Light is a cool grey-teal; dark is neutral grey with no hue, so it does not read as navy.
+ * There is one accent (teal), used on data, status and one action; the main button is near black
+ * (primary) in light and near white in dark. Values were checked for WCAG AA: text 4.5:1, control
+ * borders (line-strong) 3:1; theme.test.js keeps them there.
  * The theme follows the system setting; [data-theme] forces one for tests and screenshots.
  */
 :root {
   color-scheme: light dark;
 
-  --canvas: #f6f8fa;
+  --canvas: #e9eef0;
   --surface: #ffffff;
-  --inset: #eff2f5;
-  --raised: #e6eaef;
-  --line: #d1d9e0;
-  --line-strong: #818b98;
-  --ink: #1f2328;
-  --muted: #59636e;
-  --link: #0860ca;
-  --accent: #0969da;
-  --accent-hover: #0550ae;
-  --accent-tint: #ddf4ff;
+  --inset: #f3f6f7;
+  --raised: #e3e9ec;
+  --line: #d8dfe2;
+  --line-strong: #77858b;
+  --ink: #14181a;
+  --muted: #536066;
+  --link: #14677d;
+  --accent: #1b6c80;
+  --accent-hover: #145568;
+  --accent-tint: #dcf0f5;
+  --primary: #17191b;
+  --primary-hover: #34393c;
+  --on-primary: #ffffff;
+  --bar: #ffffffd9;
   --success: #1a7f37;
   --success-tint: #dafbe1;
   --danger: #cf222e;
@@ -36,44 +46,48 @@
   --attention-tint: #fff8c5;
   --done: #8250df;
   --done-tint: #fbefff;
-  --scrim: #1f232899;
+  --scrim: #14181a8c;
   --syn-keyword: #cf222e;
   --syn-string: #0a3069;
   --syn-number: #0550ae;
-  --syn-comment: #59636e;
+  --syn-comment: #536066;
   --syn-func: #8250df;
   --syn-type: #953800;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --canvas: #0d1117;
-    --surface: #151b23;
-    --inset: #010409;
-    --raised: #212830;
-    --line: #3d444d;
-    --line-strong: #656c76;
-    --ink: #f0f6fc;
-    --muted: #9198a1;
-    --link: #4493f8;
-    --accent: #1f6feb;
-    --accent-hover: #1b62d4;
-    --accent-tint: #388bfd1a;
+    --canvas: #0e0e0f;
+    --surface: #171718;
+    --inset: #0b0b0c;
+    --raised: #262628;
+    --line: #2f2f32;
+    --line-strong: #707076;
+    --ink: #ededee;
+    --muted: #9d9da3;
+    --link: #5bc2d9;
+    --accent: #1f7a92;
+    --accent-hover: #1a6a80;
+    --accent-tint: #5bc2d91f;
+    --primary: #ededee;
+    --primary-hover: #cfcfd2;
+    --on-primary: #101011;
+    --bar: #171718d9;
     --success: #3fb950;
-    --success-tint: #2ea04326;
+    --success-tint: #3fb95026;
     --danger: #f85149;
     --danger-tint: #f851491a;
     --danger-solid: #da3633;
     --danger-solid-hover: #b62324;
     --attention: #d29922;
-    --attention-tint: #bb800926;
+    --attention-tint: #d2992226;
     --done: #ab7df8;
     --done-tint: #ab7df826;
-    --scrim: #010409b3;
+    --scrim: #000000b3;
     --syn-keyword: #ff7b72;
     --syn-string: #a5d6ff;
     --syn-number: #79c0ff;
-    --syn-comment: #9198a1;
+    --syn-comment: #9d9da3;
     --syn-func: #d2a8ff;
     --syn-type: #ffa657;
   }
@@ -82,33 +96,37 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --canvas: #0d1117;
-  --surface: #151b23;
-  --inset: #010409;
-  --raised: #212830;
-  --line: #3d444d;
-  --line-strong: #656c76;
-  --ink: #f0f6fc;
-  --muted: #9198a1;
-  --link: #4493f8;
-  --accent: #1f6feb;
-  --accent-hover: #1b62d4;
-  --accent-tint: #388bfd1a;
+  --canvas: #0e0e0f;
+  --surface: #171718;
+  --inset: #0b0b0c;
+  --raised: #262628;
+  --line: #2f2f32;
+  --line-strong: #707076;
+  --ink: #ededee;
+  --muted: #9d9da3;
+  --link: #5bc2d9;
+  --accent: #1f7a92;
+  --accent-hover: #1a6a80;
+  --accent-tint: #5bc2d91f;
+  --primary: #ededee;
+  --primary-hover: #cfcfd2;
+  --on-primary: #101011;
+  --bar: #171718d9;
   --success: #3fb950;
-  --success-tint: #2ea04326;
+  --success-tint: #3fb95026;
   --danger: #f85149;
   --danger-tint: #f851491a;
   --danger-solid: #da3633;
   --danger-solid-hover: #b62324;
   --attention: #d29922;
-  --attention-tint: #bb800926;
+  --attention-tint: #d2992226;
   --done: #ab7df8;
   --done-tint: #ab7df826;
-  --scrim: #010409b3;
+  --scrim: #000000b3;
   --syn-keyword: #ff7b72;
   --syn-string: #a5d6ff;
   --syn-number: #79c0ff;
-  --syn-comment: #9198a1;
+  --syn-comment: #9d9da3;
   --syn-func: #d2a8ff;
   --syn-type: #ffa657;
 }
@@ -130,6 +148,10 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-tint: var(--accent-tint);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-bar: var(--bar);
   --color-success: var(--success);
   --color-success-tint: var(--success-tint);
   --color-danger: var(--danger);
@@ -144,16 +166,24 @@
 
   /*
    * Fonts from Google Fonts, served from this site (Fontsource packages, bundled by Vite), so the
-   * CSP (default-src 'self') stays as it is and no request leaves the site. Mona Sans is GitHub's
-   * typeface; Google Sans Code is Google's monospace, used for code, ids and figures that must align.
+   * CSP (default-src 'self') stays as it is and no request leaves the site. IBM Plex Sans for the
+   * interface, IBM Plex Mono for code, ids and figures that must align.
    */
-  --font-sans: "Mona Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+  --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, sans-serif;
-  --font-mono: "Google Sans Code Variable", ui-monospace, "Cascadia Code", Menlo, Consolas,
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Menlo, Consolas,
     "Liberation Mono", monospace;
+
+  /* Layers that float over content: a 1 px ring in the line colour plus a soft drop. */
+  --shadow-float: 0 0 0 1px var(--line), 0 8px 24px -6px rgb(0 0 0 / 0.18), 0 2px 6px -2px rgb(0 0 0 / 0.12);
+  --shadow-sheet: 0 0 0 1px var(--line), 0 16px 48px -12px rgb(0 0 0 / 0.28);
 }
 
 @layer base {
+  html {
+    scroll-padding-top: 4rem;
+  }
+
   body {
     background-color: var(--canvas);
     color: var(--ink);
@@ -171,11 +201,42 @@
     outline-offset: 2px;
   }
 
+  /* Figures line up in tables, scores and times. */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * Targets: 36 px with a fine pointer, 44 px with a coarse one (finger). WCAG 2.2 asks for 24 px at
+   * least (2.5.8); NFR-11 keeps 44 px where a finger is the pointer.
+   */
   button,
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
-    min-height: 44px;
+    min-height: 36px;
+  }
+
+  label:has(> input[type="checkbox"]) {
+    min-height: 36px;
+  }
+
+  a[class~="rounded-md"] {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+  }
+
+  @media (pointer: coarse) {
+    button,
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea,
+    label:has(> input[type="checkbox"]),
+    a[class~="rounded-md"] {
+      min-height: 44px;
+    }
   }
 
   input:not([type="checkbox"]):not([type="radio"]),
@@ -189,20 +250,32 @@
   textarea::placeholder {
     color: var(--muted);
   }
+}
 
-  label:has(> input[type="checkbox"]) {
-    min-height: 44px;
+/*
+ * A bar that floats over scrolling content (the phone top bar): translucent with a blur where the
+ * browser can, a solid surface otherwise and when the user asks for less transparency.
+ */
+@layer components {
+  .bar-float {
+    background-color: var(--surface);
   }
 
-  nav[aria-label="Navigasi utama"] a,
-  a[class~="rounded-md"] {
-    display: inline-flex;
-    min-height: 44px;
-    align-items: center;
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) {
+      .bar-float {
+        background-color: var(--bar);
+        backdrop-filter: blur(14px) saturate(1.4);
+      }
+    }
   }
+}
 
-  nav[aria-label="Navigasi utama"] a {
-    min-width: 44px;
-    justify-content: center;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

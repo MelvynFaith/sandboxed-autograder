@@ -4,6 +4,11 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    // The Content-Security-Policy has no data: source for images or fonts, and Vite would inline any
+    // asset under 4 KiB as a data: URL. Every asset stays a file.
+    assetsInlineLimit: 0,
+  },
   server: {
     proxy: {
       '/api': {

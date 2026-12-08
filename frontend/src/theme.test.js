@@ -83,6 +83,25 @@ describe.each([
     }
   })
 
+  it('keeps the main button readable and told apart from the sheet it sits on', () => {
+    expect(contrast(t['on-primary'], t.primary)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t['on-primary'], t['primary-hover'])).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t.primary, t.surface)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('keeps the phone bar a translucent version of the sheet, readable over any content', () => {
+    expect(t.bar.length).toBe(9)
+    expect(t.bar.slice(0, 7)).toBe(t.surface)
+    // Worst case behind the bar: the opposite extreme of the page, ink on the sheet.
+    expect(contrast(t.ink, t.bar, t.canvas)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(t.muted, t.bar, t.canvas)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('shows the sheet as a step apart from the frame', () => {
+    expect(t.surface).not.toBe(t.canvas)
+    expect(contrast(t.line, t.canvas)).toBeGreaterThan(1)
+  })
+
   it('keeps white text readable on the filled buttons', () => {
     expect(contrast('#ffffff', t.accent)).toBeGreaterThanOrEqual(4.5)
     expect(contrast('#ffffff', t['accent-hover'])).toBeGreaterThanOrEqual(4.5)
