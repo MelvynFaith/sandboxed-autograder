@@ -664,6 +664,13 @@ describe('my submissions view', () => {
     const table = await screen.findByRole('table', { name: 'Submission saya untuk Struktur Data' })
     const first = within(table).getAllByRole('row')[1]
     fireEvent.click(within(first).getByRole('button', { name: 'Batalkan' }))
+    // Nothing is cancelled until the dialog is confirmed.
+    const dialog = await screen.findByRole('dialog', { name: /Konfirmasi pembatalan submission Struktur Data/ })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tidak' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(within(table).queryByText('Dibatalkan')).not.toBeInTheDocument()
+    fireEvent.click(within(first).getByRole('button', { name: 'Batalkan' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ya, batalkan' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('Submission dibatalkan.')
     expect(await within(table).findByText('Dibatalkan')).toBeInTheDocument()

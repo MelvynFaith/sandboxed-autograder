@@ -212,6 +212,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is remembered; "Soal" and "Kirim kode" become one tab, "Ruang kerja", and both addresses open it. The link
   "Kirim kode untuk soal N" is dropped next to the editor for a single question. On a narrower screen nothing
   changes.
+- Frontend (interface redesign, student): the history page can be narrowed by assignment (asked of the API,
+  with the page number back at 1) and by status (the page that came back, said so when there is another page),
+  each submission links to its assignment, loading shows placeholders, and an empty history offers a way to the
+  assignment list. Cancelling a queued submission now asks first on the assignment's own "Submission saya" tab
+  as well, with the same dialog as the history page (it cancelled at once there before).
 
 ### Fixed
 

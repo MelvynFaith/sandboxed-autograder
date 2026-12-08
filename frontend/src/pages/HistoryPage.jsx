@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { languageLabel } from '../api/languages.js'
 import { cancelSubmission, getSubmissionHistory } from '../api/submissionHistory.js'
@@ -6,7 +6,11 @@ import { getSubmissionReport } from '../api/submissionReport.js'
 import ScoreMeter from '../components/ScoreMeter.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import SubmissionReport from '../components/SubmissionReport.jsx'
-import FocusTrapDialog from '../components/FocusTrapDialog.jsx'
+import CancelSubmissionDialog from '../components/CancelSubmissionDialog.jsx'
+import EmptyState from '../components/ui/EmptyState.jsx'
+import { ButtonLink } from '../components/ui/Button.jsx'
+import PageHeader from '../components/ui/PageHeader.jsx'
+import { Skeleton } from '../components/ui/Skeleton.jsx'
 import {
   dateFormatter,
   formatScore,
@@ -14,43 +18,8 @@ import {
   submissionStatusStyles,
 } from '../components/submissionLabels.js'
 
-function CancelConfirmation({ assignmentTitle, isCancelling, onCancel, onDismiss, returnFocusRef }) {
-  const titleId = useId()
-
-  return (
-    <FocusTrapDialog
-      labelledBy={titleId}
-      onDismiss={isCancelling ? undefined : onDismiss}
-      returnFocusRef={returnFocusRef}
-    >
-      <h2 className="text-lg font-semibold" id={titleId}>
-        Konfirmasi pembatalan submission {assignmentTitle}
-      </h2>
-      <p className="text-sm text-attention">
-        Batalkan submission ini? Submission yang dibatalkan tidak akan dinilai.
-      </p>
-      <div className="flex flex-wrap gap-3">
-        <button
-          className="rounded-md bg-danger-solid px-4 py-2 font-medium text-white hover:bg-danger-solid-hover disabled:opacity-60"
-          disabled={isCancelling}
-          onClick={onCancel}
-          type="button"
-        >
-          {isCancelling ? 'Membatalkan...' : 'Ya, batalkan'}
-        </button>
-        <button
-          className="rounded-md border border-line-strong bg-surface px-4 py-2 font-medium disabled:opacity-60"
-          disabled={isCancelling}
-          onClick={onDismiss}
-          data-dialog-initial-focus
-          type="button"
-        >
-          Tidak
-        </button>
-      </div>
-    </FocusTrapDialog>
-  )
-}
+const selectClass =
+  'min-h-9 w-full rounded-md border border-line-strong bg-surface px-2 text-sm sm:w-auto'
 
 function HistoryPage() {
   const [submissions, setSubmissions] = useState([])
@@ -66,6 +35,11 @@ function HistoryPage() {
   const [confirmingId, setConfirmingId] = useState(null)
   const [cancellingId, setCancellingId] = useState(null)
   const [cancelNotice, setCancelNotice] = useState(null)
+  // The assignment filter goes to the API; the status filter narrows the page that came back. The
+  // assignments offered are the ones seen so far, so choosing one does not empty the list of choices.
+  const [assignmentFilter, setAssignmentFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [knownAssignments, setKnownAssignments] = useState({})
   const reportRequestId = useRef(0)
   const cancelTrigger = useRef(null)
 
@@ -76,10 +50,21 @@ function HistoryPage() {
       setIsLoading(true)
       setLoadError('')
       try {
-        const result = await getSubmissionHistory({ page, pageSize: 50 })
+        const result = await getSubmissionHistory({
+          page,
+          pageSize: 50,
+          assignmentId: assignmentFilter || undefined,
+        })
         if (isCurrent) {
           setSubmissions(result.items)
           setHasNextPage(result.hasNextPage)
+          setKnownAssignments((current) => {
+            const next = { ...current }
+            for (const item of result.items) {
+              next[item.assignmentId] = item.assignmentTitle
+            }
+            return next
+          })
         }
       } catch (error) {
         if (isCurrent) {
@@ -96,7 +81,7 @@ function HistoryPage() {
     return () => {
       isCurrent = false
     }
-  }, [page, reloadKey])
+  }, [page, reloadKey, assignmentFilter])
 
   async function toggleReport(submissionId) {
     if (selectedId === submissionId) {
@@ -150,27 +135,102 @@ function HistoryPage() {
     }
   }
 
+  const visible = statusFilter
+    ? submissions.filter((submission) => submission.status === statusFilter)
+    : submissions
+  const isFiltered = Boolean(assignmentFilter || statusFilter)
+  const assignmentChoices = Object.entries(knownAssignments).sort((a, b) => a[1].localeCompare(b[1]))
+
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="text-2xl font-semibold">Riwayat Submission</h1>
-      {isLoading && <p className="mt-4 text-muted">Memuat riwayat submission...</p>}
+    <main className="mx-auto max-w-6xl space-y-4 px-4 py-8 sm:px-6 sm:py-10">
+      <PageHeader title="Riwayat Submission" />
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="block text-sm">
+          <span className="mb-1 block text-muted">Assignment</span>
+          <select
+            className={selectClass}
+            onChange={(event) => {
+              setAssignmentFilter(event.target.value)
+              setPage(1)
+              setSelectedId(null)
+            }}
+            value={assignmentFilter}
+          >
+            <option value="">Semua assignment</option>
+            {assignmentChoices.map(([id, title]) => (
+              <option key={id} value={id}>{title}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1 block text-muted">Status</span>
+          <select
+            className={selectClass}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            value={statusFilter}
+          >
+            <option value="">Semua status</option>
+            {Object.entries(submissionStatusLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        {isFiltered && (
+          <button
+            className="min-h-9 text-sm text-link hover:underline"
+            onClick={() => {
+              setAssignmentFilter('')
+              setStatusFilter('')
+              setPage(1)
+            }}
+            type="button"
+          >
+            Hapus filter
+          </button>
+        )}
+      </div>
+      {statusFilter && hasNextPage && (
+        <p className="text-sm text-muted">Filter status hanya menyaring halaman ini.</p>
+      )}
+      {isLoading && (
+        <div aria-busy="true" className="space-y-2">
+          <p className="sr-only" role="status">Memuat riwayat submission...</p>
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      )}
       {loadError && (
         <p className="mt-4 text-danger" role="alert">
           Gagal memuat riwayat submission: {loadError}
         </p>
       )}
-      {!isLoading && !loadError && submissions.length === 0 && (
-        <p className="mt-4 text-muted">Belum ada submission.</p>
+      {!isLoading && !loadError && submissions.length === 0 && !isFiltered && (
+        <EmptyState
+          action={<ButtonLink to="/assignments" variant="primary">Lihat daftar assignment</ButtonLink>}
+          title="Belum ada submission"
+        >
+          Kode yang Anda kirim dari halaman sebuah assignment akan tercatat di sini.
+        </EmptyState>
       )}
-      <ul className="mt-6 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface empty:hidden">
-        {submissions.map((submission) => (
+      {!isLoading && !loadError && visible.length === 0 && isFiltered && (
+        <p className="text-muted">Tidak ada submission yang cocok dengan filter ini.</p>
+      )}
+      <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface empty:hidden">
+        {visible.map((submission) => (
           <li
             className="p-4 sm:p-5"
             key={submission.id}
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold">{submission.assignmentTitle}</h2>
+                <h2 className="text-lg font-semibold">
+                  <Link
+                    className="hover:underline"
+                    to={`/assignments/${encodeURIComponent(submission.assignmentId)}`}
+                  >
+                    {submission.assignmentTitle}
+                  </Link>
+                </h2>
                 <p className="mt-2 inline-flex items-center gap-3 text-sm text-ink tabular-nums">
                   Skor: {formatScore(submission.totalScore, submission.maxScore)}
                   <ScoreMeter max={submission.maxScore} total={submission.totalScore} />
@@ -230,7 +290,7 @@ function HistoryPage() {
               )}
             </div>
             {confirmingId === submission.id && (
-              <CancelConfirmation
+              <CancelSubmissionDialog
                 assignmentTitle={submission.assignmentTitle}
                 isCancelling={cancellingId === submission.id}
                 onCancel={() => confirmCancel(submission.id)}
