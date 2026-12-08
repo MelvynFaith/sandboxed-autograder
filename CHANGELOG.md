@@ -236,6 +236,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   While the question is being created, adding or removing Node.js moves the limits to the matching values as long
   as the lecturer has not changed them; "Isi nilai usulan" applies them on request. The values are shown and saved
   as explicit numbers, and the limits of an existing question are never changed by the form.
+- Frontend (interface redesign, admin): the administration is one screen per job under `/admin`: Pengguna,
+  Impor akun, Antrian dan worker, Batas laju and Audit log, with a tab row (`/admin` opens the users, and
+  that is now where an administrator starts). Users can be searched by name or email and filtered by role
+  (the `q` and `role` parameters of the API), a role is changed in one place and only after a question that
+  names both roles, and the "Menunggu ganti kata sandi" badge no longer wraps. The audit log can be filtered by
+  event and by day (WIB), names the actor instead of a number, shows the events in Indonesian beside the API
+  name, and links the submission. The queue refreshes itself every 15 seconds and shows the dead-worker
+  warning first. The account import stays mounted while another screen is open, so the one-time passwords it
+  holds are not thrown away by a click on another tab.
 
 ### Fixed
 
