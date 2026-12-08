@@ -17,7 +17,11 @@ const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage.jsx'))
 const CoursesPage = lazy(() => import('./pages/CoursesPage.jsx'))
 const HistoryPage = lazy(() => import('./pages/HistoryPage.jsx'))
 const LecturerAssignmentsPage = lazy(() => import('./pages/LecturerAssignmentsPage.jsx'))
-const AdminPage = lazy(() => import('./pages/AdminPage.jsx'))
+const AdminLayout = lazy(() => import('./pages/admin/AdminLayout.jsx'))
+const AdminUsers = lazy(() => import('./pages/admin/UsersPage.jsx'))
+const AdminQueue = lazy(() => import('./pages/admin/QueuePage.jsx'))
+const AdminLimits = lazy(() => import('./pages/admin/LimitsPage.jsx'))
+const AdminAudit = lazy(() => import('./pages/admin/AuditPage.jsx'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'))
 const RecapPage = lazy(() => import('./pages/RecapPage.jsx'))
 const SubmissionCodePage = lazy(() => import('./pages/SubmissionCodePage.jsx'))
@@ -77,8 +81,16 @@ function App() {
               </Route>
               <Route
                 path="/admin"
-                element={<RoleRoute allow={admins}><AdminPage /></RoleRoute>}
-              />
+                element={<RoleRoute allow={admins}><AdminLayout /></RoleRoute>}
+              >
+                <Route index element={<Navigate replace to="users" />} />
+                <Route path="users" element={<AdminUsers />} />
+                {/* The import itself is rendered by the layout, which keeps it mounted. */}
+                <Route path="import" element={null} />
+                <Route path="queue" element={<AdminQueue />} />
+                <Route path="limits" element={<AdminLimits />} />
+                <Route path="audit" element={<AdminAudit />} />
+              </Route>
               <Route path="/profile" element={<ProfilePage />} />
               <Route
                 path="/submissions/:submissionId/report"
