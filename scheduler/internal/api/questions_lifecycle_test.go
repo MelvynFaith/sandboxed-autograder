@@ -99,6 +99,77 @@ func TestQuestionListGetAndDelete(t *testing.T) {
 	}
 }
 
+// TestLastQuestionCannotBeDeleted checks that an assignment keeps at least one question: deleting the
+// only one answers 409 last_question and changes nothing, while with a second question either can go.
+func TestLastQuestionCannotBeDeleted(t *testing.T) {
+	env := newTestEnvironment(t)
+	f := newSubmissionFixture(t, env)
+	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", f.assignmentID)
+	only := questionIDs(t, env, f.assignmentID, f.lecturerAccess)[0]
+	deletePath := func(id int64) string { return fmt.Sprintf("/api/v1/questions/%d", id) }
+
+	response, payload := env.request(t, http.MethodDelete, deletePath(only), nil, f.lecturerAccess)
+	if response.StatusCode != http.StatusConflict {
+		t.Fatalf("delete of the only question = %d, %#v; want 409", response.StatusCode, payload)
+	}
+	assertError(t, payload, "last_question")
+	if got := questionIDs(t, env, f.assignmentID, f.lecturerAccess); len(got) != 1 || got[0] != only {
+		t.Fatalf("questions after the refused delete = %v; want [%d]", got, only)
+	}
+
+	// With a second question the first can go; the one that is left is then protected in turn.
+	second := addQuestion(t, env, assignmentPath, f.lecturerAccess)
+	response, payload = env.request(t, http.MethodDelete, deletePath(only), nil, f.lecturerAccess)
+	if response.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete with a second question = %d, %#v; want 204", response.StatusCode, payload)
+	}
+	response, payload = env.request(t, http.MethodDelete, deletePath(second), nil, f.lecturerAccess)
+	if response.StatusCode != http.StatusConflict {
+		t.Fatalf("delete of the remaining question = %d, %#v; want 409", response.StatusCode, payload)
+	}
+	assertError(t, payload, "last_question")
+	// A question that is already deleted is still a plain 404, not a conflict.
+	response, payload = env.request(t, http.MethodDelete, deletePath(only), nil, f.lecturerAccess)
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("delete of a deleted question = %d, %#v; want 404", response.StatusCode, payload)
+	}
+}
+
+// TestConcurrentDeletesKeepOneQuestion deletes both questions of an assignment at the same time: the
+// assignment lock makes exactly one of them succeed.
+func TestConcurrentDeletesKeepOneQuestion(t *testing.T) {
+	env := newTestEnvironment(t)
+	f := newSubmissionFixture(t, env)
+	assignmentPath := fmt.Sprintf("/api/v1/assignments/%d", f.assignmentID)
+	first := questionIDs(t, env, f.assignmentID, f.lecturerAccess)[0]
+	second := addQuestion(t, env, assignmentPath, f.lecturerAccess)
+
+	statuses := make(chan int, 2)
+	for _, id := range []int64{first, second} {
+		go func() {
+			response, _ := env.request(t, http.MethodDelete, fmt.Sprintf("/api/v1/questions/%d", id), nil, f.lecturerAccess)
+			statuses <- response.StatusCode
+		}()
+	}
+	deleted, refused := 0, 0
+	for range 2 {
+		switch status := <-statuses; status {
+		case http.StatusNoContent:
+			deleted++
+		case http.StatusConflict:
+			refused++
+		default:
+			t.Fatalf("concurrent delete answered %d; want 204 or 409", status)
+		}
+	}
+	if deleted != 1 || refused != 1 {
+		t.Fatalf("concurrent deletes: %d deleted, %d refused; want exactly one of each", deleted, refused)
+	}
+	if got := questionIDs(t, env, f.assignmentID, f.lecturerAccess); len(got) != 1 {
+		t.Fatalf("questions left = %v; want exactly one", got)
+	}
+}
+
 // TestQuestionResourceLimitIsPerQuestion checks that each question of an assignment keeps its own limit
 // (SRS 7.2: ResourceLimit belongs to the question) and that only a manager may change it.
 func TestQuestionResourceLimitIsPerQuestion(t *testing.T) {
