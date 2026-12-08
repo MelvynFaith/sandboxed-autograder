@@ -1,13 +1,16 @@
-import { Suspense, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import BrandMark from '../components/BrandMark.jsx'
 import ErrorBoundary from '../components/ErrorBoundary.jsx'
 import FocusTrapDialog from '../components/FocusTrapDialog.jsx'
-import { CloseIcon, MenuIcon } from '../components/icons.js'
+import { CloseIcon, MenuIcon, SearchIcon } from '../components/icons.js'
 import { IconButton } from '../components/ui/Button.jsx'
 import { PageSkeleton } from '../components/ui/Skeleton.jsx'
 import { useAuth } from '../context/useAuth.js'
 import PasswordChangeRequiredPage from '../pages/PasswordChangeRequiredPage.jsx'
+import CommandPalette from './CommandPalette.jsx'
+import { usePaletteData } from './palette/usePaletteData.js'
+import { shortcutLabel, usePaletteShortcut } from './palette/useShortcut.js'
 import SidebarBody from './SidebarBody.jsx'
 
 function Brand({ onNavigate }) {
@@ -27,6 +30,16 @@ function ProtectedLayout() {
   const [logoutError, setLogoutError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButton = useRef(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const palette = usePaletteData(user?.role)
+  const togglePalette = useCallback(() => setPaletteOpen((open) => !open), [])
+  usePaletteShortcut(paletteOpen, togglePalette)
+  const { refresh: refreshPalette } = palette
+  useEffect(() => {
+    if (paletteOpen) {
+      refreshPalette()
+    }
+  }, [paletteOpen, refreshPalette])
 
   if (!user) {
     // An expired session or a link to a screen behind the sign-in comes back to that screen after
@@ -45,9 +58,15 @@ function ProtectedLayout() {
     return <PasswordChangeRequiredPage />
   }
 
+  function openPalette() {
+    setMenuOpen(false)
+    setPaletteOpen(true)
+  }
+
   async function handleLogout() {
     setLogoutError('')
     setMenuOpen(false)
+    setPaletteOpen(false)
     try {
       await logout()
     } catch (error) {
@@ -67,21 +86,46 @@ function ProtectedLayout() {
         <div className="px-2.5">
           <Brand />
         </div>
+        <button
+          aria-keyshortcuts="Control+K Meta+K"
+          className="flex w-full items-center gap-2 rounded-md border border-line bg-surface/60 px-2.5 text-sm text-muted hover:bg-surface hover:text-ink"
+          onClick={openPalette}
+          type="button"
+        >
+          <SearchIcon />
+          <span className="flex-1 text-left">Cari cepat</span>
+          <kbd aria-hidden="true" className="font-mono text-[0.6875rem]">{shortcutLabel}</kbd>
+        </button>
         <SidebarBody label="Navigasi utama" onLogout={handleLogout} user={user} />
       </aside>
 
       <header className="bar-float sticky top-0 z-10 flex h-12 items-center justify-between border-b border-line px-4 lg:hidden">
         <Brand />
-        <IconButton
-          aria-controls="menu-ponsel"
-          aria-expanded={menuOpen}
-          label="Buka menu"
-          onClick={() => setMenuOpen(true)}
-          ref={menuButton}
-        >
-          <MenuIcon size={20} />
-        </IconButton>
+        <div className="flex items-center">
+          <IconButton label="Cari cepat" onClick={openPalette}>
+            <SearchIcon size={20} />
+          </IconButton>
+          <IconButton
+            aria-controls="menu-ponsel"
+            aria-expanded={menuOpen}
+            label="Buka menu"
+            onClick={() => setMenuOpen(true)}
+            ref={menuButton}
+          >
+            <MenuIcon size={20} />
+          </IconButton>
+        </div>
       </header>
+
+      {paletteOpen && (
+        <CommandPalette
+          data={palette.data}
+          onClose={() => setPaletteOpen(false)}
+          onSignOut={handleLogout}
+          role={user.role}
+          status={palette.status}
+        />
+      )}
 
       {menuOpen && (
         <FocusTrapDialog

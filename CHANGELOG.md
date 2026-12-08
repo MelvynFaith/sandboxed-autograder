@@ -47,6 +47,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   both lists answer as before. The dashboard uses them in the admin and audit screens of the interface redesign.
 - `autograder reset-password --email EMAIL`: the way back in when nobody can log in as an administrator. It gives the account a random one-time password, prints it once, makes the owner choose their own at the next login, revokes the account's refresh tokens and writes `PASSWORD_RESET` to the audit log. Nothing is chosen on the command line, so no password reaches the shell history or the process list. `scheduler/README.md` has the command and `infra/README.md` points to it.
 - Account disabling (migration 000009, `users.disabled_at`): an administrator can disable an account on the Admin page or with `PUT /admin/users/{id}/disabled`, and enable it again. A disabled account cannot log in (403 `account_disabled`, said only after a right password), cannot renew a session, and every request with a token it already holds answers 401 at once; its refresh tokens are revoked. Nothing is deleted. An administrator cannot disable their own account, and the last active administrator cannot be disabled, even when two administrators try it at the same moment. `USER_DISABLED` and `USER_ENABLED` go to the audit log. Going back to schema 8 stops while an account is disabled.
+- Frontend (interface redesign, lecturer): the question table shows, next to each question, how many test
+  cases it has and its highest score (and how many are hidden), and says "Belum ada test case" in the
+  warning colour when there are none, because such a question cannot be graded. The figures come from
+  `GET /assignments/{id}/questions` for managers; without them (an older server) the cell is only the
+  link to the test cases.
 - Audit log coverage for changes by lecturers and administrators (FR-12): creating a course, adding, removing and importing enrollments, creating, changing and deleting an assignment, changing resource limits, creating, changing, deleting and importing test cases, and regrading a submission or a whole assignment each write a row that names who did it, in the same transaction as the change. A hidden test case's input and expected output never enter the log, and a request that changes nothing writes nothing. Before this only role changes, password resets, user imports, rate limits and sandbox events were logged.
 - HTTPS for the Nginx site (`infra/nginx/autograder-tls.conf`): TLS 1.2 and 1.3 on port 443, port 80 redirects and answers certificate renewals, and a loopback listener keeps the smoke test working on the host. `infra/README.md` has the steps, the checks and the way back; the plain HTTP file stays the starting point of a new install.
 - Repository scaffolding: README, MIT license, contribution guide, security policy, and component
@@ -55,6 +60,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dependabot for the Go modules, the Python and the npm dependencies (`.github/dependabot.yml`): a weekly
   pull request for the minor and patch updates of each ecosystem, one for each major update, and a
   7-day wait before a new version is proposed; `CONTRIBUTING.md` says how to review them.
+- Frontend (interface redesign, small screens): below 640 px the grade recap, a student's own submissions,
+  the lecturer's assignment, question and test case tables, and the administration's user and audit tables
+  are lists of cards instead of tables that scroll sideways and cut off the actions (the markup is the
+  same: each cell shows its column name above its value, and the table roles are kept for assistive
+  technology; the parts are `components/ui/Table.jsx`). The note that grades are stale after a test case changed is in the warning colour, not the
+  error colour. Times and scores are written by one module (`components/format.js`); the two label modules
+  and the pages that had their own copy use it.
 - Issue templates for bug reports and user stories, and a pull request template.
 - Weekly progress and sprint review templates under `docs/`.
 - Sandbox Executor (`sandbox/`): `sandbox-exec` runs one command in user, PID, mount, network, UTS
@@ -253,6 +265,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Frontend (interface redesign, command palette): Ctrl+K (⌘K on a Mac), or the "Cari" button in the side column
+  and the bar of a phone, opens a search to jump to a screen. It finds the pages of the role, the assignments
+  (a student's own; for staff those of every Course, and each one's grade recap), the Courses for staff, the
+  screens of the administration and, once two letters are typed, the accounts that match (administrators:
+  the server is asked, and the user list opens filtered to that account), and the settings (theme, sign
+  out). The buttons that open it are named "Cari cepat". Words are matched anywhere in the name, the start of a word first. It is a
+  combobox: the arrow keys move the highlight, Enter opens it, Escape closes it and gives the focus back.
+  It stays shut while another dialog is open, and when the lists cannot be loaded the pages and settings
+  still work and a note says what is missing.
 - Dashboard (`frontend/`): `react-router` and `react-router-dom` 7.18.4 -> 7.18.7, which fix two advisories
   `npm audit` reported as high (a denial of service through route-manifest expansion and a prototype pollution in
   the turbo-stream deserializer). Both are in server-side rendering; this single-page app does not render on a

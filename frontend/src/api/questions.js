@@ -81,6 +81,16 @@ function isIdentifier(value) {
   return typeof value === 'string' || typeof value === 'number'
 }
 
+// The test case figures the API gives to the managers of an assignment (a student's list has none, and
+// neither has the answer to a create or an update): how many test cases, how many of them hidden, and the
+// highest score. Absent unless all three are whole numbers, so a screen shows them only when they are there.
+function readFigures(payload) {
+  const { test_case_count: count, hidden_test_case_count: hidden, max_score: maxScore } = payload
+  return [count, hidden, maxScore].every((value) => Number.isInteger(value) && value >= 0)
+    ? { count, hidden, maxScore }
+    : undefined
+}
+
 export function readQuestion(payload) {
   if (
     !payload ||
@@ -102,6 +112,7 @@ export function readQuestion(payload) {
     description: payload.description,
     languages: readLanguages(payload.languages),
     codeRules: readCodeRules(payload.code_rules),
+    figures: readFigures(payload),
   }
 }
 
