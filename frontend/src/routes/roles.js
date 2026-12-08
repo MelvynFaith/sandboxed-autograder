@@ -9,5 +9,5 @@ export function homeFor(role) {
   if (role === 'dosen') {
     return '/lecturer/assignments'
   }
-  return role === 'admin' ? '/admin' : '/assignments'
+  return role === 'admin' ? '/admin/users' : '/assignments'
 }

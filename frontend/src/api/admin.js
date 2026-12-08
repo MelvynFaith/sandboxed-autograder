@@ -17,6 +17,8 @@ const mockAuditLogs = [
   {
     id: 'audit-1',
     user_id: 'student-1',
+    actor_name: 'Mahasiswa Demo',
+    actor_email: 'mahasiswa@example.test',
     submission_id: 'submission-1',
     event_type: 'SANDBOX_VIOLATION',
     syscall_nr: 41,
@@ -101,6 +103,9 @@ function readAuditLog(entry) {
   return {
     id: String(entry.id),
     userId: String(entry.user_id),
+    // Who the user is, so the log can be read without looking the id up. An older server omits them.
+    actorName: typeof entry.actor_name === 'string' ? entry.actor_name : '',
+    actorEmail: typeof entry.actor_email === 'string' ? entry.actor_email : '',
     submissionId: entry.submission_id == null ? null : String(entry.submission_id),
     eventType: entry.event_type,
     syscallNumber: entry.syscall_nr ?? null,
@@ -109,39 +114,64 @@ function readAuditLog(entry) {
   }
 }
 
-async function getPage(path, mockData, parser, message, page, pageSize) {
+// `filter` holds the optional query parameters of a list; empty values are left out of the request.
+async function getPage(path, mockData, parser, message, page, pageSize, filter = {}) {
   if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1) {
     throw new Error('Nomor halaman dan ukuran halaman harus bilangan bulat positif.')
   }
   if (import.meta.env.VITE_USE_MOCK === 'true') {
     return readPage(mockData, parser, message, page, pageSize)
   }
-  const response = await apiRequest(`${path}?page=${page}&page_size=${pageSize}`)
+  const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) })
+  for (const [name, value] of Object.entries(filter)) {
+    if (value) query.set(name, value)
+  }
+  const response = await apiRequest(`${path}?${query}`)
   if (!response.ok) {
     await throwApiError(response, `Gagal memuat data administrasi (${response.status}).`)
   }
   return readPage(await response.json(), parser, message, page, pageSize)
 }
 
-export async function getAdminUsers(page = 1, pageSize = 50) {
+// `filter.q` is a part of the name or email and `filter.role` one of the three roles (the server
+// validates both; the mock applies them too).
+export async function getAdminUsers(page = 1, pageSize = 50, filter = {}) {
+  const needle = (filter.q ?? '').trim().toLowerCase()
   return getPage(
     '/admin/users',
-    mockUsers,
+    mockUsers.filter(
+      (user) =>
+        (!filter.role || user.role === filter.role) &&
+        (!needle || user.name.toLowerCase().includes(needle) || user.email.toLowerCase().includes(needle)),
+    ),
     readUser,
     'Respons daftar pengguna tidak sesuai format.',
     page,
     pageSize,
+    { q: filter.q?.trim(), role: filter.role },
   )
 }
 
-export async function getAdminAuditLogs(page = 1, pageSize = 50) {
+// `filter.eventType` is an event name (ROLE_CHANGED), `filter.from` (inclusive) and `filter.to`
+// (exclusive) are RFC 3339 instants.
+export async function getAdminAuditLogs(page = 1, pageSize = 50, filter = {}) {
+  const from = filter.from ? Date.parse(filter.from) : null
+  const to = filter.to ? Date.parse(filter.to) : null
   return getPage(
     '/admin/audit-logs',
-    mockAuditLogs,
+    mockAuditLogs.filter((entry) => {
+      const at = Date.parse(entry.created_at)
+      return (
+        (!filter.eventType || entry.event_type === filter.eventType) &&
+        (from === null || at >= from) &&
+        (to === null || at < to)
+      )
+    }),
     readAuditLog,
     'Respons daftar audit log tidak sesuai format.',
     page,
     pageSize,
+    { event_type: filter.eventType, from: filter.from, to: filter.to },
   )
 }
 

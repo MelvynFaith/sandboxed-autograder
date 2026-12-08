@@ -24,7 +24,7 @@ describe('homeFor', () => {
   it('names the screen each role starts from', () => {
     expect(homeFor('mahasiswa')).toBe('/assignments')
     expect(homeFor('dosen')).toBe('/lecturer/assignments')
-    expect(homeFor('admin')).toBe('/admin')
+    expect(homeFor('admin')).toBe('/admin/users')
     expect(homeFor('unknown')).toBe('/assignments')
   })
 })
@@ -33,7 +33,7 @@ describe('the address /', () => {
   it.each([
     ['mahasiswa', 'Daftar Assignment', '/assignments'],
     ['dosen', 'Kelola Assignment', '/lecturer/assignments'],
-    ['admin', 'Administrasi', '/admin'],
+    ['admin', 'Administrasi', '/admin/users'],
   ])('opens the home of a %s', async (role, heading, path) => {
     signIn(role)
     window.history.pushState({}, '', '/')

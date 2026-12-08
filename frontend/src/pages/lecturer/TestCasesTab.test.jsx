@@ -76,6 +76,44 @@ describe('test case tab', () => {
     expect(screen.getByText('3 test case, 2 tersembunyi. Nilai maksimum 100.')).toBeInTheDocument()
   })
 
+  it('previews the input and the output, and names the matching mode in words', async () => {
+    getTestCases.mockResolvedValue([
+      { ...testCase(1, 10, false), input: '3\n4\n5\n', expectedOutput: '12\n', matchMode: 'EXACT' },
+      { ...testCase(2, 10, false), input: '', expectedOutput: 'x'.repeat(80) },
+    ])
+    render(<App />)
+
+    const rows = within(await screen.findByRole('table', { name: 'Test case soal ini' })).getAllByRole('row')
+    expect(within(rows[1]).getByText('3…')).toHaveAttribute('title', '3\n4\n5\n')
+    expect(within(rows[1]).getByText('12')).toBeInTheDocument()
+    const exact = within(rows[1]).getByText('Persis')
+    expect(exact).toHaveAttribute('title', 'EXACT')
+    expect(within(rows[2]).getByText('kosong')).toBeInTheDocument()
+    expect(within(rows[2]).getByText(`${'x'.repeat(60)}…`)).toBeInTheDocument()
+    expect(within(rows[2]).getByText('Abaikan spasi')).toBeInTheDocument()
+  })
+
+  it('warns before the form that a change makes existing grades stale', async () => {
+    getTestCases.mockResolvedValue([testCase(1, 20, false)])
+    render(<App />)
+
+    expect(await screen.findByText(/berstatus usang/)).toHaveTextContent('Rekap nilai')
+  })
+
+  it('opens the question the Soal tab linked to', async () => {
+    getQuestions.mockResolvedValue([
+      { id: '21', assignmentId: '7', position: 1, title: 'Satu', description: 'a', languages: ['python'], codeRules: { constructs: [], names: [] } },
+      { id: '22', assignmentId: '7', position: 2, title: 'Dua', description: 'b', languages: ['python'], codeRules: { constructs: [], names: [] } },
+    ])
+    getTestCases.mockResolvedValue([])
+    window.history.pushState({}, '', '/lecturer/assignments/7/testcases?courseId=3&question=22')
+    render(<App />)
+
+    expect(await screen.findByRole('heading', { name: /Test case — soal 2: Dua/ })).toBeInTheDocument()
+    expect(getTestCases).toHaveBeenCalledWith('22')
+    expect(screen.getByLabelText('Soal')).toHaveValue('22')
+  })
+
   it('says that nothing can be graded yet when there is no test case', async () => {
     getTestCases.mockResolvedValue([])
     render(<App />)
