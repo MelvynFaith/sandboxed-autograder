@@ -214,3 +214,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one on screen. (3) The assignment description a lecturer edits under "Pengaturan" now reaches students of a
   single-question assignment: the problem page shows it as "Deskripsi assignment" as soon as it differs from the
   question's own statement (it was shown only when there were two or more questions).
+- Dashboard (`frontend/`): `react-router` and `react-router-dom` 7.18.4 -> 7.18.7, which fix two advisories
+  `npm audit` reported as high (a denial of service through route-manifest expansion and a prototype pollution in
+  the turbo-stream deserializer). Both are in server-side rendering; this single-page app does not render on a
+  server, so it was not exploitable here. `npm audit` now reports 0 vulnerabilities.
