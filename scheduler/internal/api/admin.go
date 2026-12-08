@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"time"
 
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/audit"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/health"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/settings"
@@ -48,13 +51,48 @@ func rateLimitsOf(s settings.Settings) rateLimits {
 	}
 }
 
+// eventTypePattern is the shape of an audit event name (SANDBOX_VIOLATION, ROLE_CHANGED, ...).
+var eventTypePattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+
+// auditFilter reads event_type, from and to of GET /admin/audit-logs. from and to are RFC 3339 instants;
+// from is inclusive and to exclusive. It writes the 400 itself and returns false when one is invalid.
+func auditFilter(w http.ResponseWriter, r *http.Request) (audit.Filter, bool) {
+	query := r.URL.Query()
+	filter := audit.Filter{EventType: query.Get("event_type")}
+	if filter.EventType != "" && !eventTypePattern.MatchString(filter.EventType) {
+		writeError(w, http.StatusBadRequest, "invalid_filter", "event_type harus berupa nama peristiwa huruf besar, misalnya ROLE_CHANGED.")
+		return audit.Filter{}, false
+	}
+	for name, target := range map[string]**time.Time{"from": &filter.From, "to": &filter.To} {
+		value := query.Get(name)
+		if value == "" {
+			continue
+		}
+		instant, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_filter", name+" harus berupa waktu RFC 3339, misalnya 2026-12-01T00:00:00+07:00.")
+			return audit.Filter{}, false
+		}
+		*target = &instant
+	}
+	if filter.From != nil && filter.To != nil && !filter.From.Before(*filter.To) {
+		writeError(w, http.StatusBadRequest, "invalid_filter", "from harus lebih awal dari to.")
+		return audit.Filter{}, false
+	}
+	return filter, true
+}
+
 func (a *API) listAuditLogs(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	page, pageSize, ok := parsePage(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_pagination", "page dan page_size harus bilangan bulat positif; page_size maksimal 100.")
 		return
 	}
-	result, err := a.auditLogs.List(r.Context(), page, pageSize)
+	filter, ok := auditFilter(w, r)
+	if !ok {
+		return
+	}
+	result, err := a.auditLogs.List(r.Context(), page, pageSize, filter)
 	if err != nil {
 		internalError(w, "list audit logs", err)
 		return
