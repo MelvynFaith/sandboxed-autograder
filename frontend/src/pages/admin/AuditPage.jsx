@@ -130,7 +130,7 @@ function AuditPage() {
                       {entry.syscallNumber !== null && <span>Syscall ditolak: {entry.syscallNumber}</span>}
                       {entry.submissionId && (
                         <Link
-                          className="text-link hover:underline"
+                          className="inline-flex min-h-6 items-center text-link hover:underline"
                           to={`/submissions/${encodeURIComponent(entry.submissionId)}/report`}
                         >
                           Submission #{entry.submissionId}

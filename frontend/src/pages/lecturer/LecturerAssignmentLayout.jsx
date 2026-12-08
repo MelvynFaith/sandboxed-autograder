@@ -67,7 +67,7 @@ function LecturerAssignmentLayout() {
         <ol className="flex flex-wrap items-center gap-2 text-muted">
           <li>
             <Link
-              className="text-link hover:underline"
+              className="inline-flex min-h-6 items-center text-link hover:underline"
               to={`/lecturer/assignments${
                 assignment ? `?courseId=${encodeURIComponent(assignment.courseId)}` : ''
               }`}

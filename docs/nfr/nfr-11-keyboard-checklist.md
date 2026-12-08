@@ -13,6 +13,13 @@ tanpa mengklaim hasil yang tidak benar-benar dilakukan.
 
 | Halaman | Langkah | Hasil | Catatan |
 | --- | --- | --- | --- |
+| Skip link | Tab pertama pada halaman terproteksi | PASS (browser headless, mock) | 8 Des 2026, dosen, 1440 px: Tab pertama memfokuskan tautan "Lewati ke isi halaman". Diuji juga di unit test. |
+| Palet perintah | Ctrl+K membuka; fokus di kotak cari | PASS (browser headless, mock) | 8 Des 2026, dosen, 1440 px: fokus awal ada di input `combobox`. |
+| Palet perintah | Ketik, ArrowDown memindahkan sorotan | PASS (browser headless, mock) | "da" menghasilkan 13 opsi; ArrowDown mengisi `aria-activedescendant` dengan opsi `aria-selected`; fokus tetap di input. |
+| Palet perintah | Tab tidak keluar dari dialog | PASS (browser headless, mock) | Setelah 6 kali Tab fokus masih berada di dalam dialog. |
+| Palet perintah | Escape menutup dan fokus kembali | PASS (browser headless, mock) | Desktop: fokus kembali ke elemen yang fokus sebelumnya (tautan lewati). Ponsel 390 px: tombol "Cari cepat" dibuka dengan Enter, Escape mengembalikan fokus ke tombol itu. |
+| Palet perintah | Enter memilih; Ctrl+K lagi menutup | PASS (browser headless, mock) | Admin: "audit" lalu Enter membuka `/admin/audit` dan menutup palet. Ctrl+K dua kali membuka lalu menutup. |
+| Palet perintah (admin) | Cari akun, Enter | PASS (browser headless, mock) | "dosen" menampilkan akun Dosen Demo; Enter membuka `/admin/users?q=dosen%40example.test` dan daftar menampilkan akun itu. Pembaca layar belum diperiksa. |
 | Login | Tab email → password → tombol masuk; Shift+Tab kembali | PARTIAL | Managed browser, mock, 360 px: email/password/tombol difokuskan dan Enter masuk ke dashboard. Fokus terlihat pada kontrol yang diperiksa; audit Shift+Tab lintas seluruh rute/perangkat belum lengkap. |
 | Register | Tab melewati semua field dan tombol submit | PASS (alur maju) | Managed browser, mock: Nama → Email → Password → Konfirmasi password → Daftar → Login. CSS fokus pada field menampilkan outline 1 px warna `rgb(229, 151, 0)`. Pengiriman pendaftaran belum dijalankan. |
 | Upload submission | Tab ke file input, Enter membuka chooser, pilih berkas, Enter untuk upload | PARTIAL | Mahasiswa, mock: Tab menjangkau input file; Enter memicu event file chooser. Berkas uji sintetis dipilih di browser dan Enter pada Upload menghasilkan “Kode berhasil diunggah.” Pemilihan di dialog OS native belum diverifikasi. |

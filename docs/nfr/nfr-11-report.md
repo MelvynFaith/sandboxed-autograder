@@ -9,6 +9,11 @@
 - Viewport: 360 × 900, 768 × 900, 1280 × 900 CSS px
 - Issue: [#112](https://github.com/MelvynFaith/sandboxed-autograder/issues/112)
 
+> Perombakan antarmuka (PR #196-#211, Des 2026) mengubah shell, rute, dan banyak halaman sesudah audit
+> ini. Bagian "Audit ulang — 8 Des 2026" di bagian akhir adalah pengukuran terbaru; tabel rute dan hasil
+> 2026-10-25 di atas adalah catatan sejarah dan tidak lagi menggambarkan semua halaman (mis. `/admin`
+> kini terbagi menjadi lima layar).
+
 ## Ringkasan
 
 Di antara 63 kombinasi halaman konten, peran, dan lebar viewport, tidak ada
@@ -214,3 +219,40 @@ Pemeriksaan tetap parsial: kontrol tanggal native menghentikan pengukuran
 urutan Tab di managed browser, pemilihan berkas pada dialog OS native belum
 diverifikasi, dan tidak semua kontrol di semua rute diuji. Issue #112 tetap
 terbuka sampai langkah tersebut diperiksa pada browser normal.
+
+## Audit ulang — 8 Des 2026 (setelah perombakan antarmuka)
+
+- Kode yang diukur: `develop` `a5ef862` (sudah memuat #208 sampai #211: palet perintah, kartu pada ponsel, tab Pratinjau) ditambah perbaikan ukuran target pada PR ini. Pengukuran dijalankan dua kali, sebelum dan sesudah #209-#211 masuk; hasilnya sama.
+- Lingkungan: frontend mock (`VITE_USE_MOCK=true`), Vite `http://localhost:5199`, Chromium headless
+  yang digerakkan lewat Chrome DevTools Protocol, tema terang. Lebar 360 px (emulasi ponsel), 768 px, dan
+  1280 px. Skrip pengukur tidak disimpan di repositori.
+- Cakupan: 28 pasangan rute dan peran (publik 2, mahasiswa 6, dosen 12, admin 8; semua layar administrasi,
+  tab assignment dosen, dan rute laporan/kode) pada tiga lebar = 84 kombinasi.
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Overflow horizontal dokumen (`scrollWidth` > lebar viewport) | 0 dari 84 |
+| Tautan/tombol tanpa nama aksesibel | 0 dari 84 |
+| Field tanpa label atau `aria-label` | 0 dari 84 |
+| Halaman tanpa tepat satu `h1` | 0 dari 84 |
+| Halaman kosong (teks < 40 karakter) | 0 dari 84 |
+| Target lebih kecil dari 24 × 24 CSS px (WCAG 2.2, SC 2.5.8) | Awalnya 20 kombinasi bermasalah; 5 di antaranya tautan (tautan "Kelola" pada tabel soal, tautan Breadcrumb, tautan "Submission #…" pada audit log, judul assignment pada kartu 360 px). Tautan itu diberi tinggi minimal 24-36 px pada PR ini. Sisa 15 kombinasi adalah radio/checkbox bawaan 13 × 13 px (pilihan tema, jenis assignment, test case tersembunyi) di dalam label berukuran minimal 189 × 36 px yang ikut menjadi target klik; diterima sebagai target berupa label. |
+
+Tidak diukur ulang atau tidak dijalankan pada audit ini, sehingga angka lama tidak boleh dianggap berlaku
+untuk antarmuka yang baru:
+
+- Pemindaian axe-core (0 pelanggaran pada 21 kombinasi di atas berlaku untuk antarmuka lama). axe-core tidak
+  terpasang di proyek dan tidak diunduh; **BELUM DIVERIFIKASI** pada antarmuka baru.
+- Ukuran target 44 × 44 px pada pointer kasar (CSS `@media (pointer: coarse)`); pengukuran ini hanya
+  memeriksa batas minimum 24 px.
+- Tema gelap pada pengukuran di atas. Kontras kedua tema dijaga oleh `src/theme.test.js` (teks 4,5:1, batas
+  kontrol 3:1), dan inspector desain memeriksa layar utama pada tema terang dan gelap, tetapi bukan
+  pemindaian aksesibilitas.
+- Pembaca layar (NVDA, VoiceOver), Safari/Firefox, 768 px untuk beberapa layar yang hanya dilihat pada 1440
+  dan 390 px, server sungguhan (semua pengukuran memakai data mock), dan perangkat sentuh fisik.
+
+Pemeriksaan keyboard untuk shell dan palet perintah ditambahkan ke
+[checklist keyboard](./nfr-11-keyboard-checklist.md) (baris Skip link dan Palet perintah). Status NFR-11
+secara keseluruhan tetap **belum lulus penuh**: item parsial dari audit sebelumnya (kontrol tanggal native,
+dialog berkas OS, penelusuran seluruh kontrol, pembaca layar) belum ditutup, dan beberapa halaman sudah berubah
+sejak diperiksa.

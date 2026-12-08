@@ -114,7 +114,7 @@ function QuestionsTab() {
                     {question.figures && <TestCaseFigures figures={question.figures} />}
                     <Link
                       aria-label={`Test case soal ${question.position}`}
-                      className="font-medium text-link hover:underline"
+                      className="inline-flex min-h-9 items-center font-medium text-link hover:underline"
                       to={`../testcases?question=${encodeURIComponent(question.id)}`}
                     >
                       Kelola

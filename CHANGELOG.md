@@ -267,9 +267,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   warning first. The account import stays mounted while another screen is open, so the one-time passwords it
   holds are not thrown away by a click on another tab.
 
+- Frontend (interface redesign, documentation and audit): `frontend/README.md` describes the shell, the
+  command palette, the theme (IBM Plex, one accent, where shadow and transparency are allowed) and the
+  current routes; the NFR-11 report has a new section with a measurement of every screen at 360, 768 and
+  1280 px (no overflow, unnamed control, unlabelled field or heading problem in 84 combinations) and says
+  what was not measured again (axe-core, 44 px targets, dark theme scan, screen reader); the keyboard
+  checklist has rows for the skip link and the palette. Five links under 24 px (the "Kelola" link of the
+  question table, the breadcrumb links, the submission link of the audit log, the assignment title on a
+  phone) are now at least 24 px tall.
+
 ### Fixed
 
-- Frontend (interface redesign, command palette): Ctrl+K (⌘K on a Mac), or the "Cari" button in the side column
+- Frontend (interface redesign, command palette): Ctrl+K (⌘K on a Mac), or the "Cari cepat" button in the side column
   and the bar of a phone, opens a search to jump to a screen. It finds the pages of the role, the assignments
   (a student's own; for staff those of every Course, and each one's grade recap), the Courses for staff, the
   screens of the administration and, once two letters are typed, the accounts that match (administrators:

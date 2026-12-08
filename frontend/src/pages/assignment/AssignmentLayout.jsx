@@ -66,7 +66,7 @@ function AssignmentLayout() {
       <nav aria-label="Breadcrumb" className="text-sm">
         <ol className="flex flex-wrap items-center gap-2 text-muted">
           <li>
-            <Link className="text-link hover:underline" to="/assignments">
+            <Link className="inline-flex min-h-6 items-center text-link hover:underline" to="/assignments">
               Daftar Assignment
             </Link>
           </li>
