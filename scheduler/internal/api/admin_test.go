@@ -240,8 +240,8 @@ func TestAdminAuditLogsAreNewestFirstAndPaginated(t *testing.T) {
 	entries := make([]map[string]any, len(items))
 	for i, item := range items {
 		entries[i] = item.(map[string]any)
-		if len(entries[i]) != 7 {
-			t.Fatalf("audit log item %d = %#v; want exactly the 7 FR-12 fields", i, entries[i])
+		if len(entries[i]) != 9 {
+			t.Fatalf("audit log item %d = %#v; want the 7 FR-12 fields and the actor's name and email", i, entries[i])
 		}
 	}
 
@@ -249,6 +249,9 @@ func TestAdminAuditLogsAreNewestFirstAndPaginated(t *testing.T) {
 	if roleChange["event_type"] != "ROLE_CHANGED" || int64Field(t, roleChange, "user_id") != fixture.admin.ID ||
 		!strings.Contains(stringField(t, roleChange, "detail"), `"new_role":"LECTURER"`) {
 		t.Fatalf("newest entry = %#v; want the admin's role change", roleChange)
+	}
+	if stringField(t, roleChange, "actor_name") != fixture.admin.Name || stringField(t, roleChange, "actor_email") != fixture.admin.Email {
+		t.Fatalf("role change names the actor %#v; want the admin", roleChange)
 	}
 	assertNull(t, roleChange, "submission_id")
 	assertNull(t, roleChange, "syscall_nr")

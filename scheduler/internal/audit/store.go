@@ -18,9 +18,13 @@ import (
 
 // Entry is one audit log row. SubmissionID and SyscallNr are null, not omitted, when the event has
 // none: a role change belongs to no submission, and only a denied syscall has a number.
+//
+// ActorName and ActorEmail are who UserID is, so the reader of the log does not have to look the id up.
 type Entry struct {
 	ID           int64     `json:"id"`
 	UserID       int64     `json:"user_id"`
+	ActorName    string    `json:"actor_name"`
+	ActorEmail   string    `json:"actor_email"`
 	SubmissionID *int64    `json:"submission_id"`
 	EventType    string    `json:"event_type"`
 	SyscallNr    *int      `json:"syscall_nr"`
@@ -44,14 +48,27 @@ type Store struct {
 // NewStore returns a Store that uses pool.
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
+// Filter narrows the log. The zero value keeps every row. EventType is exact; From is inclusive and To
+// exclusive, so consecutive days do not share a row at midnight.
+type Filter struct {
+	EventType string
+	From, To  *time.Time
+}
+
 // List returns page (from 1) of the log, pageSize rows at most, newest first. Rows written in one
 // transaction share created_at, so the id breaks the tie and keeps the order stable from one page to
-// the next. The ORDER BY matches audit_logs_created_at_idx, which serves the query.
-func (s *Store) List(ctx context.Context, page, pageSize int) (Page, error) {
+// the next. The ORDER BY matches audit_logs_created_at_idx, which serves the query. The actor comes
+// from users: audit_logs.user_id is NOT NULL and ON DELETE RESTRICT, so the join always finds one.
+func (s *Store) List(ctx context.Context, page, pageSize int, filter Filter) (Page, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, user_id, submission_id, event_type, syscall_nr, detail, created_at
-		FROM audit_logs
-		ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2`, pageSize+1, (page-1)*pageSize)
+		SELECT a.id, a.user_id, u.name, u.email, a.submission_id, a.event_type, a.syscall_nr, a.detail, a.created_at
+		FROM audit_logs a
+		JOIN users u ON u.id = a.user_id
+		WHERE ($3 = '' OR a.event_type = $3)
+		  AND ($4::timestamptz IS NULL OR a.created_at >= $4)
+		  AND ($5::timestamptz IS NULL OR a.created_at < $5)
+		ORDER BY a.created_at DESC, a.id DESC LIMIT $1 OFFSET $2`,
+		pageSize+1, (page-1)*pageSize, filter.EventType, filter.From, filter.To)
 	if err != nil {
 		return Page{}, fmt.Errorf("audit: list: %w", err)
 	}
@@ -61,7 +78,7 @@ func (s *Store) List(ctx context.Context, page, pageSize int) (Page, error) {
 	items := make([]Entry, 0, pageSize+1)
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.ID, &e.UserID, &e.SubmissionID, &e.EventType, &e.SyscallNr,
+		if err := rows.Scan(&e.ID, &e.UserID, &e.ActorName, &e.ActorEmail, &e.SubmissionID, &e.EventType, &e.SyscallNr,
 			&e.Detail, &e.CreatedAt); err != nil {
 			return Page{}, fmt.Errorf("audit: scan: %w", err)
 		}

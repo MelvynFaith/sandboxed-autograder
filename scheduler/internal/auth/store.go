@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -557,12 +558,33 @@ func (s *Store) SetDisabled(ctx context.Context, actorID, userID int64, disabled
 	return user, nil
 }
 
-func (s *Store) ListUsers(ctx context.Context, page, pageSize int) (UserPage, error) {
+// UserFilter narrows the user list. Query is a case-insensitive part of the name or the email; Role is
+// one of the Role constants. The zero value keeps every user.
+type UserFilter struct {
+	Query string
+	Role  string
+}
+
+// likePattern is a pattern that matches text containing s literally: the characters LIKE treats as
+// wildcards (and the escape character) are escaped, so a search for "50%" or "a_b" finds those.
+func likePattern(s string) string {
+	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+	return "%" + escaped + "%"
+}
+
+// ListUsers returns page (from 1) of the users that match filter, ordered by id.
+func (s *Store) ListUsers(ctx context.Context, page, pageSize int, filter UserFilter) (UserPage, error) {
 	offset := (page - 1) * pageSize
+	pattern := ""
+	if filter.Query != "" {
+		pattern = likePattern(filter.Query)
+	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, name, email, role, must_change_password, disabled_at IS NOT NULL FROM users
+		WHERE ($3 = '' OR name ILIKE $3 ESCAPE '\' OR email ILIKE $3 ESCAPE '\')
+		  AND ($4 = '' OR role = $4)
 		ORDER BY id LIMIT $1 OFFSET $2
-	`, pageSize+1, offset)
+	`, pageSize+1, offset, pattern, filter.Role)
 	if err != nil {
 		return UserPage{}, fmt.Errorf("list users: %w", err)
 	}
