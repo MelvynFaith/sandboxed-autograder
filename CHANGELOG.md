@@ -279,6 +279,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   question table, the breadcrumb links, the submission link of the audit log, the assignment title on a
   phone) are now at least 24 px tall.
 
+- Frontend (lecturer): a question is added or changed in a drawer on the right edge instead of a form
+  under the table, so the table stays in view and the form has the whole height. The drawer is a dialog
+  (focus starts in the title field and is kept inside, Escape closes it, focus returns to the button that
+  opened it). Escape and the close button ask before throwing away what was typed; Batal closes at once;
+  a click beside the drawer does not close it, so a stray click cannot lose the form. A refusal while
+  saving is shown inside the drawer.
+
 ### Fixed
 
 - Frontend (interface redesign, command palette): Ctrl+K (⌘K on a Mac), or the "Cari cepat" button in the side column

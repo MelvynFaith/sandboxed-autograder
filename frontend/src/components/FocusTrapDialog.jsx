@@ -11,7 +11,9 @@ const focusableSelector = [
 
 // `variant="sheet"` is a panel that slides in from the left edge (the phone menu); a click on the
 // scrim beside it dismisses it. `variant="palette"` is a wide panel near the top (the command palette),
-// also dismissed by a click on the scrim. The default is a centred card.
+// also dismissed by a click on the scrim. `variant="drawer"` is a tall panel on the right edge for a
+// form (a question); a click on the scrim does not dismiss it, so a stray click cannot throw away what was
+// typed (Escape still does: the caller decides what it asks first). The default is a centred card.
 function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, variant = 'center', children }) {
   const dialogRef = useRef(null)
   const onDismissRef = useRef(onDismiss)
@@ -93,6 +95,23 @@ function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, variant = 'cen
         tabIndex={-1}
       >
         <div className="w-full max-w-xl overflow-hidden rounded-xl bg-surface shadow-float">{children}</div>
+      </div>
+    )
+  }
+
+  if (variant === 'drawer') {
+    return (
+      <div
+        aria-labelledby={labelledBy}
+        aria-modal="true"
+        className="fixed inset-0 z-20 flex justify-end bg-scrim"
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <div className="flex h-full w-full max-w-2xl flex-col overflow-y-auto bg-surface p-4 shadow-sheet sm:p-6">
+          {children}
+        </div>
       </div>
     )
   }

@@ -99,8 +99,7 @@ function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, set
   const section = 'space-y-4 border-t border-line pt-5 first-of-type:border-t-0 first-of-type:pt-0'
 
   return (
-    <form className="space-y-5 rounded-lg border border-line bg-surface p-5" onSubmit={save}>
-      <h3 className="text-lg font-semibold">{isEditing ? 'Ubah soal' : 'Tambah soal'}</h3>
+    <form className="space-y-5" onSubmit={save}>
       {limitsError && (
         <p className="text-sm text-danger" role="alert">
           Gagal memuat batas sumber daya: {limitsError}
@@ -112,6 +111,7 @@ function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, set
           <span className="mb-1 block font-medium">Judul</span>
           <input
             className="w-full rounded-md border border-line-strong p-2"
+            data-dialog-initial-focus
             name="title"
             onChange={handleChange}
             required
