@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import AuthShell from '../components/AuthShell.jsx'
 import { useAuth } from '../context/useAuth.js'
+import { homeFor } from '../routes/roles.js'
 
 function LoginPage() {
   const { user, login, sessionNotice } = useAuth()
@@ -15,7 +16,7 @@ function LoginPage() {
 
   useEffect(() => {
     if (user && !isLoggingIn.current) {
-      navigate('/assignments', { replace: true })
+      navigate(homeFor(user.role), { replace: true })
     }
   }, [navigate, user])
 
@@ -27,8 +28,7 @@ function LoginPage() {
 
     try {
       const authenticatedUser = await login(email, password)
-      const destination = authenticatedUser.role === 'admin' ? '/admin' : '/assignments'
-      navigate(destination, { replace: true })
+      navigate(homeFor(authenticatedUser.role), { replace: true })
     } catch (loginError) {
       isLoggingIn.current = false
       setError(loginError.message)

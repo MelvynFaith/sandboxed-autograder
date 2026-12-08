@@ -415,7 +415,7 @@ describe('HistoryPage', () => {
     setUser('admin')
     render(<App />)
 
-    expect(await screen.findByRole('heading', { name: 'Daftar Assignment' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Administrasi' })).toBeInTheDocument()
     expect(getSubmissionHistory).not.toHaveBeenCalled()
   })
 })

@@ -179,7 +179,7 @@ describe('Course management and student assignment routes', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/v1/courses?page=1&page_size=10',
       '/api/v1/courses/1/assignments?page=1&page_size=10',
-      '/api/v1/submissions?page=1&page_size=1&assignment_id=4',
+      '/api/v1/submissions?page=1&page_size=50&assignment_id=4',
     ])
   })
 
