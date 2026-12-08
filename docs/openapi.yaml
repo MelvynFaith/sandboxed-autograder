@@ -1319,7 +1319,7 @@ paths:
       tags: [Questions]
       operationId: listQuestions
       summary: List the questions of an assignment
-      description: Students enrolled in the Course, its current lecturer, and ADMIN may list questions, in position order. Deleted questions are not listed.
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may list questions, in position order. Deleted questions are not listed. The lecturer of the Course and ADMIN also get the test case figures of each question (`test_case_count`, `hidden_test_case_count`, `max_score`); a student never does, so the number of hidden tests is not disclosed.
       responses:
         '200':
           description: Every live question of the assignment.
@@ -2627,6 +2627,21 @@ components:
         updated_at:
           type: string
           format: date-time
+    QuestionStats:
+      type: object
+      description: Given to the managers of the assignment only, all three together, so none is required of the question. Retired (deleted) test cases are not counted.
+      properties:
+        test_case_count:
+          type: integer
+          minimum: 0
+        hidden_test_case_count:
+          type: integer
+          minimum: 0
+          description: How many of `test_case_count` are hidden from students.
+        max_score:
+          type: integer
+          minimum: 0
+          description: The highest score of the question, the sum of the weights of its test cases.
     QuestionPage:
       type: object
       required: [items, page, page_size, has_next]
@@ -2634,7 +2649,10 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/Question'
+            allOf:
+              - $ref: '#/components/schemas/Question'
+              - $ref: '#/components/schemas/QuestionStats'
+            description: A question; the figures of QuestionStats are present for managers only.
         page:
           type: integer
         page_size:

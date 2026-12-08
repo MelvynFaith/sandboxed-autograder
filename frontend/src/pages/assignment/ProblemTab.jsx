@@ -158,13 +158,9 @@ function QuestionPanel({ question, windowState, showSubmitLink }) {
 }
 
 // The problem statement of the assignment, then one section per question: each with its own limits,
-// language, code rules, statement and examples.
-function ProblemTab() {
-  const { assignment, questions, windowState } = useOutletContext()
-  // Next to the editor, a link that only leads to the editor is noise; with several questions it
-  // still picks the question the editor is for.
-  const wide = useMediaQuery(WIDE)
-  const showSubmitLink = !wide || questions.length > 1
+// language, code rules, statement and examples. The student's page and the lecturer's preview of it
+// are this same view, so the preview can never show something else than a student sees.
+export function ProblemView({ assignment, questions, windowState, showSubmitLink }) {
   // A single question shares the description of its assignment until the lecturer edits one of them.
   const showStatement =
     questions.length > 1 ||
@@ -191,6 +187,22 @@ function ProblemTab() {
         />
       ))}
     </div>
+  )
+}
+
+// The student's problem page.
+function ProblemTab() {
+  const { assignment, questions, windowState } = useOutletContext()
+  // Next to the editor, a link that only leads to the editor is noise; with several questions it
+  // still picks the question the editor is for.
+  const wide = useMediaQuery(WIDE)
+  return (
+    <ProblemView
+      assignment={assignment}
+      questions={questions}
+      showSubmitLink={!wide || questions.length > 1}
+      windowState={windowState}
+    />
   )
 }
 

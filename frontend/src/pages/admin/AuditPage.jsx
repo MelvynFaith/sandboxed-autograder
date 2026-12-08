@@ -6,6 +6,7 @@ import EmptyState from '../../components/ui/EmptyState.jsx'
 import { Skeleton } from '../../components/ui/Skeleton.jsx'
 import { auditEventLabel, auditEventLabels, wibDayEnd, wibDayStart } from './auditEvents.js'
 import { dateTimeFormatter, fieldClass, PAGE_SIZE } from './constants.js'
+import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/Table.jsx'
 import { LoadError, Pagination } from './shared.jsx'
 import { useResource } from './useResource.js'
 
@@ -89,31 +90,31 @@ function AuditPage() {
         </EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-          <table className="min-w-full text-left text-sm">
+          <Table className="min-w-full text-left text-sm">
             <caption className="sr-only">Catatan audit, yang terbaru di atas</caption>
-            <thead className="bg-inset">
-              <tr>
-                <th className="p-3" scope="col">Waktu</th>
-                <th className="p-3" scope="col">Peristiwa</th>
-                <th className="p-3" scope="col">Oleh</th>
-                <th className="p-3" scope="col">Rincian</th>
-              </tr>
-            </thead>
-            <tbody>
+            <THead className="bg-inset">
+              <Tr>
+                <Th className="p-3">Waktu</Th>
+                <Th className="p-3">Peristiwa</Th>
+                <Th className="p-3">Oleh</Th>
+                <Th className="p-3">Rincian</Th>
+              </Tr>
+            </THead>
+            <TBody>
               {data.items.map((entry) => (
-                <tr className="border-t border-line align-top" key={entry.id}>
-                  <td className="p-3 whitespace-nowrap">
+                <Tr className="border-t border-line align-top" key={entry.id}>
+                  <Td className="p-3 whitespace-nowrap" label="Waktu">
                     <time dateTime={entry.createdAt}>
                       {dateTimeFormatter.format(new Date(entry.createdAt))} WIB
                     </time>
-                  </td>
-                  <td className="p-3">
+                  </Td>
+                  <Td className="p-3" label="Peristiwa">
                     <span className="block font-medium">{auditEventLabel(entry.eventType)}</span>
                     {auditEventLabel(entry.eventType) !== entry.eventType && (
                       <code className="font-mono text-xs text-muted">{entry.eventType}</code>
                     )}
-                  </td>
-                  <td className="p-3">
+                  </Td>
+                  <Td className="p-3" label="Oleh">
                     {entry.actorName ? (
                       <>
                         <span className="block">{entry.actorName}</span>
@@ -122,8 +123,8 @@ function AuditPage() {
                     ) : (
                       <span className="text-muted">Pengguna #{entry.userId}</span>
                     )}
-                  </td>
-                  <td className="max-w-md p-3 break-words">
+                  </Td>
+                  <Td className="max-w-md p-3 break-words" label="Rincian">
                     <p>{entry.detail}</p>
                     <p className="mt-1 flex flex-wrap gap-x-4 text-xs text-muted">
                       {entry.syscallNumber !== null && <span>Syscall ditolak: {entry.syscallNumber}</span>}
@@ -136,11 +137,11 @@ function AuditPage() {
                         </Link>
                       )}
                     </p>
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               ))}
-            </tbody>
-          </table>
+            </TBody>
+          </Table>
         </div>
       )}
       <Pagination

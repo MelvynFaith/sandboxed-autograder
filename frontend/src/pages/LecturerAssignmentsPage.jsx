@@ -8,6 +8,7 @@ import DeadlineTime from '../components/DeadlineTime.jsx'
 import FormFeedback from '../components/FormFeedback.jsx'
 import KindBadge from '../components/KindBadge.jsx'
 import { dateFormatter } from '../components/submissionLabels.js'
+import { Table, TBody, Td, Th, THead, Tr } from '../components/ui/Table.jsx'
 import { assignmentDeleteConsequence } from './lecturer/deleteTexts.js'
 import { useFeedback } from './lecturer/useFeedback.js'
 
@@ -126,34 +127,34 @@ function LecturerAssignmentsPage() {
               <p className="text-muted">Course ini belum punya assignment.</p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-                <table className="w-full border-collapse text-left text-sm">
+                <Table className="w-full border-collapse text-left text-sm">
                   <caption className="sr-only">Assignment pada Course yang dipilih</caption>
-                  <thead>
-                    <tr className="border-b border-line-strong">
-                      <th className="px-4 py-2" scope="col">Judul</th>
-                      <th className="px-4 py-2" scope="col">Soal</th>
-                      <th className="px-4 py-2" scope="col">Deadline</th>
-                      <th className="px-4 py-2" scope="col">Batas terlambat</th>
-                      <th className="px-4 py-2" scope="col">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
+                  <THead>
+                    <Tr className="border-b border-line-strong">
+                      <Th className="px-4 py-2">Judul</Th>
+                      <Th className="px-4 py-2">Soal</Th>
+                      <Th className="px-4 py-2">Deadline</Th>
+                      <Th className="px-4 py-2">Batas terlambat</Th>
+                      <Th className="px-4 py-2">Aksi</Th>
+                    </Tr>
+                  </THead>
+                  <TBody className="divide-y divide-line">
                     {assignments.map((assignment) => (
-                      <tr className="align-top" key={assignment.id}>
-                        <th className="px-4 py-3 font-medium" scope="row">
+                      <Tr className="align-top" key={assignment.id}>
+                        <Th className="px-4 py-3 font-medium" scope="row">
                           {assignment.title}
                           <span className="mt-1 flex"><KindBadge assignment={assignment} /></span>
-                        </th>
-                        <td className="px-4 py-3">{assignment.questionCount} soal</td>
-                        <td className="px-4 py-3">
+                        </Th>
+                        <Td className="px-4 py-3" label="Soal">{assignment.questionCount} soal</Td>
+                        <Td className="px-4 py-3" label="Deadline">
                           <DeadlineTime formatter={dateFormatter} value={assignment.deadlineAt} />
-                        </td>
-                        <td className="px-4 py-3">
+                        </Td>
+                        <Td className="px-4 py-3" label="Batas terlambat">
                           {assignment.lateUntilAt && (
                             <DeadlineTime formatter={dateFormatter} value={assignment.lateUntilAt} />
                           )}
-                        </td>
-                        <td className="px-4 py-3">
+                        </Td>
+                        <Td className="px-4 py-3">
                           <div className="flex flex-wrap gap-2">
                             <Link
                               aria-label={`Kelola ${assignment.title}`}
@@ -182,11 +183,11 @@ function LecturerAssignmentsPage() {
                               Hapus
                             </button>
                           </div>
-                        </td>
-                      </tr>
+                        </Td>
+                      </Tr>
                     ))}
-                  </tbody>
-                </table>
+                  </TBody>
+                </Table>
               </div>
             )}
           </section>

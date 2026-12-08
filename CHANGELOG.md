@@ -47,6 +47,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   both lists answer as before. The dashboard uses them in the admin and audit screens of the interface redesign.
 - `autograder reset-password --email EMAIL`: the way back in when nobody can log in as an administrator. It gives the account a random one-time password, prints it once, makes the owner choose their own at the next login, revokes the account's refresh tokens and writes `PASSWORD_RESET` to the audit log. Nothing is chosen on the command line, so no password reaches the shell history or the process list. `scheduler/README.md` has the command and `infra/README.md` points to it.
 - Account disabling (migration 000009, `users.disabled_at`): an administrator can disable an account on the Admin page or with `PUT /admin/users/{id}/disabled`, and enable it again. A disabled account cannot log in (403 `account_disabled`, said only after a right password), cannot renew a session, and every request with a token it already holds answers 401 at once; its refresh tokens are revoked. Nothing is deleted. An administrator cannot disable their own account, and the last active administrator cannot be disabled, even when two administrators try it at the same moment. `USER_DISABLED` and `USER_ENABLED` go to the audit log. Going back to schema 8 stops while an account is disabled.
+- Frontend (interface redesign, lecturer): the question table shows, next to each question, how many test
+  cases it has and its highest score (and how many are hidden), and says "Belum ada test case" in the
+  warning colour when there are none, because such a question cannot be graded. The figures come from
+  `GET /assignments/{id}/questions` for managers; without them (an older server) the cell is only the
+  link to the test cases.
 - Audit log coverage for changes by lecturers and administrators (FR-12): creating a course, adding, removing and importing enrollments, creating, changing and deleting an assignment, changing resource limits, creating, changing, deleting and importing test cases, and regrading a submission or a whole assignment each write a row that names who did it, in the same transaction as the change. A hidden test case's input and expected output never enter the log, and a request that changes nothing writes nothing. Before this only role changes, password resets, user imports, rate limits and sandbox events were logged.
 - HTTPS for the Nginx site (`infra/nginx/autograder-tls.conf`): TLS 1.2 and 1.3 on port 443, port 80 redirects and answers certificate renewals, and a loopback listener keeps the smoke test working on the host. `infra/README.md` has the steps, the checks and the way back; the plain HTTP file stays the starting point of a new install.
 - Repository scaffolding: README, MIT license, contribution guide, security policy, and component
@@ -55,6 +60,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dependabot for the Go modules, the Python and the npm dependencies (`.github/dependabot.yml`): a weekly
   pull request for the minor and patch updates of each ecosystem, one for each major update, and a
   7-day wait before a new version is proposed; `CONTRIBUTING.md` says how to review them.
+- Frontend (interface redesign, small screens): below 640 px the grade recap, a student's own submissions,
+  the lecturer's assignment, question and test case tables, and the administration's user and audit tables
+  are lists of cards instead of tables that scroll sideways and cut off the actions (the markup is the
+  same: each cell shows its column name above its value, and the table roles are kept for assistive
+  technology; the parts are `components/ui/Table.jsx`). The note that grades are stale after a test case changed is in the warning colour, not the
+  error colour. Times and scores are written by one module (`components/format.js`); the two label modules
+  and the pages that had their own copy use it.
 - Issue templates for bug reports and user stories, and a pull request template.
 - Weekly progress and sprint review templates under `docs/`.
 - Sandbox Executor (`sandbox/`): `sandbox-exec` runs one command in user, PID, mount, network, UTS
@@ -68,6 +80,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   typical Python programs under `strace -f` and in the sandbox and compares the calls they use with the
   seccomp allowlist, including the arguments of `clone`, `ioctl`, `prctl` and `socketpair`. The allowlist is
   unchanged. The result of the run on the campus server (Python 3.12.3) is recorded in the same note.
+- Frontend (interface redesign, lecturer): a "Pratinjau" tab on an assignment shows the problem page as a
+  student sees it, so a lecturer can check what students are told before the window opens. It is the same
+  view as the student's page (`ProblemView`), not a copy, and the examples are limited to the visible test
+  cases; a hidden one is neither named nor shown. Nothing can be submitted from it.
 - Sandbox host setup (`infra/`): an AppArmor profile that lets `sandbox-exec` create user
   namespaces on Ubuntu 24.04, a systemd unit with cgroup delegation, and install and verification
   steps.
@@ -87,6 +103,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Scheduler auth review updates (`scheduler/`): audit administrator role changes and denied
   attempts; bound Argon2id concurrency; serialize refresh rotation/revocation against user
   credential changes; enforce 200-character display names and equalize unknown-email login work.
+- Scheduler (API): `GET /assignments/{id}/questions` gives the lecturer of the Course and administrators the
+  test case figures of each question: `test_case_count`, `hidden_test_case_count` and `max_score` (the sum of
+  the weights; retired test cases are not counted). A student gets none of them, so the number of hidden
+  tests is not disclosed (FR-03). The interface uses them to show, next to each question, how many tests it
+  has and its highest score.
 - Scheduler health check (`scheduler/internal/health`): the `/healthz` handler reports database
   reachability, live workers and queue depth, and answers `503` when the database is down or the
   worker pool is not at full strength (NFR-09).

@@ -24,14 +24,6 @@ type Question struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
-// QuestionPage is one page of questions, in position order.
-type QuestionPage struct {
-	Items    []Question `json:"items"`
-	Page     int        `json:"page"`
-	PageSize int        `json:"page_size"`
-	HasNext  bool       `json:"has_next"`
-}
-
 // ListQuestions returns the questions of an assignment that are not deleted, in position order.
 func (s *Store) ListQuestions(ctx context.Context, assignmentID int64) ([]Question, error) {
 	rows, err := s.pool.Query(ctx, `
@@ -57,6 +49,44 @@ func (s *Store) ListQuestions(ctx context.Context, assignmentID int64) ([]Questi
 		return nil, fmt.Errorf("list question rows: %w", err)
 	}
 	return questions, nil
+}
+
+// QuestionStats is what a manager of an assignment sees next to each question in the list: how many
+// test cases it has (hidden ones counted and told apart) and the highest score, the sum of their weights.
+type QuestionStats struct {
+	TestCaseCount       int `json:"test_case_count"`
+	HiddenTestCaseCount int `json:"hidden_test_case_count"`
+	MaxScore            int `json:"max_score"`
+}
+
+// ListQuestionStats returns the test case figures of the questions of an assignment that are not
+// deleted, by question id. A question without test cases has no entry: its figures are all zero. Test
+// cases that were retired (is_deleted) are not counted, as in the grading of a submission.
+func (s *Store) ListQuestionStats(ctx context.Context, assignmentID int64) (map[int64]QuestionStats, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT t.question_id, count(*), count(*) FILTER (WHERE t.is_hidden), COALESCE(sum(t.weight), 0)
+		FROM test_cases t
+		JOIN questions q ON q.id = t.question_id
+		WHERE q.assignment_id = $1 AND NOT q.is_deleted AND NOT t.is_deleted
+		GROUP BY t.question_id
+	`, assignmentID)
+	if err != nil {
+		return nil, fmt.Errorf("question stats: %w", err)
+	}
+	defer rows.Close()
+	stats := map[int64]QuestionStats{}
+	for rows.Next() {
+		var questionID int64
+		var stat QuestionStats
+		if err := rows.Scan(&questionID, &stat.TestCaseCount, &stat.HiddenTestCaseCount, &stat.MaxScore); err != nil {
+			return nil, fmt.Errorf("scan question stats: %w", err)
+		}
+		stats[questionID] = stat
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("question stats rows: %w", err)
+	}
+	return stats, nil
 }
 
 // QuestionByID returns a question that is not deleted. A missing one is pgx.ErrNoRows, wrapped.
