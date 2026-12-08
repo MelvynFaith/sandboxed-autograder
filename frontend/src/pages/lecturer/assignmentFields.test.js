@@ -1,5 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { assignmentToForm, parseWibDateTime, toWibDateTime } from './assignmentFields.js'
+import {
+  assignmentToForm,
+  limitPresets,
+  limitsMatchPreset,
+  parseWibDateTime,
+  presetForm,
+  presetKeyFor,
+  toWibDateTime,
+  validateResourceLimits,
+} from './assignmentFields.js'
+
+describe('limit presets', () => {
+  it.each(Object.keys(limitPresets))('the %s preset passes the rules a lecturer is held to', (key) => {
+    expect(validateResourceLimits(limitPresets[key].values)).toBeNull()
+  })
+
+  it('suits Python alone with the Python preset and anything with Node.js with the Node.js one', () => {
+    expect(presetKeyFor(['python'])).toBe('python')
+    expect(presetKeyFor(['javascript'])).toBe('node')
+    expect(presetKeyFor(['typescript'])).toBe('node')
+    expect(presetKeyFor(['python', 'javascript'])).toBe('node')
+  })
+
+  it('gives Node.js at least the memory and processes the form warns about', () => {
+    expect(limitPresets.node.values.memory_mb).toBeGreaterThanOrEqual(128)
+    expect(limitPresets.node.values.max_processes).toBeGreaterThanOrEqual(16)
+  })
+
+  it('writes a preset as form text and recognises it again, but not an edited one', () => {
+    const form = presetForm('python')
+
+    expect(form.memory_mb).toBe('128')
+    expect(limitsMatchPreset(form, 'python')).toBe(true)
+    expect(limitsMatchPreset(form, 'node')).toBe(false)
+    expect(limitsMatchPreset({ ...form, memory_mb: '129' }, 'python')).toBe(false)
+  })
+})
 
 // Deadlines are WIB (UTC+7) whatever time zone the browser runs in, so these values hold under any TZ.
 describe('WIB date fields', () => {

@@ -403,6 +403,18 @@ describe('lecturer assignment pages', () => {
     expect(createLecturerAssignment).not.toHaveBeenCalled()
   })
 
+  it('starts the first question from the Python limits and follows Node.js until they are changed', async () => {
+    setUser()
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Buat assignment' })
+
+    expect(screen.getByLabelText('Batas memori (MB)')).toHaveValue(128)
+    expect(screen.getByLabelText('Jumlah proses maksimum')).toHaveValue(8)
+    fireEvent.click(screen.getByRole('checkbox', { name: /TypeScript/ }))
+    expect(screen.getByLabelText('Batas memori (MB)')).toHaveValue(256)
+    expect(screen.getByLabelText('Jumlah proses maksimum')).toHaveValue(16)
+  })
+
   it('rejects decimal resource limits', async () => {
     setUser()
     render(<App />)

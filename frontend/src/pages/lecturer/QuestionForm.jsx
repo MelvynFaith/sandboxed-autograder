@@ -6,9 +6,9 @@ import {
   updateQuestionResourceLimit,
 } from '../../api/questions.js'
 import {
-  emptyLimits,
   emptyQuestionForm,
   limitsToForm,
+  presetForm,
   questionCodeRules,
   questionToForm,
   validateResourceLimits,
@@ -27,7 +27,9 @@ function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, set
       ? { title: question.title, description: question.description, ...questionToForm(question) }
       : { title: '', description: '', ...emptyQuestionForm }
   ))
-  const [limitForm, setLimitForm] = useState(emptyLimits)
+  // A new question starts from the preset for Python (the language it starts with); an existing one from
+  // its saved limits, read below.
+  const [limitForm, setLimitForm] = useState(() => presetForm('python'))
   const [limitsLoading, setLimitsLoading] = useState(isEditing)
   const [limitsError, setLimitsError] = useState('')
 
@@ -119,6 +121,7 @@ function QuestionForm({ assignmentId, question, onCancel, onSaved, setError, set
         <DescriptionField onChange={handleChange} value={form.description} />
       </fieldset>
       <QuestionFields
+        followPreset={!isEditing}
         form={form}
         limitForm={limitForm}
         onFormChange={(patch) => setForm((current) => ({ ...current, ...patch }))}
