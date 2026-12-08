@@ -458,6 +458,90 @@ describe('submit view', () => {
   })
 })
 
+// What the editor holds right now.
+async function editorText() {
+  const host = await screen.findByTestId('code-editor')
+  const editor = await waitFor(() => {
+    const found = host.shadowRoot?.querySelector('.cm-editor')
+    expect(found).toBeTruthy()
+    return found
+  })
+  return EditorView.findFromDOM(editor).state.doc.toString()
+}
+
+function storedDrafts() {
+  return Object.keys(localStorage).filter((name) => name.startsWith('draft:'))
+}
+
+describe('code drafts', () => {
+  it('keeps the typed code when the student reads the problem and comes back', async () => {
+    open('/assignments/assignment-1/submit')
+    await typeCode('print("hampir selesai")\n')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Soal' }))
+    expect(await screen.findByTestId('assignment-description')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Kirim kode' }))
+
+    expect(await editorText()).toBe('print("hampir selesai")\n')
+  })
+
+  it('keeps one draft per question', async () => {
+    open('/assignments/assignment-2/submit')
+    await typeCode('# soal satu\n')
+
+    fireEvent.change(await screen.findByLabelText('Soal'), { target: { value: '3' } })
+    expect(await editorText()).toBe('')
+    await typeCode('# soal dua\n')
+    fireEvent.change(screen.getByLabelText('Soal'), { target: { value: '2' } })
+
+    expect(await editorText()).toBe('# soal satu\n')
+    fireEvent.change(screen.getByLabelText('Soal'), { target: { value: '3' } })
+    expect(await editorText()).toBe('# soal dua\n')
+  })
+
+  it('restores the code after the page is reloaded', async () => {
+    open('/assignments/assignment-1/submit')
+    await typeCode('x = 41\n')
+    await waitFor(() => expect(storedDrafts()).toHaveLength(1))
+    cleanup()
+
+    open('/assignments/assignment-1/submit')
+
+    expect(await editorText()).toBe('x = 41\n')
+  })
+
+  it('does not show the draft of another user', async () => {
+    localStorage.setItem(
+      'draft:someone-else:assignment-1:1:python',
+      JSON.stringify({ code: 'rahasia = 1\n', savedAt: Date.now() }),
+    )
+    open('/assignments/assignment-1/submit')
+
+    expect(await editorText()).toBe('')
+  })
+
+  it('deletes the drafts when the student signs out', async () => {
+    open('/assignments/assignment-1/submit')
+    await typeCode('x = 1\n')
+    await waitFor(() => expect(storedDrafts()).toHaveLength(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+
+    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(storedDrafts()).toHaveLength(0)
+  })
+
+  it('saves the last keystrokes even when the form is left at once', async () => {
+    open('/assignments/assignment-1/submit')
+    await typeCode('y = 2\n')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Soal' }))
+    await screen.findByTestId('assignment-description')
+
+    expect(storedDrafts()).toHaveLength(1)
+  })
+})
+
 describe('my submissions view', () => {
   it('lists the graded submission and opens its report in place', async () => {
     open('/assignments/assignment-1/submissions')

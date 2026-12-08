@@ -184,6 +184,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - Bundle: every page behind the sign-in loads on first visit and the code editor loads the language it needs,
     so no chunk is above 500 kB; assets are never inlined as `data:` URLs (the CSP has no `data:` source).
     New favicon.
+- Frontend (interface redesign, student): the code a student types is kept as a draft in the browser, one per
+  user, assignment, question and language, so it survives reading the problem and coming back, a reload and an
+  expired sign-in. It is written shortly after the last keystroke and when the form is left, holds at most 40
+  drafts of at most 256 KB for 30 days, never leaves the browser, and is deleted on Logout and after a password
+  change.
 
 ### Fixed
 

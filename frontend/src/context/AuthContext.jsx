@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { login as requestLogin, logout as requestLogout } from '../api/auth.js'
 import { updatePassword as requestPasswordChange, updateProfileName as requestProfileName } from '../api/profile.js'
 import { AUTH_SESSION_INVALIDATED } from '../api/client.js'
+import { clearDrafts } from '../drafts.js'
 import { AuthContext } from './AuthContext.js'
 
 const TOKEN_KEY = 'token'
@@ -80,6 +81,8 @@ function AuthProvider({ children }) {
       localStorage.removeItem(TOKEN_KEY)
       localStorage.removeItem(REFRESH_TOKEN_KEY)
       localStorage.removeItem(USER_KEY)
+      // Signing out is the end of the session on purpose; an expired sign-in keeps the drafts.
+      clearDrafts()
       setAuth(null)
     }
   }
@@ -98,6 +101,7 @@ function AuthProvider({ children }) {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(REFRESH_TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
+    clearDrafts()
     setAuth(null)
     setSessionNotice('Silakan masuk kembali')
   }

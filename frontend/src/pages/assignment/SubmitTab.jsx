@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect, useId, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { MAX_FILE_SIZE, submitSubmission } from '../../api/submissions.js'
 import { languagesOf } from '../../api/languages.js'
 import SubmissionStatus from '../../components/SubmissionStatus.jsx'
+import { useAuth } from '../../context/useAuth.js'
+import { draftKey, readDraft, saveDraft } from '../../drafts.js'
 
 // CodeMirror is the largest part of the bundle; it loads only when this view is opened.
 const CodeEditor = lazy(() => import('../../components/CodeEditor.jsx'))
@@ -66,21 +68,64 @@ function sentText(message, liveStatus) {
   return message.isLate && liveStatus !== 'CANCELLED' ? `${text} Ditandai terlambat.` : text
 }
 
+// Typed code is kept as a draft in this browser, so it survives a change of tab, a reload and an expired
+// sign-in. It is written shortly after the last keystroke, and once more when the form goes away.
+const DRAFT_DELAY_MS = 400
+
+function useDraft(key) {
+  const [state, setState] = useState(() => ({ key, code: key ? readDraft(key) : '' }))
+  const pending = useRef(null)
+  const timer = useRef(0)
+
+  function flush() {
+    window.clearTimeout(timer.current)
+    if (pending.current) {
+      saveDraft(pending.current.key, pending.current.code)
+      pending.current = null
+    }
+  }
+
+  // Another question or language is another draft. Setting state while rendering is the way React
+  // supports for state that follows a prop.
+  if (state.key !== key) {
+    setState({ key, code: key ? readDraft(key) : '' })
+  }
+
+  // Leaving a draft, for another question or for another page, writes what is still waiting.
+  useEffect(() => flush, [key])
+
+  function setCode(code) {
+    // The editor reports the text it was given as a change too; that is not something to save.
+    if (!key || (state.key === key && state.code === code)) {
+      return
+    }
+    pending.current = { key, code }
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(flush, DRAFT_DELAY_MS)
+    setState({ key, code })
+  }
+
+  return [state.key === key ? state.code : '', setCode]
+}
+
 // Send code for one question of the assignment, typed in the editor or chosen as a file of the language
 // the student picks from the question's languages (a question with one language fixes it). Both reach the
 // API as a file upload (FR-04), so the server applies the same size, deadline and rate-limit checks. The
 // question comes from the address (?question=), so a link from a problem opens it.
 function SubmitTab() {
   const { assignment, questions, windowState } = useOutletContext()
+  const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const question = questions.find((entry) => String(entry.id) === searchParams.get('question'))
     ?? questions[0]
   const choices = question ? languagesOf(question.languages) : []
   const [picked, setPicked] = useState(null)
   const language = choices.find((entry) => entry.value === picked) ?? choices[0]
+  const [code, setCode] = useDraft(
+    question && language ? draftKey(user.id, assignment.id, question.id, language.value) : null,
+  )
   const fileInputId = useId()
   const [source, setSource] = useState('editor')
-  const [code, setCode] = useState('')
   const [file, setFile] = useState(null)
   const [message, setMessage] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -161,7 +206,6 @@ function SubmitTab() {
             onChange={(event) => {
               setSearchParams({ question: event.target.value }, { replace: true })
               setPicked(null)
-              setCode('')
               setFile(null)
               setMessage(null)
             }}
@@ -241,6 +285,9 @@ function SubmitTab() {
             onChange={setCode}
             value={code}
           />
+          <p className="-mt-3 text-sm text-muted">
+            Kode yang Anda ketik tersimpan otomatis di peramban ini dan dihapus saat Anda keluar.
+          </p>
         </Suspense>
       ) : (
         <div>
