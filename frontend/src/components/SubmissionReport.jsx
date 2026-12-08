@@ -1,7 +1,9 @@
 import ReportOutputs from './ReportOutputs.jsx'
 import { neverRan } from './reportText.js'
 import StatusBadge from './StatusBadge.jsx'
+import { passedText } from './status.js'
 import { formatScore, verdictStyles } from './submissionLabels.js'
+import { ResultStrip } from './TestStrip.jsx'
 
 function resultTitle(result, index) {
   if (result.hidden) {
@@ -18,7 +20,9 @@ function SubmissionReport({ report }) {
       <h3 className="text-lg font-semibold">Laporan per test case</h3>
       <p className="text-sm text-ink">
         Skor total: {formatScore(report.totalScore, report.maxScore)}
+        {report.results.length > 0 && <span className="text-muted"> · {passedText(report.results)}</span>}
       </p>
+      <ResultStrip results={report.results} />
       {report.results.length === 0 ? (
         <p className="text-sm text-muted">Belum ada hasil test case.</p>
       ) : (

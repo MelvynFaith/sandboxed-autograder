@@ -9,6 +9,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Frontend (interface redesign, student): the "pita uji", one cell per test case. While a submission runs the
+  cells fill one by one (up to 30 tests; beyond that the plain bar stays); in a report each cell carries the
+  verdict of its test with a mark of its own (check, cross, clock, warning, shield) and a text for screen readers,
+  a hidden test has a dashed edge and nothing else, and the line next to it says how many tests passed. Verdicts
+  now read in Indonesian ("Lulus", "Waktu habis", "Pelanggaran keamanan", ...) with the API enum as the tooltip;
+  the report page for lecturers uses the same badge. One module (`components/status.js`) now holds the labels
+  and colours of statuses and verdicts that were kept in three places.
 - Scheduler (FR-12): the audit log answers who. `GET /admin/audit-logs` rows carry `actor_name` and
   `actor_email` next to `user_id` (additive fields), and the list can be narrowed with `event_type` (exact, as
   `ROLE_CHANGED`), `from` (inclusive) and `to` (exclusive), both RFC 3339 instants; an invalid value answers 400

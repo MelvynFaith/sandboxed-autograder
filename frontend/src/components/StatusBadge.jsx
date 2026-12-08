@@ -1,4 +1,4 @@
-import { verdictStyles } from './submissionLabels.js'
+import { verdictLabels, verdictStyles } from './status.js'
 
 // Text label plus colour, so the status never relies on colour alone (NFR-06, NFR-11).
 function StatusBadge({ status, label, className }) {
@@ -6,8 +6,9 @@ function StatusBadge({ status, label, className }) {
     <span
       className={`inline-flex rounded-full px-3 py-1 text-sm font-semibold ${className}`}
       data-testid={verdictStyles[status] ? 'verdict-badge' : undefined}
+      title={verdictLabels[status] ? status : undefined}
     >
-      {label ?? status}
+      {label ?? verdictLabels[status] ?? status}
     </span>
   )
 }

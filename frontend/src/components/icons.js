@@ -1,13 +1,17 @@
 import { createElement } from 'react'
 import {
+  Check,
   ChevronRight,
+  Clock,
   ClipboardList,
   History,
   ListChecks,
   LogOut,
   Menu,
+  ShieldAlert,
   ShieldCheck,
   Inbox,
+  TriangleAlert,
   UserRound,
   X,
   BookOpen,
@@ -35,3 +39,8 @@ export const MenuIcon = outline(Menu)
 export const CloseIcon = outline(X)
 export const ChevronIcon = outline(ChevronRight)
 export const EmptyIcon = outline(Inbox)
+export const PassMarkIcon = outline(Check)
+export const FailMarkIcon = outline(X)
+export const TimeMarkIcon = outline(Clock)
+export const WarnMarkIcon = outline(TriangleAlert)
+export const BlockedMarkIcon = outline(ShieldAlert)
