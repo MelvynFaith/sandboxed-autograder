@@ -450,13 +450,38 @@ func (a *API) createWSTicket(w http.ResponseWriter, r *http.Request, user auth.U
 	writeJSON(w, http.StatusCreated, map[string]string{"ticket": ticket})
 }
 
+// maxUserQueryRunes bounds the search text of GET /admin/users.
+const maxUserQueryRunes = 100
+
+// userFilter reads q (a part of the name or email) and role of GET /admin/users. It writes the 400
+// itself and returns false when one is invalid.
+func userFilter(w http.ResponseWriter, r *http.Request) (auth.UserFilter, bool) {
+	query := r.URL.Query()
+	filter := auth.UserFilter{Query: strings.TrimSpace(query.Get("q")), Role: query.Get("role")}
+	if utf8.RuneCountInString(filter.Query) > maxUserQueryRunes {
+		writeError(w, http.StatusBadRequest, "invalid_filter", "q maksimal 100 karakter.")
+		return auth.UserFilter{}, false
+	}
+	switch filter.Role {
+	case "", auth.RoleStudent, auth.RoleLecturer, auth.RoleAdmin:
+	default:
+		writeError(w, http.StatusBadRequest, "invalid_filter", "role harus STUDENT, LECTURER, atau ADMIN.")
+		return auth.UserFilter{}, false
+	}
+	return filter, true
+}
+
 func (a *API) listUsers(w http.ResponseWriter, r *http.Request, _ auth.User) {
 	page, pageSize, ok := parsePage(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_pagination", "page dan page_size harus bilangan bulat positif; page_size maksimal 100.")
 		return
 	}
-	result, err := a.store.ListUsers(r.Context(), page, pageSize)
+	filter, ok := userFilter(w, r)
+	if !ok {
+		return
+	}
+	result, err := a.store.ListUsers(r.Context(), page, pageSize, filter)
 	if err != nil {
 		internalError(w, "list admin users", err)
 		return

@@ -9,6 +9,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Scheduler (FR-12): the audit log answers who. `GET /admin/audit-logs` rows carry `actor_name` and
+  `actor_email` next to `user_id` (additive fields), and the list can be narrowed with `event_type` (exact, as
+  `ROLE_CHANGED`), `from` (inclusive) and `to` (exclusive), both RFC 3339 instants; an invalid value answers 400
+  `invalid_filter`. `GET /admin/users` takes `q` (a case-insensitive part of the name or email, at most 100
+  characters, `%` and `_` read literally) and `role` (`STUDENT`, `LECTURER`, `ADMIN`). Without these parameters
+  both lists answer as before. The dashboard uses them in the admin and audit screens of the interface redesign.
 - `autograder reset-password --email EMAIL`: the way back in when nobody can log in as an administrator. It gives the account a random one-time password, prints it once, makes the owner choose their own at the next login, revokes the account's refresh tokens and writes `PASSWORD_RESET` to the audit log. Nothing is chosen on the command line, so no password reaches the shell history or the process list. `scheduler/README.md` has the command and `infra/README.md` points to it.
 - Account disabling (migration 000009, `users.disabled_at`): an administrator can disable an account on the Admin page or with `PUT /admin/users/{id}/disabled`, and enable it again. A disabled account cannot log in (403 `account_disabled`, said only after a right password), cannot renew a session, and every request with a token it already holds answers 401 at once; its refresh tokens are revoked. Nothing is deleted. An administrator cannot disable their own account, and the last active administrator cannot be disabled, even when two administrators try it at the same moment. `USER_DISABLED` and `USER_ENABLED` go to the audit log. Going back to schema 8 stops while an account is disabled.
 - Audit log coverage for changes by lecturers and administrators (FR-12): creating a course, adding, removing and importing enrollments, creating, changing and deleting an assignment, changing resource limits, creating, changing, deleting and importing test cases, and regrading a submission or a whole assignment each write a row that names who did it, in the same transaction as the change. A hidden test case's input and expected output never enter the log, and a request that changes nothing writes nothing. Before this only role changes, password resets, user imports, rate limits and sandbox events were logged.
