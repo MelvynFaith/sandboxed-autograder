@@ -16,13 +16,13 @@ function RegisterPage() {
     event.preventDefault()
     setError('')
     if (password !== passwordConfirmation) {
-      setError('Konfirmasi kata sandi tidak cocok.')
+      setError('Pengulangan kata sandi tidak sama.')
       return
     }
     setIsSubmitting(true)
     try {
       await register(name, email, password)
-      navigate('/login', { replace: true })
+      navigate('/login', { replace: true, state: { notice: 'Akun berhasil dibuat. Silakan masuk.' } })
     } catch (registerError) {
       setError(registerError.message)
     } finally {
@@ -31,7 +31,7 @@ function RegisterPage() {
   }
 
   return (
-    <AuthShell subtitle="Buat akun mahasiswa baru." title="Registrasi">
+    <AuthShell subtitle="Akun baru selalu berperan mahasiswa." title="Buat akun">
       <form className="mt-6 space-y-4 rounded-lg border border-line bg-surface p-5" onSubmit={handleSubmit}>
         <div>
           <label className="mb-1 block font-medium" htmlFor="register-name">Nama</label>
@@ -60,7 +60,7 @@ function RegisterPage() {
           />
         </div>
         <div>
-          <label className="mb-1 block font-medium" htmlFor="register-password">Password</label>
+          <label className="mb-1 block font-medium" htmlFor="register-password">Kata sandi</label>
           <input
             aria-describedby="register-password-help"
             autoComplete="new-password"
@@ -78,7 +78,7 @@ function RegisterPage() {
           </p>
         </div>
         <div>
-          <label className="mb-1 block font-medium" htmlFor="register-password-confirmation">Konfirmasi password</label>
+          <label className="mb-1 block font-medium" htmlFor="register-password-confirmation">Ulangi kata sandi</label>
           <input
             autoComplete="new-password"
             className="w-full rounded-md border border-line-strong bg-surface px-3 py-2"
@@ -99,8 +99,8 @@ function RegisterPage() {
           {isSubmitting ? 'Memproses...' : 'Daftar'}
         </button>
       </form>
-      <p className="mt-4 rounded-lg border border-line p-4 text-center text-sm text-ink">
-        Sudah punya akun? <Link className="font-medium text-link underline" to="/login">Login</Link>
+      <p className="mt-4 text-sm text-ink">
+        Sudah punya akun? <Link className="font-medium text-link underline" to="/login">Masuk</Link>
       </p>
     </AuthShell>
   )

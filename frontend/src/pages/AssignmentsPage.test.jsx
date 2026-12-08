@@ -216,6 +216,6 @@ describe('student assignment list', () => {
     render(<App />)
 
     expect(await screen.findByRole('heading', { name: 'Administrasi' })).toBeInTheDocument()
-    expect(window.location.pathname).toBe('/admin')
+    expect(window.location.pathname).toBe('/admin/users')
   })
 })

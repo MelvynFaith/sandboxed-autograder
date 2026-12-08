@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthShell from '../components/AuthShell.jsx'
 import { useAuth } from '../context/useAuth.js'
 import { homeFor } from '../routes/roles.js'
 
+// Where to go after signing in: the page the visitor was sent away from (an expired session, a link to
+// a screen behind the sign-in), when it is an address inside this app; otherwise the home of the role.
+// A page left by signing out on purpose is never remembered (ProtectedLayout), so the next person
+// to sign in does not land in the previous person's page.
+function returnPath(from) {
+  return typeof from === 'string' && /^\/(?![/\\])/.test(from) && !from.startsWith('/login')
+    ? from
+    : null
+}
+
 function LoginPage() {
   const { user, login, sessionNotice } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -16,9 +26,9 @@ function LoginPage() {
 
   useEffect(() => {
     if (user && !isLoggingIn.current) {
-      navigate(homeFor(user.role), { replace: true })
+      navigate(returnPath(location.state?.from) ?? homeFor(user.role), { replace: true })
     }
-  }, [navigate, user])
+  }, [location.state, navigate, user])
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -28,7 +38,7 @@ function LoginPage() {
 
     try {
       const authenticatedUser = await login(email, password)
-      navigate(homeFor(authenticatedUser.role), { replace: true })
+      navigate(returnPath(location.state?.from) ?? homeFor(authenticatedUser.role), { replace: true })
     } catch (loginError) {
       isLoggingIn.current = false
       setError(loginError.message)
@@ -38,16 +48,16 @@ function LoginPage() {
   }
 
   return (
-    <AuthShell subtitle="Masuk dengan email dan password akun Anda." title="Login">
+    <AuthShell subtitle="Masuk dengan email dan kata sandi akun Anda." title="Masuk">
       {import.meta.env.VITE_USE_MOCK === 'true' && (
         <p className="mt-4 rounded-md bg-accent-tint p-3 text-sm text-link">
           Mode mock: gunakan mahasiswa@example.test, dosen@example.test, atau admin@example.test
-          dengan password password123.
+          dengan kata sandi password123.
         </p>
       )}
-      {sessionNotice && (
-        <p className="mt-4 text-sm text-attention" role="status">
-          {sessionNotice}
+      {(location.state?.notice || sessionNotice) && (
+        <p className="mt-4 rounded-md bg-inset p-3 text-sm text-ink" role="status">
+          {location.state?.notice || sessionNotice}
         </p>
       )}
       <form className="mt-6 space-y-4 rounded-lg border border-line bg-surface p-5" onSubmit={handleSubmit}>
@@ -68,7 +78,7 @@ function LoginPage() {
         </div>
         <div>
           <label className="mb-1 block font-medium" htmlFor="password">
-            Password
+            Kata sandi
           </label>
           <input
             autoComplete="current-password"
@@ -94,8 +104,8 @@ function LoginPage() {
           {isSubmitting ? 'Memproses...' : 'Masuk'}
         </button>
       </form>
-      <p className="mt-4 rounded-lg border border-line p-4 text-center text-sm text-ink">
-        Belum punya akun? <Link className="font-medium text-link underline" to="/register">Register</Link>
+      <p className="mt-4 text-sm text-ink">
+        Belum punya akun? <Link className="font-medium text-link underline" to="/register">Daftar</Link>
       </p>
     </AuthShell>
   )

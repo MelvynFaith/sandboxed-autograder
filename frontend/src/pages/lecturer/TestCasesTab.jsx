@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useOutletContext } from 'react-router-dom'
+import { useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
 import {
   createTestCase,
   deleteTestCase,
@@ -10,9 +10,12 @@ import {
 } from '../../api/testcases.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
+import EmptyState from '../../components/ui/EmptyState.jsx'
+import { testCaseDeleteConsequence } from './deleteTexts.js'
 import { useFeedback } from './useFeedback.js'
 
 const matchModes = ['EXACT', 'WHITESPACE_INSENSITIVE']
+const matchModeLabels = { EXACT: 'Persis', WHITESPACE_INSENSITIVE: 'Abaikan spasi' }
 const MAX_YAML_SIZE = 1024 * 1024
 const emptyTestCase = {
   external_id: '',
@@ -21,6 +24,13 @@ const emptyTestCase = {
   weight: '',
   is_hidden: false,
   match_mode: 'WHITESPACE_INSENSITIVE',
+}
+
+// The first line of a test case's input or output for the table, with a mark when there is more.
+function preview(text) {
+  const [first, ...rest] = (text ?? '').split('\n')
+  const isCut = first.length > 60 || rest.some((line) => line !== '')
+  return isCut ? `${first.slice(0, 60)}…` : first
 }
 
 // What an import changed, for the notice under the form: the test cases, and the languages and code rules
@@ -39,7 +49,12 @@ function TestCasesTab() {
     location.state?.notice ?? '',
   )
   // Test cases belong to one question; the picker chooses which question this tab works on.
-  const [questionId, setQuestionId] = useState(questions[0]?.id ?? null)
+  // The Soal tab links here with `?question=<id>`; without it the first question is chosen.
+  const [searchParams] = useSearchParams()
+  const requestedQuestion = searchParams.get('question')
+  const [questionId, setQuestionId] = useState(
+    questions.find((entry) => String(entry.id) === requestedQuestion)?.id ?? questions[0]?.id ?? null,
+  )
   const question = questions.find((entry) => entry.id === questionId) ?? questions[0] ?? null
   const [testCases, setTestCases] = useState([])
   const [editingTestCaseId, setEditingTestCaseId] = useState(null)
@@ -173,10 +188,10 @@ function TestCasesTab() {
     }
   }
 
-  function requestDelete(id, event) {
+  function requestDelete(id, externalId, event) {
     deleteTrigger.current = event.currentTarget
     event.currentTarget.focus()
-    setPendingDelete({ id })
+    setPendingDelete({ id, externalId })
   }
 
   function editTestCase(testCase) {
@@ -244,10 +259,9 @@ function TestCasesTab() {
           </button>
         </div>
         {testCases.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-line-strong px-4 py-6 text-center text-muted">
-            Belum ada test case. Tambahkan lewat form di bawah atau impor berkas YAML, agar
-            submission dapat dinilai.
-          </p>
+          <EmptyState title="Belum ada test case">
+            Tambahkan lewat form di bawah atau impor berkas YAML, agar submission dapat dinilai.
+          </EmptyState>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-line bg-surface">
             <table className="w-full border-collapse text-left text-sm">
@@ -256,6 +270,8 @@ function TestCasesTab() {
                 <tr className="border-b border-line-strong">
                   <th className={tableCell} scope="col">ID</th>
                   <th className={`${tableCell} text-right`} scope="col">Bobot</th>
+                  <th className={tableCell} scope="col">Input</th>
+                  <th className={tableCell} scope="col">Keluaran</th>
                   <th className={tableCell} scope="col">Mode pencocokan</th>
                   <th className={tableCell} scope="col">Visibilitas</th>
                   <th className={tableCell} scope="col">Aksi</th>
@@ -271,7 +287,15 @@ function TestCasesTab() {
                       {testCase.externalId}
                     </th>
                     <td className={`${tableCell} text-right tabular-nums`}>{testCase.weight}</td>
-                    <td className={`${tableCell} font-mono text-xs`}>{testCase.matchMode}</td>
+                    <td className={`${tableCell} max-w-48 truncate font-mono text-xs`} title={testCase.input}>
+                      {preview(testCase.input) || <span className="text-muted">kosong</span>}
+                    </td>
+                    <td className={`${tableCell} max-w-48 truncate font-mono text-xs`} title={testCase.expectedOutput}>
+                      {preview(testCase.expectedOutput) || <span className="text-muted">kosong</span>}
+                    </td>
+                    <td className={tableCell} title={testCase.matchMode}>
+                      {matchModeLabels[testCase.matchMode] ?? testCase.matchMode}
+                    </td>
                     <td className={tableCell}>
                       <span
                         className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -294,7 +318,7 @@ function TestCasesTab() {
                         <button
                           aria-label={`Hapus ${testCase.externalId}`}
                           className="rounded-md border border-danger/50 px-3 py-1.5 font-medium text-danger"
-                          onClick={(event) => requestDelete(testCase.id, event)}
+                          onClick={(event) => requestDelete(testCase.id, testCase.externalId, event)}
                           type="button"
                         >
                           Hapus
@@ -310,12 +334,16 @@ function TestCasesTab() {
                   <td className={`${tableCell} text-right font-semibold tabular-nums`}>
                     {totalWeight}
                   </td>
-                  <td className={tableCell} colSpan="3" />
+                  <td className={tableCell} colSpan="5" />
                 </tr>
               </tfoot>
             </table>
           </div>
         )}
+        <p className="rounded-md border border-line bg-inset px-4 py-3 text-sm text-muted">
+          Menambah, mengubah, atau menghapus test case membuat nilai submission yang sudah ada pada
+          soal ini berstatus usang. Nilai tidak dinilai ulang otomatis: nilai ulang di tab Rekap nilai.
+        </p>
         <form className="space-y-4 rounded-lg border border-line bg-surface p-5" onSubmit={saveTestCase}>
           <h3 className="text-lg font-semibold outline-none" ref={formHeading} tabIndex="-1">
             {editingTestCaseId ? 'Ubah test case' : 'Tambah test case'}
@@ -455,9 +483,11 @@ function TestCasesTab() {
       </section>
       {pendingDelete && (
         <ConfirmDeleteDialog
+          consequence={testCaseDeleteConsequence}
           onConfirm={confirmDeleteTestCase}
           onDismiss={() => setPendingDelete(null)}
           returnFocusRef={deleteTrigger}
+          subject={`test case ${pendingDelete.externalId}`}
         />
       )}
     </div>

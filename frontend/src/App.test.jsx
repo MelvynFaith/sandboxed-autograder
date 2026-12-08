@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.jsx'
 
@@ -17,7 +17,7 @@ afterEach(() => {
 
 function submitLogin(email, password) {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
-  fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
+  fireEvent.change(screen.getByLabelText('Kata sandi'), { target: { value: password } })
   fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
 }
 
@@ -46,15 +46,15 @@ describe('authentication routes', () => {
 
   it('registers a student and redirects to login', async () => {
     const { unmount } = render(<App />)
-    fireEvent.click(screen.getByRole('link', { name: 'Register' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Daftar' }))
     expect(screen.queryByLabelText('Peran')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Nama'), { target: { value: 'Siswa Baru' } })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'baru@example.test' } })
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret123' } })
-    fireEvent.change(screen.getByLabelText('Konfirmasi password'), { target: { value: 'secret123' } })
+    fireEvent.change(screen.getByLabelText('Kata sandi'), { target: { value: 'secret123' } })
+    fireEvent.change(screen.getByLabelText('Ulangi kata sandi'), { target: { value: 'secret123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
     expect(localStorage.getItem('token')).toBeNull()
 
     unmount()
@@ -67,14 +67,14 @@ describe('authentication routes', () => {
 
   it('rejects a registration when password confirmation does not match', async () => {
     render(<App />)
-    fireEvent.click(screen.getByRole('link', { name: 'Register' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Daftar' }))
     fireEvent.change(screen.getByLabelText('Nama'), { target: { value: 'Siswa Baru' } })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'tidak-daftar@example.test' } })
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret123' } })
-    fireEvent.change(screen.getByLabelText('Konfirmasi password'), { target: { value: 'berbeda123' } })
+    fireEvent.change(screen.getByLabelText('Kata sandi'), { target: { value: 'secret123' } })
+    fireEvent.change(screen.getByLabelText('Ulangi kata sandi'), { target: { value: 'berbeda123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Konfirmasi kata sandi tidak cocok.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pengulangan kata sandi tidak sama.')
     expect(window.location.pathname).toBe('/register')
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('sandboxed_autograder_mock_users')).toBeNull()
@@ -82,11 +82,11 @@ describe('authentication routes', () => {
 
   it('shows a clear message when registration email is already used', async () => {
     render(<App />)
-    fireEvent.click(screen.getByRole('link', { name: 'Register' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Daftar' }))
     fireEvent.change(screen.getByLabelText('Nama'), { target: { value: 'Siswa Baru' } })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'mahasiswa@example.test' } })
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret123' } })
-    fireEvent.change(screen.getByLabelText('Konfirmasi password'), { target: { value: 'secret123' } })
+    fireEvent.change(screen.getByLabelText('Kata sandi'), { target: { value: 'secret123' } })
+    fireEvent.change(screen.getByLabelText('Ulangi kata sandi'), { target: { value: 'secret123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Email sudah terdaftar.')
@@ -96,8 +96,24 @@ describe('authentication routes', () => {
     window.history.pushState({}, '', '/history')
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/login')
+    submitLogin('mahasiswa@example.test', 'password123')
+
+    // The screen the visitor asked for, not the home of the role.
+    await waitFor(() => expect(window.location.pathname).toBe('/history'))
+    expect(await screen.findByRole('heading', { name: 'Riwayat Submission' })).toBeInTheDocument()
+  })
+
+  it('does not send the next person to the page the previous one left by signing out', async () => {
+    render(<App />)
+    submitLogin('mahasiswa@example.test', 'password123')
+    await screen.findByRole('heading', { name: 'Daftar Assignment' })
+    fireEvent.click(screen.getByRole('link', { name: 'Riwayat' }))
+    await screen.findByRole('heading', { name: 'Riwayat Submission' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }))
+    await screen.findByRole('heading', { name: 'Masuk' })
     submitLogin('mahasiswa@example.test', 'password123')
 
     expect(await screen.findByRole('heading', { name: 'Daftar Assignment' })).toBeInTheDocument()
@@ -144,9 +160,9 @@ describe('authentication routes', () => {
     submitLogin('mahasiswa@example.test', 'password123')
 
     await screen.findByRole('heading', { name: 'Daftar Assignment' })
-    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keluar' }))
 
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('refresh_token')).toBeNull()
     expect(localStorage.getItem('user')).toBeNull()
@@ -183,19 +199,71 @@ describe('authentication routes', () => {
     await screen.findByRole('heading', { name: 'Profil' })
     fireEvent.change(screen.getByLabelText('Kata sandi lama'), { target: { value: 'password123' } })
     fireEvent.change(screen.getByLabelText('Kata sandi baru'), { target: { value: 'new-password' } })
+    fireEvent.change(screen.getByLabelText('Ulangi kata sandi baru'), { target: { value: 'new-password' } })
     fireEvent.click(screen.getByRole('button', { name: 'Ganti kata sandi' }))
 
-    expect(await screen.findByRole('heading', { name: 'Login' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Silakan masuk kembali')
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Kata sandi sudah diganti. Masuk dengan kata sandi baru.')
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('refresh_token')).toBeNull()
     expect(localStorage.getItem('user')).toBeNull()
 
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'mahasiswa@example.test' } })
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'new-password' } })
+    fireEvent.change(screen.getByLabelText('Kata sandi'), { target: { value: 'new-password' } })
     fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
     expect(await screen.findByRole('heading', { name: 'Daftar Assignment' })).toBeInTheDocument()
   })
+
+  it('does not change the password when the repetition differs', async () => {
+    render(<App />)
+    submitLogin('mahasiswa@example.test', 'password123')
+    await screen.findByRole('heading', { name: 'Daftar Assignment' })
+    fireEvent.click(screen.getByRole('link', { name: 'Profil' }))
+    await screen.findByRole('heading', { name: 'Profil' })
+    fireEvent.change(screen.getByLabelText('Kata sandi lama'), { target: { value: 'password123' } })
+    fireEvent.change(screen.getByLabelText('Kata sandi baru'), { target: { value: 'new-password' } })
+    fireEvent.change(screen.getByLabelText('Ulangi kata sandi baru'), { target: { value: 'new-passw0rd' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ganti kata sandi' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pengulangan kata sandi baru tidak sama.')
+    expect(localStorage.getItem('token')).not.toBeNull()
+  })
+
+  it('shows the three settings sections of the profile', async () => {
+    render(<App />)
+    submitLogin('mahasiswa@example.test', 'password123')
+    await screen.findByRole('heading', { name: 'Daftar Assignment' })
+    fireEvent.click(screen.getByRole('link', { name: 'Profil' }))
+
+    for (const name of ['Akun', 'Tampilan', 'Keamanan']) {
+      expect(await screen.findByRole('heading', { name, level: 2 })).toBeInTheDocument()
+    }
+  })
+
+  it('tells a new user to sign in after registering', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('link', { name: 'Daftar' }))
+    fireEvent.change(screen.getByLabelText('Nama'), { target: { value: 'Siswa Baru' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'baru@example.test' } })
+    fireEvent.change(screen.getByLabelText('Kata sandi'), { target: { value: 'secret123' } })
+    fireEvent.change(screen.getByLabelText('Ulangi kata sandi'), { target: { value: 'secret123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
+
+    expect(await screen.findByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Akun berhasil dibuat. Silakan masuk.')
+  })
+
+  it.each(['//evil.example/x', '/\\evil', 'https://evil.example', '/login'])(
+    'ignores a return address that leaves the app or is the sign-in page (%s)',
+    async (from) => {
+      window.history.pushState({ usr: { from }, key: 'k', idx: 0 }, '', '/login')
+      render(<App />)
+      submitLogin('mahasiswa@example.test', 'password123')
+
+      await screen.findByRole('heading', { name: 'Daftar Assignment' })
+      expect(window.location.pathname).toBe('/assignments')
+    },
+  )
 
   it('keeps the authenticated profile session when the server rejects a password change', async () => {
     vi.stubEnv('VITE_USE_MOCK', 'false')
@@ -233,6 +301,7 @@ describe('authentication routes', () => {
     await screen.findByRole('heading', { name: 'Profil' })
     fireEvent.change(screen.getByLabelText('Kata sandi lama'), { target: { value: 'wrong-password' } })
     fireEvent.change(screen.getByLabelText('Kata sandi baru'), { target: { value: 'new-password' } })
+    fireEvent.change(screen.getByLabelText('Ulangi kata sandi baru'), { target: { value: 'new-password' } })
     fireEvent.click(screen.getByRole('button', { name: 'Ganti kata sandi' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Kata sandi lama tidak sesuai.')
@@ -251,7 +320,7 @@ describe('authentication routes', () => {
     window.history.pushState({}, '', '/profile')
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'Login' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Masuk' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/login')
   })
 })
