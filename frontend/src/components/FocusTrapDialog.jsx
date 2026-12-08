@@ -10,7 +10,8 @@ const focusableSelector = [
 ].join(', ')
 
 // `variant="sheet"` is a panel that slides in from the left edge (the phone menu); a click on the
-// scrim beside it dismisses it. The default is a centred card.
+// scrim beside it dismisses it. `variant="palette"` is a wide panel near the top (the command palette),
+// also dismissed by a click on the scrim. The default is a centred card.
 function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, variant = 'center', children }) {
   const dialogRef = useRef(null)
   const onDismissRef = useRef(onDismiss)
@@ -74,6 +75,27 @@ function FocusTrapDialog({ labelledBy, onDismiss, returnFocusRef, variant = 'cen
       }
     }
   }, [returnFocusRef])
+
+  if (variant === 'palette') {
+    return (
+      <div
+        aria-labelledby={labelledBy}
+        aria-modal="true"
+        className="fixed inset-0 z-30 flex items-start justify-center bg-scrim p-4 pt-[10dvh]"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            onDismiss?.()
+          }
+        }}
+        data-palette
+        ref={dialogRef}
+        role="dialog"
+        tabIndex={-1}
+      >
+        <div className="w-full max-w-xl overflow-hidden rounded-xl bg-surface shadow-float">{children}</div>
+      </div>
+    )
+  }
 
   if (variant === 'sheet') {
     return (

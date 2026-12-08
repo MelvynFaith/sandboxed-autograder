@@ -6,6 +6,7 @@ import DeadlineTime from '../components/DeadlineTime.jsx'
 import KindBadge from '../components/KindBadge.jsx'
 import ScoreMeter from '../components/ScoreMeter.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
+import { dateFormatter } from '../components/format.js'
 import {
   submissionStatusLabels,
   submissionStatusStyles,
@@ -25,11 +26,6 @@ import {
   windowStyles,
 } from './assignment/assignmentInfo.js'
 
-const deadlineFormatter = new Intl.DateTimeFormat('id-ID', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Jakarta',
-})
 const PAGE_SIZE = 10
 const TODO_LIMIT = 5
 
@@ -182,7 +178,7 @@ function TodoPanel({ items, summaries, now }) {
                   {assignment.deadlineAt && (
                     <span className="text-muted">
                       Deadline{' '}
-                      <DeadlineTime formatter={deadlineFormatter} value={assignment.deadlineAt} />
+                      <DeadlineTime formatter={dateFormatter} value={assignment.deadlineAt} />
                     </span>
                   )}
                   {windowState !== 'open' && <WindowPill windowState={windowState} />}
@@ -285,7 +281,7 @@ function AssignmentTable({ group, items, summaries, now }) {
                   </span>
                 </td>
                 <td className="py-3 pr-3 max-sm:py-0">
-                  <DeadlineTime formatter={deadlineFormatter} value={assignment.deadlineAt} />
+                  <DeadlineTime formatter={dateFormatter} value={assignment.deadlineAt} />
                   {windowState !== 'open' && (
                     <span className="mt-1 flex">
                       <WindowPill windowState={windowState} />
@@ -294,7 +290,7 @@ function AssignmentTable({ group, items, summaries, now }) {
                 </td>
                 <td className="hidden py-3 pr-3 lg:table-cell">
                   {assignment.lateUntilAt && (
-                    <DeadlineTime formatter={deadlineFormatter} value={assignment.lateUntilAt} />
+                    <DeadlineTime formatter={dateFormatter} value={assignment.lateUntilAt} />
                   )}
                 </td>
                 <td className="py-3 pr-3 max-sm:py-0">

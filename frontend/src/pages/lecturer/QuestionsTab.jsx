@@ -5,12 +5,27 @@ import { deleteQuestion } from '../../api/questions.js'
 import { isPythonOnly, languages } from '../../api/languages.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
+import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/Table.jsx'
 import QuestionForm from './QuestionForm.jsx'
 import { questionDeleteConsequence } from './deleteTexts.js'
 import { useFeedback } from './useFeedback.js'
 
 // The questions of an assignment, in order. Each one has its own statement, languages, code rules,
 // resource limits and test cases; a student submits to one question at a time.
+// How many test cases a question has and what it is worth. A question without any cannot be graded,
+// which is worth saying in words, in the warning colour.
+function TestCaseFigures({ figures }) {
+  if (figures.count === 0) {
+    return <span className="block text-attention">Belum ada test case</span>
+  }
+  return (
+    <span className="block tabular-nums">
+      {figures.count} test, nilai maks {figures.maxScore}
+      {figures.hidden > 0 && <span className="block text-xs text-muted">{figures.hidden} tersembunyi</span>}
+    </span>
+  )
+}
+
 function QuestionsTab() {
   const { assignment, questions, onQuestionsChanged } = useOutletContext()
   const { error, success, revision, setError, setSuccess } = useFeedback()
@@ -67,35 +82,36 @@ function QuestionsTab() {
           )}
         </div>
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-          <table className="w-full border-collapse text-left text-sm">
+          <Table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">Soal assignment {assignment.title}</caption>
-            <thead>
-              <tr className="border-b border-line-strong">
-                <th className={tableCell} scope="col">Urutan</th>
-                <th className={tableCell} scope="col">Judul</th>
-                <th className={tableCell} scope="col">Bahasa</th>
-                <th className={tableCell} scope="col">Aturan kode</th>
-                <th className={tableCell} scope="col">Test case</th>
-                <th className={tableCell} scope="col">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
+            <THead>
+              <Tr className="border-b border-line-strong">
+                <Th className={tableCell}>Urutan</Th>
+                <Th className={tableCell}>Judul</Th>
+                <Th className={tableCell}>Bahasa</Th>
+                <Th className={tableCell}>Aturan kode</Th>
+                <Th className={tableCell}>Test case</Th>
+                <Th className={tableCell}>Aksi</Th>
+              </Tr>
+            </THead>
+            <TBody className="divide-y divide-line">
               {questions.map((question) => (
-                <tr
+                <Tr
                   className={editor?.mode === 'edit' && editor.question.id === question.id ? 'bg-accent-tint' : undefined}
                   key={question.id}
                 >
-                  <th className={`${tableCell} font-medium`} scope="row">{question.position}</th>
-                  <td className={tableCell}>{question.title}</td>
-                  <td className={tableCell}>
+                  <Th className={`${tableCell} font-medium`} scope="row">{question.position}</Th>
+                  <Td className={tableCell} label="Judul">{question.title}</Td>
+                  <Td className={tableCell} label="Bahasa">
                     {question.languages.map((name) => languages[name].label).join(', ')}
-                  </td>
-                  <td className={tableCell}>
+                  </Td>
+                  <Td className={tableCell} label="Aturan kode">
                     {!isPythonOnly(question.languages)
                       ? 'Tidak berlaku'
                       : hasCodeRules(question.codeRules) ? 'Ada' : 'Tidak ada'}
-                  </td>
-                  <td className={tableCell}>
+                  </Td>
+                  <Td className={tableCell} label="Test case">
+                    {question.figures && <TestCaseFigures figures={question.figures} />}
                     <Link
                       aria-label={`Test case soal ${question.position}`}
                       className="font-medium text-link hover:underline"
@@ -103,8 +119,8 @@ function QuestionsTab() {
                     >
                       Kelola
                     </Link>
-                  </td>
-                  <td className={tableCell}>
+                  </Td>
+                  <Td className={tableCell}>
                     <div className="flex gap-2">
                       <button
                         aria-label={`Ubah soal ${question.position}`}
@@ -131,11 +147,11 @@ function QuestionsTab() {
                         <span className="self-center text-muted">Soal terakhir</span>
                       )}
                     </div>
-                  </td>
-                </tr>
+                  </Td>
+                </Tr>
               ))}
-            </tbody>
-          </table>
+            </TBody>
+          </Table>
         </div>
         {editor && (
           <QuestionForm
