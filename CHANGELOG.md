@@ -244,3 +244,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   409 `last_question`). An assignment with no question cannot be submitted to and its test case tab had nothing to
   show. The assignment row is locked before the count, so two requests that delete the last two questions at the
   same time cannot both succeed.
+- Frontend (interface redesign, lecturer): the "Hapus" button is no longer offered on the only question of an
+  assignment; the row says "Soal terakhir" and the list explains that an assignment always keeps at least one
+  question (the server already refused it with 409 `last_question`). Mock mode refuses it with the same message.

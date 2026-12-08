@@ -52,6 +52,7 @@ function QuestionsTab() {
             <h2 className="text-xl font-semibold" id="questions-title">Soal</h2>
             <p className="mt-1 text-sm text-muted">
               {questions.length} soal. Nilai assignment adalah jumlah nilai terbaik setiap soal.
+              {questions.length === 1 && ' Sebuah assignment selalu punya minimal satu soal; tambahkan soal lain dulu bila ingin mengganti yang ini.'}
             </p>
           </div>
           {editor === null && (
@@ -102,18 +103,22 @@ function QuestionsTab() {
                       >
                         Ubah
                       </button>
-                      <button
-                        aria-label={`Hapus soal ${question.position}`}
-                        className="rounded-md border border-danger/50 px-3 py-1.5 font-medium text-danger"
-                        onClick={(event) => {
-                          deleteTrigger.current = event.currentTarget
-                          event.currentTarget.focus()
-                          setPendingDelete({ id: question.id, position: question.position })
-                        }}
-                        type="button"
-                      >
-                        Hapus
-                      </button>
+                      {questions.length > 1 ? (
+                        <button
+                          aria-label={`Hapus soal ${question.position}`}
+                          className="rounded-md border border-danger/50 px-3 py-1.5 font-medium text-danger"
+                          onClick={(event) => {
+                            deleteTrigger.current = event.currentTarget
+                            event.currentTarget.focus()
+                            setPendingDelete({ id: question.id, position: question.position })
+                          }}
+                          type="button"
+                        >
+                          Hapus
+                        </button>
+                      ) : (
+                        <span className="self-center text-muted">Soal terakhir</span>
+                      )}
                     </div>
                   </td>
                 </tr>

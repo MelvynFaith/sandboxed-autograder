@@ -144,6 +144,26 @@ describe('question writes', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/questions/8')
     expect(fetchMock.mock.calls[0][1].method).toBe('DELETE')
   })
+
+  it('passes on the server message when the last question is refused', async () => {
+    const message = 'Soal terakhir sebuah assignment tidak dapat dihapus. Tambahkan soal lain dulu.'
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: { code: 'last_question', message } }),
+    }))
+
+    await expect(deleteQuestion('8')).rejects.toThrow(message)
+  })
+
+  it('keeps the last question in mock mode as the server does', async () => {
+    vi.stubEnv('VITE_USE_MOCK', 'true')
+
+    // assignment-1 has the one question with id 1; assignment-2 has two.
+    await expect(deleteQuestion('1')).rejects.toThrow('Soal terakhir')
+    await expect(deleteQuestion('3')).resolves.toBeUndefined()
+    await expect(deleteQuestion('2')).rejects.toThrow('Soal terakhir')
+  })
 })
 
 describe('question resource limits', () => {
