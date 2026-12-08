@@ -30,6 +30,13 @@ function bestOf(row, questionId) {
   return row.questions.find((cell) => cell.questionId === questionId)?.bestSubmission ?? null
 }
 
+// How many of the assignment's questions already have a graded best submission. The total adds up only
+// these (the API sums the questions that have one), so a student who answered one of three questions can
+// show "3 / 3": the caption under the total says how many questions it covers.
+function gradedQuestionCount(row, questions) {
+  return questions.filter((column) => bestOf(row, column.id)?.totalScore != null).length
+}
+
 // The rows the lecturer usually looks for. They work on the page that was loaded: the API has no filter.
 const rowFilters = [
   { value: 'all', label: 'Semua', test: () => true },
@@ -497,10 +504,17 @@ function RecapPage() {
                       ) : row.totalScore === null ? (
                         <span className="text-muted">Belum dinilai</span>
                       ) : (
-                        <span className="flex items-center gap-2 whitespace-nowrap font-semibold tabular-nums">
-                          {formatScore(row.totalScore, row.maxScore)}
-                          <ScoreMeter max={row.maxScore} total={row.totalScore} />
-                        </span>
+                        <>
+                          <span className="flex items-center gap-2 whitespace-nowrap font-semibold tabular-nums">
+                            {formatScore(row.totalScore, row.maxScore)}
+                            <ScoreMeter max={row.maxScore} total={row.totalScore} />
+                          </span>
+                          {gradedQuestionCount(row, questions) < questions.length && (
+                            <span className="mt-1 block whitespace-nowrap text-xs text-attention">
+                              Baru {gradedQuestionCount(row, questions)} dari {questions.length} soal dinilai
+                            </span>
+                          )}
+                        </>
                       )}
                     </Td>
                     <Td className="px-4 py-3" label="Submission terakhir">
