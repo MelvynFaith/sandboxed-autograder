@@ -160,10 +160,16 @@ function QuestionPanel({ question, windowState }) {
 // language, code rules, statement and examples.
 function ProblemTab() {
   const { assignment, questions, windowState } = useOutletContext()
+  // A single question shares the description of its assignment until the lecturer edits one of them.
+  const showStatement =
+    questions.length > 1 ||
+    (questions.length === 1 &&
+      assignment.description.trim() !== '' &&
+      assignment.description.trim() !== (questions[0].description ?? '').trim())
 
   return (
     <div className="mt-6 space-y-12">
-      {questions.length > 1 && (
+      {showStatement && (
         <section aria-labelledby="assignment-statement-heading">
           <h2 className="text-xl font-semibold" id="assignment-statement-heading">
             Deskripsi assignment

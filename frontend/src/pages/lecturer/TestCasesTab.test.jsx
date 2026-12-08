@@ -85,6 +85,15 @@ describe('test case tab', () => {
     expect(screen.getByText('0 test case, 0 tersembunyi. Nilai maksimum 0.')).toBeInTheDocument()
   })
 
+  it('explains that there is nothing to show when the assignment has no question left', async () => {
+    getQuestions.mockResolvedValue([])
+    render(<App />)
+
+    expect(await screen.findByText(/belum punya soal, jadi belum ada test case/)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(getTestCases).not.toHaveBeenCalled()
+  })
+
   it('moves focus to the form on edit and keeps the row in its place after saving', async () => {
     getTestCases.mockResolvedValue([testCase(1, 20, false), testCase(2, 30, true)])
     updateTestCase.mockResolvedValue({ ...testCase(1, 25, false) })

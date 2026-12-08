@@ -23,8 +23,8 @@ import {
   updateTestCase,
 } from '../api/testcases.js'
 
-const deadlineAt = new Date('2026-10-12T23:59').toISOString()
-const lateUntilAt = new Date('2026-10-13T23:59').toISOString()
+const deadlineAt = '2026-10-12T16:59:00.000Z' // 2026-10-12 23:59 WIB
+const lateUntilAt = '2026-10-13T16:59:00.000Z' // 2026-10-13 23:59 WIB
 
 vi.mock('../api/assignments.js', async (importOriginal) => ({
   ...(await importOriginal()),
