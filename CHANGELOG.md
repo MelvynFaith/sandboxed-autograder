@@ -165,6 +165,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Dashboard (`frontend/`): `react-router` and `react-router-dom` 7.18.4 -> 7.18.7, which fix two advisories
+  `npm audit` reported as high (a denial of service through route-manifest expansion and a prototype pollution in
+  the turbo-stream deserializer). Both are in server-side rendering; this single-page app does not render on a
+  server, so it was not exploitable here. `npm audit` now reports 0 vulnerabilities.
 - The last active administrator can no longer be demoted (`PUT /admin/users/{id}/role` answers 409 `last_admin`), by themselves or by anyone else, so nobody can lock the platform out by changing roles; before this only disabling was protected. An administrator may still demote themselves while another active administrator remains, and two administrators demoting each other at the same moment cannot both succeed.
 - Dashboard (`frontend/`): a dialog can be dismissed with Escape as soon as it comes back from a state in which it could not be (for example the reset-password dialog once the new password shows). `FocusTrapDialog` kept its dismiss handler in a ref that a passive effect updated, so Escape pressed in the moment between the new content appearing and that effect running was ignored; it is now updated in a layout effect. This also removes a flaky test that failed once in CI.
 - Recap (FR-11, FR-21): only `GRADED` assignments have scores. On a `PRACTICE` or `PRETEST` assignment the recap and the CSV keep the submission count and the latest status but leave the total and the per-question scores empty, so practice and pre-test attempts no longer add to a student's grade. The recap response carries `kind`, and the dashboard shows "Tidak dinilai" in those cells. Per-submission feedback is unchanged. `scheduler/README.md` describes the rate limits per question, as the code enforces them (FR-14); it said per assignment.
@@ -214,7 +218,3 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one on screen. (3) The assignment description a lecturer edits under "Pengaturan" now reaches students of a
   single-question assignment: the problem page shows it as "Deskripsi assignment" as soon as it differs from the
   question's own statement (it was shown only when there were two or more questions).
-- Dashboard (`frontend/`): `react-router` and `react-router-dom` 7.18.4 -> 7.18.7, which fix two advisories
-  `npm audit` reported as high (a denial of service through route-manifest expansion and a prototype pollution in
-  the turbo-stream deserializer). Both are in server-side rendering; this single-page app does not render on a
-  server, so it was not exploitable here. `npm audit` now reports 0 vulnerabilities.
