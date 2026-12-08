@@ -240,7 +240,9 @@ describe('RecapPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dasar Algoritma' })).toBeInTheDocument()
 
     const ayu = within(rowOf('Ayu Lestari'))
-    expect(ayu.getByText('Selesai')).toBeInTheDocument()
+    // The newest submission shows its score, not the word "Selesai".
+    expect(ayu.getByText('80 / 100')).toBeInTheDocument()
+    expect(ayu.queryByText('Selesai')).not.toBeInTheDocument()
     expect(ayu.getByRole('link', { name: 'Laporan Ayu Lestari' })).toHaveAttribute(
       'href',
       '/submissions/9/report',
@@ -383,6 +385,85 @@ describe('RecapPage', () => {
     expect(await screen.findByText('Halaman 2')).toBeInTheDocument()
     expect(getAssignmentRecap).toHaveBeenLastCalledWith('4', { page: 2, pageSize: 50 })
     expect(screen.getByRole('button', { name: 'Berikutnya' })).toBeDisabled()
+  })
+
+  describe('narrowing the rows', () => {
+    const names = () =>
+      screen.getAllByRole('rowheader').map((header) => header.querySelector('.font-medium').textContent)
+
+    it('counts the rows for each filter and keeps the page total', async () => {
+      setUser()
+      render(<App />)
+      await screen.findByText('Ayu Lestari')
+
+      const filters = within(screen.getByRole('group', { name: 'Filter mahasiswa' }))
+      expect(filters.getByRole('button', { name: 'Semua 3' })).toHaveAttribute('aria-pressed', 'true')
+      expect(filters.getByRole('button', { name: 'Belum mengumpulkan 1' })).toBeInTheDocument()
+      expect(filters.getByRole('button', { name: 'Nilai usang 1' })).toBeInTheDocument()
+      expect(filters.getByRole('button', { name: 'Terlambat 1' })).toBeInTheDocument()
+    })
+
+    it.each([
+      ['Belum mengumpulkan 1', ['Citra Dewi']],
+      ['Nilai usang 1', ['Ayu Lestari']],
+      ['Terlambat 1', ['Ayu Lestari']],
+    ])('shows only the %s rows', async (label, expected) => {
+      setUser()
+      render(<App />)
+      await screen.findByText('Ayu Lestari')
+
+      fireEvent.click(screen.getByRole('button', { name: label }))
+
+      expect(names()).toEqual(expected)
+      expect(screen.getByText('Menampilkan 1 dari 3 mahasiswa.')).toBeInTheDocument()
+    })
+
+    it('searches name and email, and clears both filters from the empty state', async () => {
+      setUser()
+      render(<App />)
+      await screen.findByText('Ayu Lestari')
+
+      fireEvent.change(screen.getByLabelText('Cari mahasiswa'), { target: { value: 'BUDI@' } })
+      expect(names()).toEqual(['Budi Santoso'])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Nilai usang 1' }))
+      expect(screen.getByText('Tidak ada mahasiswa yang cocok')).toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hapus filter' }))
+      expect(names()).toHaveLength(3)
+      expect(screen.getByLabelText('Cari mahasiswa')).toHaveValue('')
+    })
+
+    it('says the filters only cover the loaded page when there is another page', async () => {
+      setUser()
+      getAssignmentRecap.mockResolvedValue({ ...recap, hasNextPage: true })
+      render(<App />)
+      await screen.findByText('Ayu Lestari')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Terlambat 1' }))
+
+      expect(screen.getByText('Menampilkan 1 dari 3 mahasiswa di halaman ini.')).toBeInTheDocument()
+    })
+  })
+
+  it('shows the status of a newest submission that is not graded yet instead of a score', async () => {
+    setUser()
+    render(<App />)
+    await screen.findByText('Budi Santoso')
+
+    const row = within(rowOf('Budi Santoso'))
+    expect(row.getByText('Antre')).toBeInTheDocument()
+    expect(row.queryByText(/\/ 100/)).not.toBeInTheDocument()
+  })
+
+  it('shows an empty state when nobody is enrolled', async () => {
+    setUser()
+    getAssignmentRecap.mockResolvedValue({ ...recap, items: [] })
+    render(<App />)
+
+    expect(await screen.findByText('Belum ada mahasiswa yang terdaftar')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Filter mahasiswa' })).not.toBeInTheDocument()
   })
 
   it('redirects students away from the recap', async () => {
