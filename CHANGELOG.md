@@ -206,6 +206,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dashboard: the confirmation under the submit form follows the live status. It said "sedang diantrekan untuk
   dinilai" for good, even after the badge showed "Selesai"; it now says running, finished, failed or cancelled
   (and keeps the late mark).
+- Dashboard (`frontend/`): three defects found while auditing the lecturer and student screens. (1) Deleting the
+  last question of an assignment no longer blanks the "Test case" tab: it says the assignment has no question
+  and points to the "Soal" tab (before, `question.position` of `null` threw and React unmounted the whole app).
+  (2) Deadlines are entered and shown in WIB (UTC+7, SRS Bagian 7) whatever time zone the browser uses; the form
+  read and wrote them in the browser's zone, so a lecturer in another zone saved a different instant than the
+  one on screen. (3) The assignment description a lecturer edits under "Pengaturan" now reaches students of a
+  single-question assignment: the problem page shows it as "Deskripsi assignment" as soon as it differs from the
+  question's own statement (it was shown only when there were two or more questions).
 - Scheduler (FR-22): the last question of an assignment can no longer be deleted (`DELETE /questions/{id}` answers
   409 `last_question`). An assignment with no question cannot be submitted to and its test case tab had nothing to
   show. The assignment row is locked before the count, so two requests that delete the last two questions at the

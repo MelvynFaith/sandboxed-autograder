@@ -47,15 +47,23 @@ export function questionCodeRules(form) {
   return { rules }
 }
 
-// The value of a datetime-local input is local time without a zone.
-export function toLocalDateTime(value) {
+// The value of a datetime-local input is a wall-clock time without a zone. Deadlines are entered and
+// shown in WIB (UTC+7, SRS Bagian 7) whatever time zone the browser uses.
+const WIB_OFFSET_MS = 7 * 3_600_000
+
+export function toWibDateTime(value) {
   if (!value) {
     return ''
   }
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16)
+  return new Date(new Date(value).getTime() + WIB_OFFSET_MS).toISOString().slice(0, 16)
+}
+
+// Milliseconds since the epoch for a datetime-local value read as WIB; NaN when it is empty or invalid.
+export function parseWibDateTime(value) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value ?? '')) {
+    return Number.NaN
+  }
+  return Date.parse(`${value}:00+07:00`)
 }
 
 export function assignmentToForm(assignment) {
@@ -67,8 +75,8 @@ export function assignmentToForm(assignment) {
       ? ''
       : String(assignment.maxAttempts),
     always_open: !assignment.deadlineAt,
-    deadline_at: toLocalDateTime(assignment.deadlineAt),
-    late_until_at: toLocalDateTime(assignment.lateUntilAt),
+    deadline_at: toWibDateTime(assignment.deadlineAt),
+    late_until_at: toWibDateTime(assignment.lateUntilAt),
   }
 }
 

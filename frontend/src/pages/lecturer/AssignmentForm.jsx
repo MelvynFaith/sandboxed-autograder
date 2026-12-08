@@ -9,6 +9,7 @@ import {
   emptyAssignment,
   emptyLimits,
   emptyQuestionForm,
+  parseWibDateTime,
   questionCodeRules,
   validateResourceLimits,
 } from './assignmentFields.js'
@@ -62,13 +63,13 @@ function AssignmentForm({ assignment, courseId, onSaved, setError, setSuccess })
     const alwaysOpen = form.kind !== 'GRADED' && form.always_open
     if (!alwaysOpen) {
       if (
-        !Number.isFinite(Date.parse(form.deadline_at)) ||
-        !Number.isFinite(Date.parse(form.late_until_at))
+        !Number.isFinite(parseWibDateTime(form.deadline_at)) ||
+        !Number.isFinite(parseWibDateTime(form.late_until_at))
       ) {
         setError('Deadline dan batas akhir keterlambatan wajib diisi.')
         return
       }
-      if (Date.parse(form.late_until_at) < Date.parse(form.deadline_at)) {
+      if (parseWibDateTime(form.late_until_at) < parseWibDateTime(form.deadline_at)) {
         setError('Batas akhir keterlambatan harus sama dengan atau setelah deadline.')
         return
       }
@@ -83,8 +84,8 @@ function AssignmentForm({ assignment, courseId, onSaved, setError, setSuccess })
       description: form.description.trim(),
       kind: form.kind,
       ...(form.kind === 'PRETEST' && { max_attempts: maxAttempts }),
-      deadline_at: alwaysOpen ? null : new Date(form.deadline_at).toISOString(),
-      late_until_at: alwaysOpen ? null : new Date(form.late_until_at).toISOString(),
+      deadline_at: alwaysOpen ? null : new Date(parseWibDateTime(form.deadline_at)).toISOString(),
+      late_until_at: alwaysOpen ? null : new Date(parseWibDateTime(form.late_until_at)).toISOString(),
     }
 
     if (!isEditing) {
@@ -197,6 +198,7 @@ function AssignmentForm({ assignment, courseId, onSaved, setError, setSuccess })
             <p className="text-sm text-muted">
               Sampai deadline submission diterima biasa. Sesudahnya sampai batas akhir keterlambatan
               masih diterima dan ditandai terlambat, tanpa potongan nilai.
+              Semua waktu di sini dalam WIB (UTC+7), apa pun zona waktu browser.
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               {[
