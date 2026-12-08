@@ -69,11 +69,16 @@ function open(path, now = '2026-10-01T12:00:00+07:00') {
   render(<App />)
 }
 
-// The editor is loaded lazily, so wait for it before typing.
+// The editor is loaded lazily and builds its shadow tree in an effect, which runs after the host
+// element is already in the page: wait for the editor itself, not for the host.
 async function typeCode(text) {
-  const view = EditorView.findFromDOM(
-    (await screen.findByTestId('code-editor')).shadowRoot.querySelector('.cm-editor'),
-  )
+  const host = await screen.findByTestId('code-editor')
+  const editor = await waitFor(() => {
+    const found = host.shadowRoot?.querySelector('.cm-editor')
+    expect(found).toBeTruthy()
+    return found
+  })
+  const view = EditorView.findFromDOM(editor)
   act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }))
 }
 

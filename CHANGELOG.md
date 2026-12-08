@@ -162,6 +162,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Test: one test has an administrator make every kind of change to a course, assignment, question, test
   case and enrollment (SRS FR-12) and checks that each leaves an audit row naming the administrator, not the
   lecturer who owns the course. Nothing in the behaviour changed; the audit log was already right.
+- Dashboard (`frontend/`): new look and shell, phase 2 of the interface redesign (foundation only; the pages
+  keep their content and move to the new components role by role in the next pull requests).
+  - Shell: a tinted frame with a side menu per role and the page on a white sheet inset from the edge. Below
+    1024 px the side menu becomes a bar that floats over the page (translucent with a blur, solid when the
+    browser lacks `backdrop-filter` or the user asks for less transparency) and a sheet menu from the left
+    (a dialog with a focus trap, Escape, and a click on the scrim to close). Skip link to the page content.
+  - Theme: new tokens (`primary`, `on-primary`, `bar`), teal accent, near-black main button, neutral grey dark
+    theme instead of navy; contrast pairs for the new tokens are tested. IBM Plex Sans and IBM Plex Mono replace
+    Mona Sans and Google Sans Code (Fontsource, still served from this site, so the CSP is unchanged). Controls
+    are 36 px with a fine pointer and 44 px with a coarse one (WCAG 2.5.8 and NFR-11). Figures in tables align.
+  - Components: `components/ui/` (Button, ButtonLink, IconButton, Panel, EmptyState, Skeleton, PageHeader) and
+    one icon module (lucide, ISC licence, inline SVG). An error boundary keeps the shell and shows a message
+    instead of a blank page when a page fails to render.
+  - Bundle: every page behind the sign-in loads on first visit and the code editor loads the language it needs,
+    so no chunk is above 500 kB; assets are never inlined as `data:` URLs (the CSP has no `data:` source).
+    New favicon.
 
 ### Fixed
 
