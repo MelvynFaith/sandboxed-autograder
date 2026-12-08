@@ -8,6 +8,7 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  Plus,
   ShieldAlert,
   ShieldCheck,
   Inbox,
@@ -37,6 +38,7 @@ export const ProfileIcon = outline(UserRound)
 export const LogoutIcon = outline(LogOut)
 export const MenuIcon = outline(Menu)
 export const CloseIcon = outline(X)
+export const PlusIcon = outline(Plus)
 export const ChevronIcon = outline(ChevronRight)
 export const EmptyIcon = outline(Inbox)
 export const PassMarkIcon = outline(Check)
