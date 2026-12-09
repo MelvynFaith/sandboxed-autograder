@@ -398,3 +398,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and loaded lazily so a phone does not download it. The panel is solid where the browser cannot blur or the user
   asks for less transparency. Register and the first-password page keep their old look.
 
+- Smoke test and load-test seed (`infra/smoke-test.sh`, `infra/loadtest/seed.sh`): both work with the
+  questions schema (migration 11 and later). They made the assignment's resource limit and test cases with
+  `assignment_id`, which no longer exists there, so on a server that runs the current build the smoke test
+  that the upgrade steps end with, and the seed of the load test, failed at once. Each load-test or smoke
+  assignment now gets one question that carries the limit and the test cases, and `clean` removes them; on a
+  database before migration 11 both do what they did. Checked on schema 12 with the running backend (smoke
+  test passed with every check; seed, one real submission graded 100/100, report, reset, clean, nothing
+  left behind) and on schema 8 (seed and clean).
