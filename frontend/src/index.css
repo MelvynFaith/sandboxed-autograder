@@ -291,6 +291,26 @@
 }
 
 /*
+ * The frosted panel over the photograph on the sign-in page: a dark translucent surface with a blur where
+ * the browser can, a solid dark one otherwise and when the user asks for less transparency. Its text is
+ * white in both themes, because the photograph is dark in both.
+ */
+@layer components {
+  .glass-dark {
+    background-color: #0a1a1f;
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) {
+      .glass-dark {
+        background-color: #0a1a1f8f;
+        backdrop-filter: blur(18px) saturate(1.3);
+      }
+    }
+  }
+}
+
+/*
  * A wide table that becomes a list of cards below 640 px, with the same markup: each row is a card
  * and each cell shows its column name (data-label) above its value. The header row stays for assistive
  * technology only. The table, row and cell roles are set in the markup, because a browser may drop them

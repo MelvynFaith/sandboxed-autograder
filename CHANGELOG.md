@@ -389,6 +389,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The lecturer workflow test waits for the recap request instead of reading it the moment the page heading
   appears. On a slow runner the heading is drawn before the request is sent, so the check failed on `develop`
   at #215 although the page was correct (the same test passed three times in a row locally).
+- Frontend (sign-in page): on a screen 1024 px wide or more, the sign-in page shows a dark teal photograph of
+  glass cubes (the boxes the code runs in) on the right instead of the plain panel, with the sample grading
+  result on a frosted panel over it, a flat dark layer over the photo so the text stays readable, and
+  "Autograder" beside the mark. The form lost its box and its fields and button are 44 px high. The photograph
+  is "Abstract cubes" by Pawel Czerwinski from Unsplash (Unsplash licence, 83 KB, served by the dashboard
+  itself, so the content security policy is unchanged); it is decoration, hidden from assistive technology,
+  and loaded lazily so a phone does not download it. The panel is solid where the browser cannot blur or the user
+  asks for less transparency. Register and the first-password page keep their old look.
+
 - Smoke test and load-test seed (`infra/smoke-test.sh`, `infra/loadtest/seed.sh`): both work with the
   questions schema (migration 11 and later). They made the assignment's resource limit and test cases with
   `assignment_id`, which no longer exists there, so on a server that runs the current build the smoke test

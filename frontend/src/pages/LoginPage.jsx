@@ -48,7 +48,7 @@ function LoginPage() {
   }
 
   return (
-    <AuthShell subtitle="Masuk dengan email dan kata sandi akun Anda." title="Masuk">
+    <AuthShell scene subtitle="Masuk dengan email dan kata sandi akun Anda." title="Masuk">
       {import.meta.env.VITE_USE_MOCK === 'true' && (
         <p className="mt-4 rounded-md bg-accent-tint p-3 text-sm text-link">
           Mode mock: gunakan mahasiswa@example.test, dosen@example.test, atau admin@example.test
@@ -60,14 +60,14 @@ function LoginPage() {
           {location.state?.notice || sessionNotice}
         </p>
       )}
-      <form className="mt-6 space-y-4 rounded-lg border border-line bg-surface p-5" onSubmit={handleSubmit}>
+      <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
         <div>
-          <label className="mb-1 block font-medium" htmlFor="email">
+          <label className="mb-1.5 block text-sm font-medium" htmlFor="email">
             Email
           </label>
           <input
             autoComplete="email"
-            className="w-full rounded-md border border-line-strong bg-surface px-3 py-2"
+            className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2"
             id="email"
             name="email"
             onChange={(event) => setEmail(event.target.value)}
@@ -77,12 +77,12 @@ function LoginPage() {
           />
         </div>
         <div>
-          <label className="mb-1 block font-medium" htmlFor="password">
+          <label className="mb-1.5 block text-sm font-medium" htmlFor="password">
             Kata sandi
           </label>
           <input
             autoComplete="current-password"
-            className="w-full rounded-md border border-line-strong bg-surface px-3 py-2"
+            className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2"
             id="password"
             name="password"
             onChange={(event) => setPassword(event.target.value)}
@@ -97,14 +97,14 @@ function LoginPage() {
           </p>
         )}
         <button
-          className="w-full rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+          className="min-h-11 w-full rounded-lg bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover disabled:opacity-60"
           disabled={isSubmitting}
           type="submit"
         >
           {isSubmitting ? 'Memproses...' : 'Masuk'}
         </button>
       </form>
-      <p className="mt-4 text-sm text-ink">
+      <p className="mt-6 text-sm text-ink">
         Belum punya akun? <Link className="font-medium text-link underline" to="/register">Daftar</Link>
       </p>
     </AuthShell>
