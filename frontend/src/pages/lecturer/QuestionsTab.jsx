@@ -41,6 +41,8 @@ function QuestionsTab() {
   const editorTrigger = useRef(null)
   const addButton = useRef(null)
   const restoreAddFocus = useRef(false)
+  const drawerBody = useRef(null)
+  const lastField = useRef(null)
   const [pendingDelete, setPendingDelete] = useState(null)
   const deleteTrigger = useRef(null)
   const tableCell = 'px-4 py-3'
@@ -64,10 +66,25 @@ function QuestionsTab() {
 
   function requestClose() {
     if (dirty.current) {
+      // Remember where the user was, so that "Lanjut mengedit" can put them back there.
+      if (!confirmingDiscard) {
+        const active = document.activeElement
+        lastField.current = drawerBody.current?.contains(active) && active.tagName !== 'BUTTON' ? active : null
+      }
       setConfirmingDiscard(true)
     } else {
       closeEditor()
     }
+  }
+
+  // The question disappears together with the button that was pressed; without this, focus would fall to the
+  // page behind the drawer.
+  function keepEditing() {
+    const target = lastField.current?.isConnected
+      ? lastField.current
+      : drawerBody.current?.querySelector('[data-dialog-initial-focus]')
+    target?.focus()
+    setConfirmingDiscard(false)
   }
 
   useEffect(() => {
@@ -209,6 +226,7 @@ function QuestionsTab() {
             className="space-y-5"
             onChangeCapture={() => { dirty.current = true }}
             onInputCapture={() => { dirty.current = true }}
+            ref={drawerBody}
           >
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-lg font-semibold" id="question-drawer-title">
@@ -222,7 +240,7 @@ function QuestionsTab() {
               <div className="space-y-3 rounded-md border border-attention/40 bg-attention-tint p-4" role="alert">
                 <p>Perubahan pada soal ini belum disimpan. Buang perubahan dan tutup?</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button autoFocus onClick={() => setConfirmingDiscard(false)}>Lanjut mengedit</Button>
+                  <Button autoFocus onClick={keepEditing}>Lanjut mengedit</Button>
                   <Button onClick={closeEditor}>Buang perubahan</Button>
                 </div>
               </div>

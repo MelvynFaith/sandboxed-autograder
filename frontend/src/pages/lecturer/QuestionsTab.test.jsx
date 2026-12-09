@@ -430,6 +430,40 @@ describe('question drawer', () => {
     expect(createQuestion).not.toHaveBeenCalled()
   })
 
+  it('puts the cursor back in the field it was in when the user chooses to keep editing', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tambah soal' })
+    const description = within(dialog).getByLabelText('Deskripsi')
+    description.focus()
+    fireEvent.change(description, { target: { value: 'Setengah jadi' } })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(within(dialog).getByRole('button', { name: 'Lanjut mengedit' })).toHaveFocus()
+
+    // A second Escape while the question is open must not forget where the user was.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lanjut mengedit' }))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(description).toHaveFocus()
+  })
+
+  it('falls back to the title field when the question was asked from the close button', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Tambah soal' })
+    fireEvent.change(within(dialog).getByLabelText('Judul'), { target: { value: 'Setengah jadi' } })
+    const close = within(dialog).getByRole('button', { name: 'Tutup' })
+    close.focus()
+    fireEvent.click(close)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Lanjut mengedit' }))
+
+    expect(within(dialog).getByLabelText('Judul')).toHaveFocus()
+  })
+
   it('is not dismissed by a click on the scrim, so a stray click keeps what was typed', async () => {
     render(<App />)
     await openTable()
