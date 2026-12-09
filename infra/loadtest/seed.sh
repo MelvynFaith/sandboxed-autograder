@@ -45,6 +45,11 @@ LOAD_SUBMISSIONS="SELECT id FROM submissions WHERE assignment_id IN ($LOAD_ASSIG
 # q runs SQL and prints the bare result.
 q() { $AS_POSTGRES psql -d "$DB" -v ON_ERROR_STOP=1 -qtAX -c "$1"; }
 
+# From schema 11 on, resource limits and test cases belong to a question and every assignment has at
+# least one; before that they belong to the assignment. seed.sh works on both, so that it runs on the
+# build the server has and on the one it gets next.
+has_questions() { [ "$(q "SELECT to_regclass('questions') IS NOT NULL")" = t ]; }
+
 # reset deletes the load-test submissions with their results and audit rows, then their stored
 # files.
 reset() {
@@ -79,12 +84,24 @@ reset() {
 	echo "removed $n load-test submissions"
 }
 
+# clean_owned_rows prints the DELETEs of what hangs on the load-test assignments: their test cases and
+# limits, and from schema 11 on their questions, which the assignment's own DELETE would remove anyway.
+clean_owned_rows() {
+	if has_questions; then
+		echo "DELETE FROM test_cases WHERE question_id IN (SELECT id FROM questions WHERE assignment_id IN ($LOAD_ASSIGNMENT));"
+		echo "DELETE FROM resource_limits WHERE question_id IN (SELECT id FROM questions WHERE assignment_id IN ($LOAD_ASSIGNMENT));"
+		echo "DELETE FROM questions WHERE assignment_id IN ($LOAD_ASSIGNMENT);"
+	else
+		echo "DELETE FROM test_cases WHERE assignment_id IN ($LOAD_ASSIGNMENT);"
+		echo "DELETE FROM resource_limits WHERE assignment_id IN ($LOAD_ASSIGNMENT);"
+	fi
+}
+
 clean() {
 	reset
 	$AS_POSTGRES psql -d "$DB" -v ON_ERROR_STOP=1 -qX <<-SQL
 	BEGIN;
-	DELETE FROM test_cases WHERE assignment_id IN ($LOAD_ASSIGNMENT);
-	DELETE FROM resource_limits WHERE assignment_id IN ($LOAD_ASSIGNMENT);
+	$(clean_owned_rows)
 	DELETE FROM assignments WHERE id IN ($LOAD_ASSIGNMENT);
 	DELETE FROM enrollments WHERE course_id IN (SELECT id FROM courses WHERE code = 'LOAD');
 	DELETE FROM courses WHERE code = 'LOAD';
@@ -175,6 +192,30 @@ for i in $(seq -f %03g "$ACCOUNTS"); do
 	fi
 done
 
+# The limits (the model of SRS Bagian 5.1: 2 s of CPU, 64 MB) and the five test cases of every
+# assignment, on its one question, or on the assignment itself before schema 11. The variables are
+# expanded here, so the text that goes into the transaction below is final SQL.
+if has_questions; then
+	limits_and_tests="INSERT INTO questions (assignment_id, position, title)
+	SELECT a.id, 1, 'Load test' FROM ($LOAD_ASSIGNMENT) a;
+INSERT INTO resource_limits (question_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
+	max_output_bytes, tmpfs_size_mb)
+	SELECT q.id, 2000, 64, 5, 5, 1048576, 32 FROM questions q WHERE q.assignment_id IN ($LOAD_ASSIGNMENT);
+INSERT INTO test_cases (question_id, external_id, input, expected_output, weight, match_mode)
+	SELECT q.id, t.external_id, t.input, t.expected_output, 20, 'EXACT'
+	FROM questions q
+	CROSS JOIN (VALUES $TEST_CASES) AS t (external_id, input, expected_output)
+	WHERE q.assignment_id IN ($LOAD_ASSIGNMENT);"
+else
+	limits_and_tests="INSERT INTO resource_limits (assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
+	max_output_bytes, tmpfs_size_mb)
+	SELECT id, 2000, 64, 5, 5, 1048576, 32 FROM ($LOAD_ASSIGNMENT) a;
+INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
+	SELECT a.id, t.external_id, t.input, t.expected_output, 20, 'EXACT'
+	FROM ($LOAD_ASSIGNMENT) a
+	CROSS JOIN (VALUES $TEST_CASES) AS t (external_id, input, expected_output);"
+fi
+
 assignment=$($AS_POSTGRES psql -d "$DB" -v ON_ERROR_STOP=1 -qtAX <<-SQL
 BEGIN;
 WITH lecturer AS (
@@ -192,13 +233,7 @@ INSERT INTO assignments (course_id, title, deadline_at, late_until_at)
 		SELECT 'Load test flood ' || lpad(n::text, 2, '0')
 		FROM generate_series(1, $FLOOD) n) t
 	WHERE c.code = 'LOAD';
-INSERT INTO resource_limits (assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
-	max_output_bytes, tmpfs_size_mb)
-	SELECT id, 2000, 64, 5, 5, 1048576, 32 FROM ($LOAD_ASSIGNMENT) a;
-INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode)
-	SELECT a.id, t.external_id, t.input, t.expected_output, 20, 'EXACT'
-	FROM ($LOAD_ASSIGNMENT) a
-	CROSS JOIN (VALUES $TEST_CASES) AS t (external_id, input, expected_output);
+$limits_and_tests
 $LOAD_ASSIGNMENT AND a.title = 'Load test';
 COMMIT;
 SQL

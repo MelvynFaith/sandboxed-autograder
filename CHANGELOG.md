@@ -393,3 +393,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that brings migrations, is now written down from a rehearsal of schema 8 to 12 on a scratch database: the
   previous binary does not start on a migrated database, and the way back is the dump or the down migrations,
   with what each does to the data.
+- Smoke test and load-test seed (`infra/smoke-test.sh`, `infra/loadtest/seed.sh`): both work with the
+  questions schema (migration 11 and later). They made the assignment's resource limit and test cases with
+  `assignment_id`, which no longer exists there, so on a server that runs the current build the smoke test
+  that the upgrade steps end with, and the seed of the load test, failed at once. Each load-test or smoke
+  assignment now gets one question that carries the limit and the test cases, and `clean` removes them; on a
+  database before migration 11 both do what they did. Checked on schema 12 with the running backend (smoke
+  test passed with every check; seed, one real submission graded 100/100, report, reset, clean, nothing
+  left behind) and on schema 8 (seed and clean).
