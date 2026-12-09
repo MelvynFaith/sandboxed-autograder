@@ -389,9 +389,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The lecturer workflow test waits for the recap request instead of reading it the moment the page heading
   appears. On a slow runner the heading is drawn before the request is sent, so the check failed on `develop`
   at #215 although the page was correct (the same test passed three times in a row locally).
-- Load test (`infra/loadtest/seed.sh`): the seed script works with the questions schema (migration 11 and
-  later). It made the assignment's resource limit and test cases with `assignment_id`, which no longer exist
-  there, so it failed on a server that runs the current build. It now gives each load-test assignment one
-  question and puts the limit and the five test cases on it, and `clean` removes them; on a database
-  before migration 11 it does what it did. Checked on schema 12 with the running backend (seed, one real
-  submission graded 100/100, report, reset, clean, nothing left behind) and on schema 8 (seed and clean).
+- Smoke test and load-test seed (`infra/smoke-test.sh`, `infra/loadtest/seed.sh`): both work with the
+  questions schema (migration 11 and later). They made the assignment's resource limit and test cases with
+  `assignment_id`, which no longer exists there, so on a server that runs the current build the smoke test
+  that the upgrade steps end with, and the seed of the load test, failed at once. Each load-test or smoke
+  assignment now gets one question that carries the limit and the test cases, and `clean` removes them; on a
+  database before migration 11 both do what they did. Checked on schema 12 with the running backend (smoke
+  test passed with every check; seed, one real submission graded 100/100, report, reset, clean, nothing
+  left behind) and on schema 8 (seed and clean).
