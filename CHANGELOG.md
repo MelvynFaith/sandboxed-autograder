@@ -406,3 +406,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   database before migration 11 both do what they did. Checked on schema 12 with the running backend (smoke
   test passed with every check; seed, one real submission graded 100/100, report, reset, clean, nothing
   left behind) and on schema 8 (seed and clean).
+- The history test "shows the server message and reloads when the submission already started" waits for the
+  cancel button to leave instead of checking it the moment the new status text appears. On a slow runner the
+  check ran before the reloaded row replaced the old one, and failed on the pull request of 9 Dec 2026 that
+  changed only documents. The failure did not reproduce locally (6 runs alone, 6 in parallel, with and without
+  the change), so the cause is read from the CI log and not proven by a test that fails before.
+
