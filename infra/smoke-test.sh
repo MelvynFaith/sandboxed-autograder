@@ -34,11 +34,22 @@ WAIT_S=90
 # q runs one SQL statement and prints the bare result.
 q() { $AS_POSTGRES psql -d "$DB" -v ON_ERROR_STOP=1 -qtAX -c "$1"; }
 
+# From schema 11 on, resource limits and test cases belong to a question and every assignment has at
+# least one; before that they belong to the assignment. The script works on both, so that it runs on
+# the build the server has and on the one it gets next.
+has_questions() { [ "$(q "SELECT to_regclass('questions') IS NOT NULL")" = t ]; }
+
 clean() {
 	# The stored files have server-generated names, so list them before their rows go.
 	files=$(q "SELECT s.code_path FROM submissions s JOIN assignments a ON a.id = s.assignment_id
 		JOIN courses c ON c.id = a.course_id WHERE c.code = 'SMOKE'")
-	$AS_POSTGRES psql -d "$DB" -v ON_ERROR_STOP=1 -qX <<-'SQL'
+	# Test cases and limits go with the assignment's questions (ON DELETE CASCADE) from schema 11 on.
+	local owned=
+	has_questions || owned="DELETE FROM test_cases WHERE assignment_id IN
+		(SELECT a.id FROM assignments a JOIN courses c ON c.id = a.course_id WHERE c.code = 'SMOKE');
+	DELETE FROM resource_limits WHERE assignment_id IN
+		(SELECT a.id FROM assignments a JOIN courses c ON c.id = a.course_id WHERE c.code = 'SMOKE');"
+	$AS_POSTGRES psql -d "$DB" -v ON_ERROR_STOP=1 -qX <<-SQL
 	BEGIN;
 	CREATE TEMP TABLE smoke_submissions ON COMMIT DROP AS
 		SELECT s.id FROM submissions s JOIN assignments a ON a.id = s.assignment_id
@@ -46,10 +57,7 @@ clean() {
 	DELETE FROM audit_logs WHERE submission_id IN (SELECT id FROM smoke_submissions);
 	DELETE FROM results WHERE submission_id IN (SELECT id FROM smoke_submissions);
 	DELETE FROM submissions WHERE id IN (SELECT id FROM smoke_submissions);
-	DELETE FROM test_cases WHERE assignment_id IN
-		(SELECT a.id FROM assignments a JOIN courses c ON c.id = a.course_id WHERE c.code = 'SMOKE');
-	DELETE FROM resource_limits WHERE assignment_id IN
-		(SELECT a.id FROM assignments a JOIN courses c ON c.id = a.course_id WHERE c.code = 'SMOKE');
+	$owned
 	DELETE FROM assignments WHERE course_id IN (SELECT id FROM courses WHERE code = 'SMOKE');
 	DELETE FROM enrollments WHERE course_id IN (SELECT id FROM courses WHERE code = 'SMOKE');
 	DELETE FROM courses WHERE code = 'SMOKE';
@@ -122,11 +130,18 @@ for f in ok wrong net; do
 done
 assignment=$(q "INSERT INTO assignments (course_id, title, deadline_at, late_until_at)
 	VALUES ($course, 'smoke', now() + interval '1 day', now() + interval '2 days') RETURNING id")
-q "INSERT INTO resource_limits (assignment_id, cpu_time_ms, memory_mb, max_processes, timeout_s,
-	max_output_bytes, tmpfs_size_mb) VALUES ($assignment, 2000, 64, 5, 5, 1048576, 32)" > /dev/null
-q "INSERT INTO test_cases (assignment_id, external_id, input, expected_output, weight, match_mode) VALUES
-	($assignment, 'tc_01', E'21\n', E'42\n', 50, 'EXACT'),
-	($assignment, 'tc_02', E'5\n', E'10\n', 50, 'EXACT')" > /dev/null
+if has_questions; then
+	question=$(q "INSERT INTO questions (assignment_id, position, title) VALUES ($assignment, 1, 'smoke')
+		RETURNING id")
+	owner=question_id owner_id=$question
+else
+	owner=assignment_id owner_id=$assignment
+fi
+q "INSERT INTO resource_limits ($owner, cpu_time_ms, memory_mb, max_processes, timeout_s,
+	max_output_bytes, tmpfs_size_mb) VALUES ($owner_id, 2000, 64, 5, 5, 1048576, 32)" > /dev/null
+q "INSERT INTO test_cases ($owner, external_id, input, expected_output, weight, match_mode) VALUES
+	($owner_id, 'tc_01', E'21\n', E'42\n', 50, 'EXACT'),
+	($owner_id, 'tc_02', E'5\n', E'10\n', 50, 'EXACT')" > /dev/null
 
 # upload F prints the HTTP status of the upload; the reply body is left in $work/reply.
 upload() {
