@@ -389,3 +389,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The lecturer workflow test waits for the recap request instead of reading it the moment the page heading
   appears. On a slow runner the heading is drawn before the request is sent, so the check failed on `develop`
   at #215 although the page was correct (the same test passed three times in a row locally).
+- `infra/README.md` ("Upgrading and rolling back"): the case the rehearsal of 12 Nov 2026 left open, an upgrade
+  that brings migrations, is now written down from a rehearsal of schema 8 to 12 on a scratch database: the
+  previous binary does not start on a migrated database, and the way back is the dump or the down migrations,
+  with what each does to the data.
