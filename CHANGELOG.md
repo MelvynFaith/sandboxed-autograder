@@ -293,6 +293,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Choosing "Lanjut mengedit" in the question drawer, after being asked whether to discard what was typed,
+  puts the cursor back in the field the user was in (the title field when the question came from the close
+  button). The question and its button disappear together, so the cursor used to fall to the page behind the
+  drawer and the next Tab started from the top of the page. Found in a real-browser pass on the local stack.
 - Frontend (interface redesign, command palette): Ctrl+K (⌘K on a Mac), or the "Cari cepat" button in the side column
   and the bar of a phone, opens a search to jump to a screen. It finds the pages of the role, the assignments
   (a student's own; for staff those of every Course, and each one's grade recap), the Courses for staff, the
@@ -382,3 +386,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   signing out on purpose. After a password change the sign-in page says to use the new password. The words
   are the same everywhere (Masuk, Daftar, Keluar, Kata sandi). The profile has three sections: Akun (facts and
   the name), Tampilan (theme), and Keamanan (password change with a field to repeat the new password).
+- The lecturer workflow test waits for the recap request instead of reading it the moment the page heading
+  appears. On a slow runner the heading is drawn before the request is sent, so the check failed on `develop`
+  at #215 although the page was correct (the same test passed three times in a row locally).
