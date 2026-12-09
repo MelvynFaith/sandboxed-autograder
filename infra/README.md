@@ -365,8 +365,19 @@ then installed again (its checksum was the same as before) and the smoke test pa
 What this rehearsal covered and what it did not:
 
 - The previous binary ran against the same schema (version 4). If an upgrade brings a migration, the
-  previous binary may not run on the migrated database: restore the dump taken in step 1 as well (see
-  [Database backup](#database-backup)), after stopping the backend. This case was not rehearsed.
+  previous binary does not run on the migrated database: it stops at start-up with `migrations: up: no
+  migration found for version N`. Going back then needs the database back at its old schema as well,
+  with the backend stopped, either from the dump taken in step 1 or by the down migrations. Both were
+  rehearsed on a scratch database on 9 Dec 2026, for the upgrade from schema 8 to 12 (the campus server
+  itself was not touched), with data that had the awkward cases (a Python assignment with code rules, a
+  JavaScript one that still had rules, a soft-deleted test case, submissions in every state, results):
+  the new binary migrates 8 to 12 by itself and every row is where it should be; the previous binary
+  starts on the restored dump (version 8, same rows); and the down migrations 12 to 9 give back the
+  schema of 8 (only the order of two columns differs) with the same rows, and run up again. The
+  down migrations refuse once the new features are in use (an assignment that is not graded, a question
+  with a second language, more than one question in an assignment, a disabled account), and the one
+  of 11 drops the code rules of a non-Python assignment that had some; restoring the dump takes
+  everything written since the dump with it.
 - Only `/healthz` and the start-up log were checked with the previous binary; its pipeline was not
   run (the smoke test uploads through an endpoint the previous build did not have).
 - The previous Harness is not kept. The new one is meant to work with the older backend, because the
