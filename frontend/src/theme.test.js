@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 // The theme tokens of index.css must stay readable: text 4.5:1 (WCAG 1.4.3), control borders 3:1
@@ -113,5 +113,37 @@ describe.each([
 describe('dark theme', () => {
   it('has the same values for the system setting and the override', () => {
     expect(darkMedia).toEqual(dark)
+  })
+})
+
+// A finger needs 44 px (NFR-11). The rule that gives it has to sit outside every @layer: Tailwind's
+// utilities are layered, and a rule inside @layer base lost to min-h-9 and left 36 px buttons on phones.
+// Every min-h-* class below 44 px that a component uses must be named in that rule.
+describe('coarse pointer target floor', () => {
+  const start = css.indexOf('\n@media (pointer: coarse) {')
+  const end = css.indexOf('\n}\n', start)
+  const rule = css.slice(start, end)
+
+  it('is an unlayered rule', () => {
+    expect(start, 'unlayered coarse-pointer block').toBeGreaterThan(-1)
+    const layerStart = css.lastIndexOf('\n@layer', start)
+    const layerEnd = css.indexOf('\n}\n', layerStart)
+    expect(layerEnd, 'the closest @layer closes before the rule').toBeLessThan(start)
+  })
+
+  it('names every min-h class under 44 px that the components use', () => {
+    const used = new Set()
+    for (const entry of readdirSync('src', { recursive: true })) {
+      if (!/\.jsx$/.test(entry) || /\.test\.jsx$/.test(entry)) continue
+      const source = readFileSync(`src/${entry}`, 'utf8')
+      for (const [, prefix, size] of source.matchAll(/(max-sm:|sm:|md:|lg:)?min-h-(\d+)\b/g)) {
+        // min-h-5 keeps the line of a status message from jumping; it is not a target.
+        if (Number(size) < 11 && size !== '5') used.add(`${(prefix ?? '').replace(':', '\\:')}min-h-${size}`)
+      }
+    }
+    expect(used.size).toBeGreaterThan(0)
+    for (const name of used) {
+      expect(rule, `${name} must be raised to 44 px for a coarse pointer`).toContain(`.${name}`)
+    }
   })
 })

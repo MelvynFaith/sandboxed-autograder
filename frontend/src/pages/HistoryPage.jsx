@@ -225,7 +225,7 @@ function HistoryPage() {
               <div>
                 <h2 className="text-lg font-semibold">
                   <Link
-                    className="hover:underline"
+                    className="inline-flex min-h-6 items-center hover:underline"
                     to={`/assignments/${encodeURIComponent(submission.assignmentId)}`}
                   >
                     {submission.assignmentTitle}

@@ -167,7 +167,7 @@ function TodoPanel({ items, summaries, now }) {
               >
                 <div className="min-w-0">
                   <Link
-                    className="font-medium break-words text-link hover:underline"
+                    className="inline-flex min-h-11 items-center font-medium break-words text-link hover:underline max-sm:min-h-6"
                     to={`/assignments/${encodeURIComponent(assignment.id)}`}
                   >
                     {assignment.title}
