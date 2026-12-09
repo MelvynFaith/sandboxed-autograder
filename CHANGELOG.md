@@ -379,3 +379,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   signing out on purpose. After a password change the sign-in page says to use the new password. The words
   are the same everywhere (Masuk, Daftar, Keluar, Kata sandi). The profile has three sections: Akun (facts and
   the name), Tampilan (theme), and Keamanan (password change with a field to repeat the new password).
+- The lecturer workflow test waits for the recap request instead of reading it the moment the page heading
+  appears. On a slow runner the heading is drawn before the request is sent, so the check failed on `develop`
+  at #215 although the page was correct (the same test passed three times in a row locally).

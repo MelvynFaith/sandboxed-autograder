@@ -249,10 +249,10 @@ describe('lecturer workflow navigation', () => {
     )
     fireEvent.click(recapLink)
     expect(await screen.findByRole('heading', { name: 'Rekap Nilai' })).toBeInTheDocument()
-    expect(getAssignmentRecap).toHaveBeenCalledWith('assignment-1', {
+    await waitFor(() => expect(getAssignmentRecap).toHaveBeenCalledWith('assignment-1', {
       page: 1,
       pageSize: 50,
-    })
+    }))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Unduh CSV' }))
     expect(await screen.findByRole('status')).toHaveTextContent('rekap-assignment-1.csv')
