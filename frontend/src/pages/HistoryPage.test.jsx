@@ -388,7 +388,10 @@ describe('HistoryPage', () => {
     )
     expect(await screen.findByText('Sedang berjalan')).toBeInTheDocument()
     expect(getSubmissionHistory).toHaveBeenCalledTimes(2)
-    expect(screen.queryByRole('button', { name: /^Batalkan/ })).not.toBeInTheDocument()
+    // The reloaded row replaces the old one a render later than its status text appears.
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Batalkan/ })).not.toBeInTheDocument(),
+    )
     expect(screen.getByRole('alert')).toHaveTextContent('tidak dapat dibatalkan')
   })
 

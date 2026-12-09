@@ -393,6 +393,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   that brings migrations, is now written down from a rehearsal of schema 8 to 12 on a scratch database: the
   previous binary does not start on a migrated database, and the way back is the dump or the down migrations,
   with what each does to the data.
+- Frontend (sign-in page): on a screen 1024 px wide or more, the sign-in page shows a dark teal photograph of
+  glass cubes (the boxes the code runs in) on the right instead of the plain panel, with the sample grading
+  result on a frosted panel over it, a flat dark layer over the photo so the text stays readable, and
+  "Autograder" beside the mark. The form lost its box and its fields and button are 44 px high. The photograph
+  is "Abstract cubes" by Pawel Czerwinski from Unsplash (Unsplash licence, 83 KB, served by the dashboard
+  itself, so the content security policy is unchanged); it is decoration, hidden from assistive technology,
+  and loaded lazily so a phone does not download it. The panel is solid where the browser cannot blur or the user
+  asks for less transparency. Register and the first-password page keep their old look.
+
 - Smoke test and load-test seed (`infra/smoke-test.sh`, `infra/loadtest/seed.sh`): both work with the
   questions schema (migration 11 and later). They made the assignment's resource limit and test cases with
   `assignment_id`, which no longer exists there, so on a server that runs the current build the smoke test
@@ -401,3 +410,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   database before migration 11 both do what they did. Checked on schema 12 with the running backend (smoke
   test passed with every check; seed, one real submission graded 100/100, report, reset, clean, nothing
   left behind) and on schema 8 (seed and clean).
+- The history test "shows the server message and reloads when the submission already started" waits for the
+  cancel button to leave instead of checking it the moment the new status text appears. On a slow runner the
+  check ran before the reloaded row replaced the old one, and failed on the pull request of 9 Dec 2026 that
+  changed only documents. The failure did not reproduce locally (6 runs alone, 6 in parallel, with and without
+  the change), so the cause is read from the CI log and not proven by a test that fails before.
+
