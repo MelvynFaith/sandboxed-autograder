@@ -253,6 +253,25 @@
 }
 
 /*
+ * The 44 px floor for a finger has to beat the size classes of the controls: min-h-9 is 36 px and min-h-6 is
+ * 24 px. Tailwind's utilities live in a layer and styles outside every layer win over them, whatever the
+ * selector; the same rule inside @layer base lost to every min-h-* class and left 36 px buttons on phones.
+ * max-sm:min-h-6 is the title link of the assignment list on a phone. A disclosure (summary) has no
+ * height class, so it gets its height from padding and keeps its marker.
+ */
+@media (pointer: coarse) {
+  .min-h-6,
+  .min-h-9,
+  .max-sm\:min-h-6 {
+    min-height: 44px;
+  }
+
+  summary {
+    padding-block: 10px;
+  }
+}
+
+/*
  * A bar that floats over scrolling content (the phone top bar): translucent with a blur where the
  * browser can, a solid surface otherwise and when the user asks for less transparency.
  */

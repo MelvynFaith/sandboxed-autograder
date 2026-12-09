@@ -306,6 +306,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   combobox: the arrow keys move the highlight, Enter opens it, Escape closes it and gives the focus back.
   It stays shut while another dialog is open, and when the lists cannot be loaded the pages and settings
   still work and a note says what is missing.
+- Frontend (touch): with a coarse pointer every control is now at least 44 px high, as NFR-11 asks. The rule
+  that raised them sat inside `@layer base`, so every control with a size class (`min-h-9`, 36 px: buttons,
+  fields, filters, row actions; `min-h-6`, 24 px: breadcrumb and audit links) kept that size on a phone, 45
+  controls on the 46 screens measured. The rule now sits outside the layers and a test fails if a component
+  uses a `min-h-*` class under 44 px that the rule does not name. The links to an assignment in "Perlu
+  dikerjakan" and in the history, and the "Kelola" and "Kode" links, are real targets too, and a disclosure
+  ("Impor mahasiswa dari CSV") has its height from padding. Mouse and keyboard layout is unchanged.
 - Dashboard (`frontend/`): `react-router` and `react-router-dom` 7.18.4 -> 7.18.7, which fix two advisories
   `npm audit` reported as high (a denial of service through route-manifest expansion and a prototype pollution in
   the turbo-stream deserializer). Both are in server-side rendering; this single-page app does not render on a

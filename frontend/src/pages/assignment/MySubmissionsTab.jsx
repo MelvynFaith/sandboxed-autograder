@@ -219,7 +219,7 @@ function MySubmissionsTab() {
                             </button>
                           )}
                           <Link
-                            className="inline-flex min-h-11 items-center font-medium text-link hover:underline"
+                            className="inline-flex min-h-11 min-w-11 items-center font-medium text-link hover:underline"
                             to={`/submissions/${encodeURIComponent(submission.id)}/code`}
                           >
                             Kode
