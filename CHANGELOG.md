@@ -290,6 +290,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   opened it). Escape and the close button ask before throwing away what was typed; Batal closes at once;
   a click beside the drawer does not close it, so a stray click cannot lose the form. A refusal while
   saving is shown inside the drawer.
+- Frontend (lecturer): the question form follows the lecturer's review after the UAT of 9 Dec 2026. Every
+  language checkbox can be unchecked, including the last one; saving a question or creating an assignment
+  with none checked is refused with "Pilih minimal satu bahasa untuk soal ini." instead of the box being
+  locked. The code rules section is shown only while Python is the only language, with a one-line reason
+  when Python is checked next to another language; a question with other languages is saved without rules,
+  which is what the API accepts. The rules help text is shorter, and "Nama yang dilarang" is now "Library
+  atau fungsi yang dilarang".
 
 ### Fixed
 
