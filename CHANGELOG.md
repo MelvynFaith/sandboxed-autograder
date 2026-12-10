@@ -415,4 +415,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   check ran before the reloaded row replaced the old one, and failed on the pull request of 9 Dec 2026 that
   changed only documents. The failure did not reproduce locally (6 runs alone, 6 in parallel, with and without
   the change), so the cause is read from the CI log and not proven by a test that fails before.
-
+- Frontend (student): the workspace no longer shows a "Deskripsi assignment" section above the questions
+  (the lecturer's review after the UAT of 9 Dec 2026). An assignment with several questions repeated the
+  text of its first question there, because a new assignment's first question starts from the same
+  description. Each question still shows its own statement, limits, rules and examples, and the lecturer's
+  preview, which is the same view, follows. The description stays a field of the assignment's settings.
