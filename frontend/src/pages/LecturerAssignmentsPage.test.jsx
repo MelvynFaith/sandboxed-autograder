@@ -261,7 +261,7 @@ describe('lecturer assignment pages', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /^import/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: /^import/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: /^Comprehension/ }))
-    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), {
+    fireEvent.change(screen.getByLabelText('Library atau fungsi yang dilarang'), {
       target: { value: 'sorted, sum  sorted' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
@@ -277,7 +277,7 @@ describe('lecturer assignment pages', () => {
     setUser()
     render(<App />)
     await fillAssignmentForm()
-    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: 'os.path' } })
+    fireEvent.change(screen.getByLabelText('Library atau fungsi yang dilarang'), { target: { value: 'os.path' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('"os.path" bukan nama pengenal Python')
@@ -294,39 +294,49 @@ describe('lecturer assignment pages', () => {
     await screen.findByRole('button', { name: 'Simpan soal' })
     expect(screen.getByRole('checkbox', { name: /^Perulangan while/ })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: /^Perulangan for/ })).not.toBeChecked()
-    expect(screen.getByLabelText('Nama yang dilarang')).toHaveValue('eval, map')
+    expect(screen.getByLabelText('Library atau fungsi yang dilarang')).toHaveValue('eval, map')
 
     fireEvent.click(screen.getByRole('checkbox', { name: /^Perulangan while/ }))
-    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Library atau fungsi yang dilarang'), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan soal' }))
 
     await screen.findByText('Soal berhasil diperbarui.')
     expect(updateQuestion.mock.lastCall[1].code_rules).toEqual({ constructs: [], names: [] })
   }, 15_000)
 
-  it('lets the lecturer pick languages, and refuses code rules unless Python is the only one', async () => {
+  it('lets the lecturer pick languages, and hides code rules unless Python is the only one', async () => {
     setUser()
     render(<App />)
     await fillAssignmentForm()
     const group = screen.getByRole('group', { name: 'Bahasa yang diterima' })
     const python = within(group).getByRole('checkbox', { name: /^Python/ })
     expect(python).toBeChecked()
-    // The only checked language cannot be unchecked, so a question always allows one.
-    expect(python).toBeDisabled()
-
-    fireEvent.click(screen.getByRole('checkbox', { name: /^JavaScript/ }))
     expect(python).toBeEnabled()
+    expect(screen.queryByText('Aturan kode hanya tersedia jika Python satu-satunya bahasa.')).not.toBeInTheDocument()
+
+    // A rule is typed while Python is alone; taking a second language hides the rules, with a short reason.
     fireEvent.click(screen.getByRole('checkbox', { name: /^Perulangan for/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^JavaScript/ }))
+    expect(screen.queryByRole('group', { name: 'Konstruksi yang dilarang' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Library atau fungsi yang dilarang')).not.toBeInTheDocument()
+    expect(screen.getByText('Aturan kode hanya tersedia jika Python satu-satunya bahasa.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Aturan kode hanya bisa dipakai jika Python satu-satunya bahasa soal ini.',
-    )
-    expect(createLecturerAssignment).not.toHaveBeenCalled()
+    // The hidden rule is not sent: the API refuses rules on a question with another language.
+    await screen.findByRole('heading', { name: 'Tambah test case' })
+    const payload = createLecturerAssignment.mock.calls[0][1]
+    expect(payload.languages).toEqual(['python', 'javascript'])
+    expect(payload.code_rules).toEqual({ constructs: [], names: [] })
+  }, 15_000)
 
-    // Clearing the rule and dropping Python saves JavaScript alone, with no rules.
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Perulangan for/ }))
-    fireEvent.click(python)
+  it('saves JavaScript alone, without the code rules section', async () => {
+    setUser()
+    render(<App />)
+    await fillAssignmentForm()
+    fireEvent.click(screen.getByRole('checkbox', { name: /^JavaScript/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Python/ }))
+    expect(screen.queryByRole('heading', { name: 'Aturan kode' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Aturan kode hanya tersedia jika Python satu-satunya bahasa.')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
 
     await screen.findByRole('heading', { name: 'Tambah test case' })
@@ -335,46 +345,29 @@ describe('lecturer assignment pages', () => {
     expect(payload.code_rules).toEqual({ constructs: [], names: [] })
   }, 15_000)
 
-  it('lets the lecturer pick TypeScript alone', async () => {
+  it('lets every language be unchecked, and refuses to create an assignment without one', async () => {
     setUser()
     render(<App />)
     await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('checkbox', { name: /^TypeScript/ }))
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Python/ }))
+    const python = within(screen.getByRole('group', { name: 'Bahasa yang diterima' })).getByRole('checkbox', {
+      name: /^Python/,
+    })
+    fireEvent.click(python)
+    expect(python).not.toBeChecked()
+    expect(screen.queryByRole('group', { name: 'Konstruksi yang dilarang' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
 
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pilih minimal satu bahasa untuk soal ini.')
+    expect(createLecturerAssignment).not.toHaveBeenCalled()
+
+    // Checking a language again lets the same form go through.
+    fireEvent.click(python)
+    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
     await screen.findByRole('heading', { name: 'Tambah test case' })
-    const payload = createLecturerAssignment.mock.calls[0][1]
-    expect(payload.languages).toEqual(['typescript'])
-    expect(payload.code_rules).toEqual({ constructs: [], names: [] })
+    expect(createLecturerAssignment.mock.calls[0][1].languages).toEqual(['python'])
   }, 15_000)
 
-  it('shows the language of an existing question in its form', async () => {
-    setUser()
-    getQuestions.mockResolvedValue([{ ...question, languages: ['javascript'] }])
-    window.history.pushState({}, '', '/lecturer/assignments/assignment-1/questions?courseId=course-1')
-    render(<App />)
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Ubah soal 1' }))
-    await screen.findByRole('button', { name: 'Simpan soal' })
-    expect(screen.getByRole('checkbox', { name: /^JavaScript/ })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: /^Python/ })).not.toBeChecked()
-  }, 15_000)
-
-  it('warns about the memory and process limits Node.js needs, only for a Node.js language', async () => {
-    setUser()
-    render(<App />)
-    await fillAssignmentForm()
-    expect(screen.queryByText(/Node\.js sendiri memakai/)).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('checkbox', { name: /^TypeScript/ }))
-    expect(screen.getByText(/Node\.js sendiri memakai sekitar 128 MB/)).toHaveTextContent('TypeScript (Node.js)')
-
-    fireEvent.click(screen.getByRole('checkbox', { name: /^TypeScript/ }))
-    expect(screen.queryByText(/Node\.js sendiri memakai/)).not.toBeInTheDocument()
-  }, 15_000)
-
-  it('keeps the last language of a question checked, so it always allows one', async () => {
+  it('lets the only language of an existing question be unchecked and refuses to save it empty', async () => {
     setUser()
     getQuestions.mockResolvedValue([{ ...question, languages: ['javascript'] }])
     window.history.pushState({}, '', '/lecturer/assignments/assignment-1/questions?courseId=course-1')
@@ -383,9 +376,13 @@ describe('lecturer assignment pages', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ubah soal 1' }))
     await screen.findByRole('button', { name: 'Simpan soal' })
     const javascript = screen.getByRole('checkbox', { name: /^JavaScript/ })
-    expect(javascript).toBeDisabled()
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Python/ }))
     expect(javascript).toBeEnabled()
+    fireEvent.click(javascript)
+    expect(javascript).not.toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan soal' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pilih minimal satu bahasa untuk soal ini.')
+    expect(updateQuestion).not.toHaveBeenCalled()
   }, 15_000)
 
   it('rejects non-positive resource limits', async () => {

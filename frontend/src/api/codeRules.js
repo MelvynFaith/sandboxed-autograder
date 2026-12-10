@@ -54,7 +54,7 @@ export function validateCodeRules({ constructs, names }) {
     return 'Aturan kode memuat konstruksi yang tidak dikenal.'
   }
   if (names.length > maxForbiddenNames) {
-    return `Nama yang dilarang maksimal ${maxForbiddenNames}.`
+    return `Library atau fungsi yang dilarang maksimal ${maxForbiddenNames}.`
   }
   const bad = names.find((name) => name.length > maxForbiddenNameLength || !identifier.test(name))
   if (bad !== undefined) {
