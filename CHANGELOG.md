@@ -9,6 +9,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Frontend (lecturer): the grade recap has a "Cara membaca tabel ini" note above the table (the lecturer's
+  review after the UAT of 9 Dec 2026). It says that "Submission terakhir" is the newest submission and not
+  the best one, that a question column and the total use the highest score, and that the number after the
+  slash (for example / 100) is the sum of the weights of the test cases, not a fixed limit, so two questions
+  of 100 give a total of / 200. A practice or pre-test assignment shows only the part about the newest
+  submission.
 - Frontend (lecturer recap): the total of a student who has a graded answer to only some of the questions
   now says "Baru N dari M soal dinilai" under the score. The API adds up only the questions that have a graded
   best submission, so one correct answer out of three questions showed "3 / 3", which reads as a full score.
