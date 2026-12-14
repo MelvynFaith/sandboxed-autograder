@@ -304,18 +304,32 @@ describe('questions tab', () => {
     expect(createQuestion).not.toHaveBeenCalled()
   })
 
-  it('refuses code rules on a question that also takes JavaScript', async () => {
+  it('hides the code rules of a question that also takes JavaScript and saves it without them', async () => {
+    createQuestion.mockResolvedValue(question(23, 3, 'Soal baru'))
     render(<App />)
     await openTable()
 
     fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
     fillCreateForm()
+    fireEvent.change(screen.getByLabelText('Library atau fungsi yang dilarang'), { target: { value: 'sorted' } })
     fireEvent.click(screen.getByRole('checkbox', { name: /JavaScript/ }))
-    fireEvent.change(screen.getByLabelText('Nama yang dilarang'), { target: { value: 'sorted' } })
+    expect(screen.queryByLabelText('Library atau fungsi yang dilarang')).not.toBeInTheDocument()
     fireEvent.submit(screen.getByRole('dialog', { name: 'Tambah soal' }).querySelector('form'))
 
-    // The same sentence is also the permanent hint under the field; only the alert is the refusal.
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Aturan kode hanya bisa dipakai jika Python satu-satunya bahasa/)
+    await waitFor(() => expect(createQuestion).toHaveBeenCalled())
+    expect(createQuestion.mock.calls[0][1].code_rules).toEqual({ constructs: [], names: [] })
+  })
+
+  it('refuses a question with no language checked', async () => {
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tambah soal' }))
+    fillCreateForm()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Python/ }))
+    fireEvent.submit(screen.getByRole('dialog', { name: 'Tambah soal' }).querySelector('form'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pilih minimal satu bahasa untuk soal ini.')
     expect(createQuestion).not.toHaveBeenCalled()
   })
 

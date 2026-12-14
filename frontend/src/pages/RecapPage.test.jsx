@@ -154,6 +154,18 @@ describe('RecapPage', () => {
     expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual(headers.slice(1))
   })
 
+  it('explains the columns, including that the number after the slash is the sum of the test case weights', async () => {
+    setUser()
+    render(<App />)
+    await screen.findByRole('columnheader', { name: 'Nilai total' })
+
+    const guide = screen.getByText('Cara membaca tabel ini').closest('details')
+    expect(guide).not.toHaveAttribute('open')
+    expect(within(guide).getByText('Submission terakhir')).toBeInTheDocument()
+    expect(guide).toHaveTextContent('bisa lebih rendah dari nilai terbaiknya')
+    expect(guide).toHaveTextContent('Jumlah bobot test case soal itu, bukan batas tetap 100')
+  })
+
   it('shows the total and one cell per question with its best graded submission', async () => {
     setUser()
     render(<App />)
@@ -230,6 +242,8 @@ describe('RecapPage', () => {
     expect(ayu.queryByText('Belum dinilai')).not.toBeInTheDocument()
     expect(ayu.queryByText(/\/ 100/)).not.toBeInTheDocument()
     expect(screen.getByText(/Assignment ini tidak dinilai/)).toBeInTheDocument()
+    // The guide keeps only what applies without scores.
+    expect(screen.getByText('Cara membaca tabel ini').closest('details')).not.toHaveTextContent('Jumlah bobot')
   })
 
   it('sums up the page and explains stale grades', async () => {

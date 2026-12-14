@@ -72,21 +72,21 @@ export const emptyQuestionForm = {
   forbidden_names: '',
 }
 
-// The code rules of a question form, or the message why they cannot be saved. Rules read Python syntax
-// only, so they need Python to be the one and only language; a question must allow at least one language.
+// The code rules of a question form, or the message why they cannot be saved. A question must allow at
+// least one language. Rules read Python syntax only: the form offers them when Python is the one and only
+// language and hides them otherwise, so a question with other languages is saved without any rules
+// (the API refuses rules for it).
 export function questionCodeRules(form) {
   if (form.languages.length === 0) {
     return { error: 'Pilih minimal satu bahasa untuk soal ini.' }
+  }
+  if (!isPythonOnly(form.languages)) {
+    return { rules: { constructs: [], names: [] } }
   }
   const rules = { constructs: form.forbidden_constructs, names: parseNames(form.forbidden_names) }
   const error = validateCodeRules(rules)
   if (error) {
     return { error }
-  }
-  if (!isPythonOnly(form.languages) && (rules.constructs.length > 0 || rules.names.length > 0)) {
-    return {
-      error: 'Aturan kode hanya bisa dipakai jika Python satu-satunya bahasa soal ini. Kosongkan aturan kode atau pilih hanya Python.',
-    }
   }
   return { rules }
 }
