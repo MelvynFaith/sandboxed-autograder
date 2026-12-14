@@ -113,6 +113,50 @@ function LatestSubmission({ graded, submission }) {
   )
 }
 
+// What the columns mean, for a lecturer who reads the table for the first time. The newest submission is
+// not the best one, and the number after the slash is the sum of the weights of the test cases of the
+// question (set on the Test case tab), not a fixed limit of 100.
+function ReadingGuide({ graded }) {
+  return (
+    <details className="mt-3 rounded-md border border-line bg-surface px-4 py-2 text-sm">
+      <summary className="min-h-6 cursor-pointer font-medium">Cara membaca tabel ini</summary>
+      <dl className="mt-2 space-y-2 pb-1">
+        <div>
+          <dt className="font-medium">Submission terakhir</dt>
+          <dd className="text-muted">
+            Submission paling baru dari mahasiswa itu, apa pun nilainya, jadi bisa lebih rendah dari
+            nilai terbaiknya. Kolom ini tidak dipakai untuk menghitung nilai total.
+          </dd>
+        </div>
+        {graded && (
+          <>
+            <div>
+              <dt className="font-medium">Kolom soal</dt>
+              <dd className="text-muted">
+                Nilai tertinggi dari semua submission mahasiswa pada soal itu (bila sama, yang lebih
+                baru).
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium">Nilai total</dt>
+              <dd className="text-muted">
+                Jumlah nilai tertinggi pada tiap soal. Hanya soal yang sudah dinilai yang dijumlahkan.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-medium">Angka setelah garis miring, misalnya / 100</dt>
+              <dd className="text-muted">
+                Jumlah bobot test case soal itu, bukan batas tetap 100. Bobot diatur di tab Test case.
+                Nilai total menjumlahkan maksimum semua soal: dua soal yang masing-masing 100 menjadi / 200.
+              </dd>
+            </div>
+          </>
+        )}
+      </dl>
+    </details>
+  )
+}
+
 function RegradeAllConfirmation({ isBusy, onConfirm, onDismiss, returnFocusRef }) {
   const titleId = 'regrade-all-confirmation-title'
 
@@ -454,6 +498,7 @@ function RecapPage() {
           )}
         </div>
       )}
+      {recap && recap.items.length > 0 && <ReadingGuide graded={graded} />}
       {recap && recap.items.length > 0 && visibleRows.length === 0 && (
         <EmptyState className="mt-3" title="Tidak ada mahasiswa yang cocok">
           <button
