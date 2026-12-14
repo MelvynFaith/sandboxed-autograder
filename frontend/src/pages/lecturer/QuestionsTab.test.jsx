@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../../App.jsx'
+import { exportAssignmentYaml, getQuestionImportTemplate, importAssignmentYaml } from '../../api/assignmentYaml.js'
 import { getAssignment } from '../../api/assignments.js'
 import {
   createQuestion,
@@ -13,6 +14,11 @@ import {
 } from '../../api/questions.js'
 
 vi.mock('../../api/assignments.js', () => ({ getAssignment: vi.fn() }))
+vi.mock('../../api/assignmentYaml.js', () => ({
+  exportAssignmentYaml: vi.fn(),
+  getQuestionImportTemplate: vi.fn(),
+  importAssignmentYaml: vi.fn(),
+}))
 vi.mock('../../api/questions.js', () => ({
   createQuestion: vi.fn(),
   deleteQuestion: vi.fn(),
@@ -500,5 +506,149 @@ describe('question drawer', () => {
 
     expect(await within(dialog).findByText('Judul dan deskripsi soal wajib diisi.')).toBeInTheDocument()
     expect(screen.getAllByText('Judul dan deskripsi soal wajib diisi.')).toHaveLength(1)
+  })
+})
+
+describe('YAML of the questions of an assignment', () => {
+  function chooseFile(content, name = 'soal.yaml') {
+    const file = new File([content], name, { type: 'application/yaml' })
+    Object.defineProperty(file, 'text', { value: async () => content })
+    fireEvent.change(screen.getByLabelText('Berkas YAML (maksimal 1 MiB)'), { target: { files: [file] } })
+  }
+
+  async function openImport() {
+    await openTable()
+    fireEvent.click(screen.getByRole('button', { name: 'Impor soal' }))
+    return screen.findByRole('dialog')
+  }
+
+  it('puts "Impor soal" next to "Tambah soal"', async () => {
+    render(<App />)
+    await openTable()
+    const names = screen.getAllByRole('button').map((button) => button.textContent)
+    expect(names.indexOf('Impor soal')).toBeGreaterThan(-1)
+    expect(names.indexOf('Tambah soal')).toBe(names.indexOf('Impor soal') + 1)
+  })
+
+  it('imports a file, says what it did per question and reloads the questions', async () => {
+    importAssignmentYaml.mockResolvedValue({
+      questionsCreated: 1,
+      questionsUpdated: 2,
+      questions: [
+        { question: 'A', action: 'created', testCasesCreated: 3, testCasesUpdated: 0 },
+        { question: 'B', action: 'updated', testCasesCreated: 1, testCasesUpdated: 2 },
+        { question: 'C', action: 'updated', testCasesCreated: 0, testCasesUpdated: 0 },
+        { question: 'D', action: 'unchanged', testCasesCreated: 0, testCasesUpdated: 0 },
+      ],
+    })
+    render(<App />)
+    await openImport()
+    const loads = getQuestions.mock.calls.length
+
+    expect(screen.getByRole('button', { name: 'Impor' })).toBeDisabled()
+    chooseFile('schema_version: 3\n')
+    fireEvent.click(screen.getByRole('button', { name: 'Impor' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Impor YAML selesai: 1 soal dibuat, 2 diperbarui, 1 tidak berubah. Test case: 4 dibuat, 2 diperbarui.',
+    )
+    expect(importAssignmentYaml).toHaveBeenCalledWith('7', 'schema_version: 3\n')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(getQuestions.mock.calls.length).toBeGreaterThan(loads)
+  })
+
+  it('keeps the dialog open and shows the message when the server refuses the file', async () => {
+    importAssignmentYaml.mockRejectedValue(new Error('questions[1] ("B"): soal baru wajib punya resource_limit.'))
+    render(<App />)
+    await openImport()
+    const loads = getQuestions.mock.calls.length
+
+    chooseFile('schema_version: 3\n')
+    fireEvent.click(screen.getByRole('button', { name: 'Impor' }))
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('questions[1] ("B")')
+    expect(screen.getByRole('button', { name: 'Impor' })).toBeEnabled()
+    expect(getQuestions.mock.calls.length).toBe(loads)
+  })
+
+  it('refuses a file over 1 MiB without asking the server', async () => {
+    render(<App />)
+    await openImport()
+
+    fireEvent.change(screen.getByLabelText('Berkas YAML (maksimal 1 MiB)'), {
+      target: { files: [new File([new Uint8Array(1024 * 1024 + 1)], 'besar.yaml')] },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Berkas YAML maksimal 1 MiB.')
+    expect(screen.getByRole('button', { name: 'Impor' })).toBeDisabled()
+    expect(importAssignmentYaml).not.toHaveBeenCalled()
+  })
+
+  it('shows the example from the server once and offers it as a download', async () => {
+    getQuestionImportTemplate.mockResolvedValue({ text: '# contoh\nschema_version: 3\n', filename: 'template-soal.yaml' })
+    render(<App />)
+    await openImport()
+    expect(getQuestionImportTemplate).not.toHaveBeenCalled()
+
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByText('Lihat isi contoh'))
+    expect(await dialog.findByText(/schema_version: 3/)).toBeInTheDocument()
+
+    const createObjectURL = vi.fn(() => 'blob:template')
+    const MockURL = class extends URL {}
+    MockURL.createObjectURL = createObjectURL
+    MockURL.revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', MockURL)
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    fireEvent.click(dialog.getByRole('button', { name: 'Unduh contoh berkas' }))
+
+    await waitFor(() => expect(anchorClick).toHaveBeenCalledOnce())
+    expect(getQuestionImportTemplate).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+    anchorClick.mockRestore()
+  })
+
+  it('says when the example cannot be loaded', async () => {
+    getQuestionImportTemplate.mockRejectedValue(new Error('Gagal memuat contoh berkas (500).'))
+    render(<App />)
+    await openImport()
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Unduh contoh berkas' }))
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      'Gagal memuat contoh berkas (500).',
+    )
+  })
+
+  it('downloads the YAML of the whole assignment', async () => {
+    exportAssignmentYaml.mockResolvedValue({ blob: new Blob(['x']), filename: 'questions-assignment-7.yaml' })
+    render(<App />)
+    await openTable()
+
+    const createObjectURL = vi.fn(() => 'blob:yaml-export')
+    const revokeObjectURL = vi.fn()
+    const MockURL = class extends URL {}
+    MockURL.createObjectURL = createObjectURL
+    MockURL.revokeObjectURL = revokeObjectURL
+    vi.stubGlobal('URL', MockURL)
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Ekspor YAML' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Soal berhasil diekspor sebagai YAML.')
+    expect(exportAssignmentYaml).toHaveBeenCalledWith('7')
+    expect(anchorClick).toHaveBeenCalledOnce()
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:yaml-export'))
+    vi.unstubAllGlobals()
+    anchorClick.mockRestore()
+  })
+
+  it('shows a failed export as an error', async () => {
+    exportAssignmentYaml.mockRejectedValue(new Error('Gagal mengekspor YAML (500).'))
+    render(<App />)
+    await openTable()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ekspor YAML' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Gagal mengekspor YAML (500).')
   })
 })
