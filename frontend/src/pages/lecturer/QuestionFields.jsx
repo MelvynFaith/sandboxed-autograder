@@ -63,7 +63,6 @@ function QuestionFields({ form, limitForm, onFormChange, onLimitChange, followPr
                 <input
                   checked={isChecked}
                   className="mt-1"
-                  disabled={isChecked && form.languages.length === 1}
                   onChange={(event) => toggleLanguage(option.value, event.target.checked)}
                   type="checkbox"
                   value={option.value}
@@ -77,69 +76,66 @@ function QuestionFields({ form, limitForm, onFormChange, onLimitChange, followPr
           })}
         </div>
         <p className="mt-1 text-sm text-muted" id="language-help">
-          Mahasiswa memilih salah satu bahasa yang diterima saat mengirim. Soal harus menerima minimal satu
-          bahasa. Menghapus bahasa hanya menghentikan pengiriman baru dalam bahasa itu; submission yang sudah
-          masuk tetap dinilai dalam bahasanya.
+          Pilih minimal satu bahasa. Mahasiswa memilih salah satunya saat mengirim. Menghapus bahasa hanya
+          menghentikan pengiriman baru; submission yang sudah masuk tetap dinilai.
         </p>
-      </fieldset>
-      <fieldset className={section}>
-        <legend className={legend}>Aturan kode</legend>
-        {!pythonOnly && (
-          <p className="text-sm text-attention" id="code-rules-language">
-            Aturan kode hanya bisa dipakai jika Python satu-satunya bahasa soal ini. Kosongkan aturan kode
-            sebelum menyimpan soal dengan bahasa lain.
+        {form.languages.includes('python') && !pythonOnly && (
+          <p className="text-sm text-muted" id="code-rules-language">
+            Aturan kode hanya tersedia jika Python satu-satunya bahasa.
           </p>
         )}
-        <p className="text-sm text-muted" id="code-rules-help">
-          Opsional. Kode yang melanggar satu aturan tidak dijalankan: semua test case mendapat status
-          RULE_VIOLATION dan nilai 0, dengan nomor baris pelanggaran pada test case yang terlihat.
-          Aturan ini alat pengajaran, bukan batas keamanan: pemanggilan yang disembunyikan, misalnya
-          lewat <code className="rounded bg-inset px-1 font-mono text-xs text-ink">getattr</code>,{' '}
-          <code className="rounded bg-inset px-1 font-mono text-xs text-ink">eval</code> atau{' '}
-          <code className="rounded bg-inset px-1 font-mono text-xs text-ink">map</code>, tetap
-          lolos kecuali namanya ikut dilarang. Untuk soal tanpa perulangan, centang for, while, dan
-          comprehension.
-        </p>
-        <div
-          aria-describedby="code-rules-help"
-          aria-label="Konstruksi yang dilarang"
-          className="space-y-2"
-          role="group"
-        >
-          {constructOptions.map((option) => (
-            <label className="flex items-start gap-2" key={option.value}>
-              <input
-                checked={form.forbidden_constructs.includes(option.value)}
-                className="mt-1"
-                onChange={(event) => toggleConstruct(option.value, event.target.checked)}
-                type="checkbox"
-              />
-              <span>
-                {option.label}{' '}
-                <code className="rounded bg-inset px-1 font-mono text-xs text-muted">{option.example}</code>
-              </span>
-            </label>
-          ))}
-        </div>
-        <div>
-          <label className="mb-1 block font-medium" htmlFor="forbidden-names">
-            Nama yang dilarang
-          </label>
-          <input
-            aria-describedby="code-names-help"
-            className="w-full rounded-md border border-line-strong p-2 font-mono"
-            id="forbidden-names"
-            name="forbidden_names"
-            onChange={(event) => onFormChange({ forbidden_names: event.target.value })}
-            placeholder="sorted, sum, map"
-            value={form.forbidden_names}
-          />
-          <p className="mt-1 text-sm text-muted" id="code-names-help">
-            Pisahkan dengan koma atau spasi, maksimal {maxForbiddenNames} nama. Dicocokkan dengan nama
-            variabel dan fungsi, nama atribut, dan nama modul yang di-import.
-          </p>
-        </div>
       </fieldset>
+      {pythonOnly && (
+        <fieldset className={section}>
+          <legend className={legend}>Aturan kode</legend>
+          <p className="text-sm text-muted" id="code-rules-help">
+            Opsional. Kode yang melanggar satu aturan tidak dijalankan: semua test case bernilai 0
+            (RULE_VIOLATION). Ini alat pengajaran, bukan batas keamanan: pemanggilan tersembunyi lewat{' '}
+            <code className="rounded bg-inset px-1 font-mono text-xs text-ink">getattr</code> atau{' '}
+            <code className="rounded bg-inset px-1 font-mono text-xs text-ink">eval</code> tetap lolos
+            kecuali namanya ikut dilarang.
+          </p>
+          <div
+            aria-describedby="code-rules-help"
+            aria-label="Konstruksi yang dilarang"
+            className="space-y-2"
+            role="group"
+          >
+            {constructOptions.map((option) => (
+              <label className="flex items-start gap-2" key={option.value}>
+                <input
+                  checked={form.forbidden_constructs.includes(option.value)}
+                  className="mt-1"
+                  onChange={(event) => toggleConstruct(option.value, event.target.checked)}
+                  type="checkbox"
+                />
+                <span>
+                  {option.label}{' '}
+                  <code className="rounded bg-inset px-1 font-mono text-xs text-muted">{option.example}</code>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div>
+            <label className="mb-1 block font-medium" htmlFor="forbidden-names">
+              Library atau fungsi yang dilarang
+            </label>
+            <input
+              aria-describedby="code-names-help"
+              className="w-full rounded-md border border-line-strong p-2 font-mono"
+              id="forbidden-names"
+              name="forbidden_names"
+              onChange={(event) => onFormChange({ forbidden_names: event.target.value })}
+              placeholder="math, sorted, eval"
+              value={form.forbidden_names}
+            />
+            <p className="mt-1 text-sm text-muted" id="code-names-help">
+              Pisahkan dengan koma, maksimal {maxForbiddenNames}. Berlaku untuk library yang di-import dan
+              fungsi, variabel, atau atribut bernama sama.
+            </p>
+          </div>
+        </fieldset>
+      )}
       <fieldset className={section}>
         <legend className={legend}>Batas sumber daya</legend>
         <p className="text-sm text-muted" id="limits-help">
