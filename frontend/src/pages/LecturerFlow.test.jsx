@@ -47,9 +47,7 @@ vi.mock('../api/questions.js', () => ({
 vi.mock('../api/testcases.js', () => ({
   createTestCase: vi.fn(),
   deleteTestCase: vi.fn(),
-  exportTestCasesYaml: vi.fn(),
   getTestCases: vi.fn(),
-  importTestCasesYaml: vi.fn(),
   updateTestCase: vi.fn(),
 }))
 

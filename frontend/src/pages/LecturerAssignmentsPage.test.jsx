@@ -17,9 +17,7 @@ import {
 import {
   createTestCase,
   deleteTestCase,
-  exportTestCasesYaml,
   getTestCases,
-  importTestCasesYaml,
   updateTestCase,
 } from '../api/testcases.js'
 
@@ -60,9 +58,7 @@ const question = {
 vi.mock('../api/testcases.js', () => ({
   createTestCase: vi.fn(),
   deleteTestCase: vi.fn(),
-  exportTestCasesYaml: vi.fn(),
   getTestCases: vi.fn(),
-  importTestCasesYaml: vi.fn(),
   updateTestCase: vi.fn(),
 }))
 
@@ -134,10 +130,6 @@ beforeEach(() => {
   })
   createTestCase.mockResolvedValue({ id: 'testcase-1', questionId: 'question-1' })
   getQuestions.mockResolvedValue([question])
-  exportTestCasesYaml.mockResolvedValue({
-    blob: new Blob(['schema_version: 1\n']),
-    filename: 'testcases-question-1.yaml',
-  })
   getTestCases.mockResolvedValue([])
   getQuestionResourceLimit.mockResolvedValue({
     cpu_time_ms: 1000,
@@ -147,7 +139,6 @@ beforeEach(() => {
     max_output_bytes: 1048576,
     tmpfs_size_mb: 32,
   })
-  importTestCasesYaml.mockResolvedValue({ created: 2, updated: 1 })
   updateQuestionResourceLimit.mockResolvedValue({})
   updateQuestion.mockResolvedValue(question)
   updateLecturerAssignment.mockResolvedValue({
@@ -778,84 +769,6 @@ describe('lecturer assignment pages', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hapus' }))
     expect(await screen.findByText('Assignment berhasil dihapus.')).toBeInTheDocument()
     expect(deleteLecturerAssignment).toHaveBeenCalledWith('assignment-1')
-  })
-
-  it('imports a YAML file and reports backend validation errors', async () => {
-    setUser()
-    render(<App />)
-    await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan Algoritma' })
-
-    const document = 'schema_version: 1\ntest_cases: []\n'
-    const file = new File([document], 'testcases.yaml', { type: 'application/yaml' })
-    Object.defineProperty(file, 'text', { value: async () => document })
-    fireEvent.change(screen.getByLabelText('Berkas YAML (maksimal 1 MiB)'), {
-      target: { files: [file] },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Impor YAML' }))
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Impor YAML selesai: 2 dibuat, 1 diperbarui.',
-    )
-    expect(importTestCasesYaml).toHaveBeenCalledWith('question-1', document)
-
-    importTestCasesYaml.mockRejectedValueOnce(
-      new Error('test_cases[0].weight harus berupa bilangan positif.'),
-    )
-    const invalidFile = new File([document], 'invalid-testcases.yaml', {
-      type: 'application/yaml',
-    })
-    Object.defineProperty(invalidFile, 'text', { value: async () => document })
-    fireEvent.change(screen.getByLabelText('Berkas YAML (maksimal 1 MiB)'), {
-      target: { files: [invalidFile] },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Impor YAML' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'test_cases[0].weight harus berupa bilangan positif.',
-    )
-  })
-
-  it('downloads the exported YAML document for the selected assignment', async () => {
-    setUser()
-    render(<App />)
-    await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan Algoritma' })
-
-    const createObjectURL = vi.fn(() => 'blob:yaml-export')
-    const revokeObjectURL = vi.fn()
-    const MockURL = class extends URL {}
-    MockURL.createObjectURL = createObjectURL
-    MockURL.revokeObjectURL = revokeObjectURL
-    vi.stubGlobal('URL', MockURL)
-    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    fireEvent.click(screen.getByRole('button', { name: 'Ekspor YAML' }))
-
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      'Test case berhasil diekspor sebagai YAML.',
-    )
-    expect(exportTestCasesYaml).toHaveBeenCalledWith('question-1')
-    expect(anchorClick).toHaveBeenCalledOnce()
-    expect(createObjectURL).toHaveBeenCalledOnce()
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:yaml-export')
-  })
-
-  it('rejects YAML files larger than the backend request limit', async () => {
-    setUser()
-    render(<App />)
-    await fillAssignmentForm()
-    fireEvent.click(screen.getByRole('button', { name: 'Buat assignment' }))
-    await screen.findByRole('heading', { name: 'Test case — soal 1: Latihan Algoritma' })
-
-    const file = new File([new Uint8Array(1024 * 1024 + 1)], 'too-large.yaml')
-    fireEvent.change(screen.getByLabelText('Berkas YAML (maksimal 1 MiB)'), {
-      target: { files: [file] },
-    })
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Berkas YAML maksimal 1 MiB.')
-    expect(importTestCasesYaml).not.toHaveBeenCalled()
   })
 
   it('redirects students away from lecturer assignment management', async () => {

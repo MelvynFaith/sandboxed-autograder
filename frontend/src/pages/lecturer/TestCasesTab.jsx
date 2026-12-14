@@ -3,9 +3,7 @@ import { useLocation, useOutletContext, useSearchParams } from 'react-router-dom
 import {
   createTestCase,
   deleteTestCase,
-  exportTestCasesYaml,
   getTestCases,
-  importTestCasesYaml,
   updateTestCase,
 } from '../../api/testcases.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
@@ -17,7 +15,6 @@ import { useFeedback } from './useFeedback.js'
 
 const matchModes = ['EXACT', 'WHITESPACE_INSENSITIVE']
 const matchModeLabels = { EXACT: 'Persis', WHITESPACE_INSENSITIVE: 'Abaikan spasi' }
-const MAX_YAML_SIZE = 1024 * 1024
 const emptyTestCase = {
   external_id: '',
   input: '',
@@ -34,17 +31,8 @@ function preview(text) {
   return isCut ? `${first.slice(0, 60)}…` : first
 }
 
-// What an import changed, for the notice under the form: the test cases, and the languages and code rules
-// of the question when a schema_version 2 file set them.
-function importSummary(result) {
-  const parts = [`Impor YAML selesai: ${result.created} dibuat, ${result.updated} diperbarui.`]
-  if (result.languagesChanged) parts.push('Bahasa soal diubah.')
-  if (result.codeRulesChanged) parts.push('Aturan kode soal diubah.')
-  return parts.join(' ')
-}
-
 function TestCasesTab() {
-  const { questions, onQuestionsChanged } = useOutletContext()
+  const { questions } = useOutletContext()
   const location = useLocation()
   const { error, success, revision, setError, setSuccess } = useFeedback(
     location.state?.notice ?? '',
@@ -61,10 +49,6 @@ function TestCasesTab() {
   const [editingTestCaseId, setEditingTestCaseId] = useState(null)
   const [testCaseForm, setTestCaseForm] = useState(emptyTestCase)
   const [pendingDelete, setPendingDelete] = useState(null)
-  const [yamlFile, setYamlFile] = useState(null)
-  const [isImportingYaml, setIsImportingYaml] = useState(false)
-  const [isExportingYaml, setIsExportingYaml] = useState(false)
-  const yamlFileInput = useRef(null)
   const deleteTrigger = useRef(null)
   const formHeading = useRef(null)
   const totalWeight = testCases.reduce((sum, testCase) => sum + testCase.weight, 0)
@@ -120,56 +104,6 @@ function TestCasesTab() {
       setSuccess(editingTestCaseId ? 'Test case berhasil diperbarui.' : 'Test case berhasil ditambahkan.')
     } catch (saveError) {
       setError(saveError.message)
-    }
-  }
-
-  async function exportTestCases() {
-    setError('')
-    setSuccess('')
-    setIsExportingYaml(true)
-    try {
-      const { blob, filename } = await exportTestCasesYaml(questionId)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 0)
-      setSuccess('Test case berhasil diekspor sebagai YAML.')
-    } catch (exportError) {
-      setError(exportError.message)
-    } finally {
-      setIsExportingYaml(false)
-    }
-  }
-
-  async function importTestCases(event) {
-    event.preventDefault()
-    if (!yamlFile || !question) return
-
-    setError('')
-    setSuccess('')
-    setIsImportingYaml(true)
-    try {
-      const result = await importTestCasesYaml(questionId, await yamlFile.text())
-      setYamlFile(null)
-      if (yamlFileInput.current) {
-        yamlFileInput.current.value = ''
-      }
-      setSuccess(importSummary(result))
-      try {
-        setTestCases(await getTestCases(questionId))
-        // The languages and code rules belong to the question, which the other tabs show too.
-        if (result.languagesChanged || result.codeRulesChanged) await onQuestionsChanged?.()
-      } catch (refreshError) {
-        setError(`YAML berhasil diimpor, tetapi data terbaru gagal dimuat: ${refreshError.message}`)
-      }
-    } catch (importError) {
-      setError(importError.message)
-    } finally {
-      setIsImportingYaml(false)
     }
   }
 
@@ -250,18 +184,10 @@ function TestCasesTab() {
               {totalWeight}.
             </p>
           </div>
-          <button
-            className="rounded-md border border-line-strong px-4 py-2 font-medium hover:bg-raised disabled:opacity-60"
-            disabled={isExportingYaml}
-            onClick={exportTestCases}
-            type="button"
-          >
-            {isExportingYaml ? 'Mengekspor YAML...' : 'Ekspor YAML'}
-          </button>
         </div>
         {testCases.length === 0 ? (
           <EmptyState title="Belum ada test case">
-            Tambahkan lewat form di bawah atau impor berkas YAML, agar submission dapat dinilai.
+            Tambahkan lewat form di bawah, atau impor soal beserta test case-nya dari YAML di tab Soal, agar submission dapat dinilai.
           </EmptyState>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-line bg-surface">
@@ -440,46 +366,6 @@ function TestCasesTab() {
               </button>
             )}
           </div>
-        </form>
-        <form
-          className="space-y-3 rounded-lg border border-line bg-surface p-5"
-          onSubmit={importTestCases}
-        >
-          <h3 className="text-lg font-semibold">Impor test case dari YAML</h3>
-          <p className="text-sm text-muted">
-            Test case dengan ID eksternal yang sudah ada diperbarui; yang lain ditambahkan.
-            Berkas versi 2 yang memuat languages atau code_rules juga mengubah bahasa dan aturan kode
-            soal ini; berkas versi 1 tidak menyentuhnya.
-          </p>
-          <label className="block">
-            <span className="mb-1 block font-medium">Berkas YAML (maksimal 1 MiB)</span>
-            <input
-              accept=".yaml,.yml,application/yaml,text/yaml"
-              className="block w-full min-w-0 rounded-md border border-line-strong p-2 file:mr-3 file:rounded-md file:border-0 file:bg-inset file:px-3 file:py-1 file:font-medium file:text-ink"
-              onChange={(event) => {
-                const selectedFile = event.target.files?.[0] ?? null
-                setError('')
-                setSuccess('')
-                if (selectedFile && selectedFile.size > MAX_YAML_SIZE) {
-                  event.target.value = ''
-                  setYamlFile(null)
-                  setError('Berkas YAML maksimal 1 MiB.')
-                  return
-                }
-                setYamlFile(selectedFile)
-              }}
-              ref={yamlFileInput}
-              type="file"
-            />
-          </label>
-          {yamlFile && <p className="text-sm text-muted">Dipilih: {yamlFile.name}</p>}
-          <button
-            className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover disabled:opacity-60"
-            disabled={!yamlFile || isImportingYaml}
-            type="submit"
-          >
-            {isImportingYaml ? 'Mengimpor YAML...' : 'Impor YAML'}
-          </button>
         </form>
       </section>
       {pendingDelete && (

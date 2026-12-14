@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { exportAssignmentYaml } from '../../api/assignmentYaml.js'
 import { hasCodeRules } from '../../api/codeRules.js'
 import { deleteQuestion } from '../../api/questions.js'
 import { isPythonOnly, languages } from '../../api/languages.js'
 import ConfirmDeleteDialog from '../../components/ConfirmDeleteDialog.jsx'
 import FocusTrapDialog from '../../components/FocusTrapDialog.jsx'
 import FormFeedback from '../../components/FormFeedback.jsx'
+import { downloadBlob } from '../../components/downloadBlob.js'
 import { CloseIcon } from '../../components/icons.js'
 import { Button, IconButton } from '../../components/ui/Button.jsx'
 import { Table, TBody, Td, Th, THead, Tr } from '../../components/ui/Table.jsx'
 import QuestionForm from './QuestionForm.jsx'
+import QuestionImportDialog from './QuestionImportDialog.jsx'
 import { questionDeleteConsequence } from './deleteTexts.js'
 import { useFeedback } from './useFeedback.js'
 
@@ -29,6 +32,18 @@ function TestCaseFigures({ figures }) {
   )
 }
 
+// What an import did, for the notice above the table: the questions first, then their test cases.
+function importSummary(result) {
+  const unchanged = result.questions.filter((entry) => entry.action === 'unchanged').length
+  const testCasesCreated = result.questions.reduce((sum, entry) => sum + entry.testCasesCreated, 0)
+  const testCasesUpdated = result.questions.reduce((sum, entry) => sum + entry.testCasesUpdated, 0)
+  return (
+    `Impor YAML selesai: ${result.questionsCreated} soal dibuat, ${result.questionsUpdated} diperbarui` +
+    `${unchanged > 0 ? `, ${unchanged} tidak berubah` : ''}. ` +
+    `Test case: ${testCasesCreated} dibuat, ${testCasesUpdated} diperbarui.`
+  )
+}
+
 function QuestionsTab() {
   const { assignment, questions, onQuestionsChanged } = useOutletContext()
   const { error, success, revision, setError, setSuccess } = useFeedback()
@@ -45,6 +60,9 @@ function QuestionsTab() {
   const lastField = useRef(null)
   const [pendingDelete, setPendingDelete] = useState(null)
   const deleteTrigger = useRef(null)
+  const [isImportOpen, setIsImportOpen] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const importTrigger = useRef(null)
   const tableCell = 'px-4 py-3'
 
   function openEditor(next, event) {
@@ -107,6 +125,31 @@ function QuestionsTab() {
     }
   }
 
+  async function exportQuestions() {
+    setError('')
+    setSuccess('')
+    setIsExporting(true)
+    try {
+      const { blob, filename } = await exportAssignmentYaml(assignment.id)
+      downloadBlob(blob, filename)
+      setSuccess('Soal berhasil diekspor sebagai YAML.')
+    } catch (exportError) {
+      setError(exportError.message)
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  async function handleImported(result) {
+    setIsImportOpen(false)
+    setSuccess(importSummary(result))
+    try {
+      await onQuestionsChanged()
+    } catch (reloadError) {
+      setError(`YAML berhasil diimpor, tetapi data terbaru gagal dimuat: ${reloadError.message}`)
+    }
+  }
+
   async function handleSaved(saved, message) {
     dirty.current = false
     setEditor(null)
@@ -132,14 +175,36 @@ function QuestionsTab() {
             </p>
           </div>
           {editor === null && (
-            <button
-              className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover"
-              onClick={(event) => openEditor({ mode: 'create' }, event)}
-              ref={addButton}
-              type="button"
-            >
-              Tambah soal
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="rounded-md border border-line-strong px-4 py-2 font-medium hover:bg-raised disabled:opacity-60"
+                disabled={isExporting}
+                onClick={exportQuestions}
+                type="button"
+              >
+                {isExporting ? 'Mengekspor YAML...' : 'Ekspor YAML'}
+              </button>
+              <button
+                className="rounded-md border border-line-strong px-4 py-2 font-medium hover:bg-raised"
+                onClick={(event) => {
+                  importTrigger.current = event.currentTarget
+                  setError('')
+                  setSuccess('')
+                  setIsImportOpen(true)
+                }}
+                type="button"
+              >
+                Impor soal
+              </button>
+              <button
+                className="rounded-md bg-accent px-4 py-2 font-medium text-white hover:bg-accent-hover"
+                onClick={(event) => openEditor({ mode: 'create' }, event)}
+                ref={addButton}
+                type="button"
+              >
+                Tambah soal
+              </button>
+            </div>
           )}
         </div>
         <div className="overflow-x-auto rounded-lg border border-line bg-surface">
@@ -257,6 +322,14 @@ function QuestionsTab() {
             />
           </div>
         </FocusTrapDialog>
+      )}
+      {isImportOpen && (
+        <QuestionImportDialog
+          assignmentId={assignment.id}
+          onDismiss={() => setIsImportOpen(false)}
+          onImported={handleImported}
+          returnFocusRef={importTrigger}
+        />
       )}
       {pendingDelete && (
         <ConfirmDeleteDialog

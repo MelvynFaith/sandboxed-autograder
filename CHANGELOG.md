@@ -149,6 +149,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Grade recap (`scheduler/`): `GET /assignments/{id}/results` lists every student's score with
   `is_late` and `stale_grade`, and `GET /assignments/{id}/results/export` downloads it as CSV, for
   the lecturer of the Course and administrators (FR-11).
+- Dashboard: the YAML of the questions is now per assignment, as the lecturer asked after the UAT of 9 Dec
+  2026. The Soal tab has "Ekspor YAML" and "Impor soal" next to "Tambah soal". The import dialog explains
+  the rules (a title that exists is updated, a new title is created, questions the file does not mention are
+  kept, one bad entry changes nothing), downloads or shows the example file that the server serves, and lists
+  after the import how many questions and test cases were created, updated or left as they were. The
+  per-question "Ekspor YAML" and "Impor test case dari YAML" are removed from the Test case tab, which
+  points to the Soal tab. Needs the scheduler endpoints of the YAML-per-assignment change.
 - Administrator endpoints (`scheduler/`): `GET /admin/audit-logs` (sandbox violations with the syscall
   number and the user), `GET /admin/queue` (queue depth and workers), and `GET` and `PUT
   /admin/rate-limits` (the FR-14 thresholds) (FR-12, FR-13, FR-14).
