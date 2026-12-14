@@ -157,27 +157,14 @@ function QuestionPanel({ question, windowState, showSubmitLink }) {
   )
 }
 
-// The problem statement of the assignment, then one section per question: each with its own limits,
-// language, code rules, statement and examples. The student's page and the lecturer's preview of it
-// are this same view, so the preview can never show something else than a student sees.
-export function ProblemView({ assignment, questions, windowState, showSubmitLink }) {
-  // A single question shares the description of its assignment until the lecturer edits one of them.
-  const showStatement =
-    questions.length > 1 ||
-    (questions.length === 1 &&
-      assignment.description.trim() !== '' &&
-      assignment.description.trim() !== (questions[0].description ?? '').trim())
-
+// One section per question: each with its own limits, language, code rules, statement and examples. The
+// description of the assignment itself is not shown here: it is the lecturer's note on the assignment
+// (and the first question starts from it), so repeating it above the questions only showed the same text
+// twice. The student's page and the lecturer's preview of it are this same view, so the preview can never
+// show something else than a student sees.
+export function ProblemView({ questions, windowState, showSubmitLink }) {
   return (
     <div className="mt-6 space-y-12">
-      {showStatement && (
-        <section aria-labelledby="assignment-statement-heading">
-          <h2 className="text-xl font-semibold" id="assignment-statement-heading">
-            Deskripsi assignment
-          </h2>
-          <AssignmentDescription text={assignment.description} />
-        </section>
-      )}
       {questions.map((question) => (
         <QuestionPanel
           key={question.id}
@@ -192,13 +179,12 @@ export function ProblemView({ assignment, questions, windowState, showSubmitLink
 
 // The student's problem page.
 function ProblemTab() {
-  const { assignment, questions, windowState } = useOutletContext()
+  const { questions, windowState } = useOutletContext()
   // Next to the editor, a link that only leads to the editor is noise; with several questions it
   // still picks the question the editor is for.
   const wide = useMediaQuery(WIDE)
   return (
     <ProblemView
-      assignment={assignment}
       questions={questions}
       showSubmitLink={!wide || questions.length > 1}
       windowState={windowState}

@@ -5,7 +5,7 @@ import { ProblemView } from '../assignment/ProblemTab.jsx'
 // limited to the test cases left visible (a hidden one is never sent to a student, FR-03). Nothing can be
 // submitted from here.
 function PreviewTab() {
-  const { assignment, questions } = useOutletContext()
+  const { questions } = useOutletContext()
   return (
     <section aria-labelledby="preview-title">
       <h2 className="sr-only" id="preview-title">Pratinjau mahasiswa</h2>
@@ -14,7 +14,6 @@ function PreviewTab() {
         tersembunyi tidak tampil. Dari sini tidak ada yang bisa dikirim.
       </p>
       <ProblemView
-        assignment={assignment}
         questions={questions}
         showSubmitLink={false}
         windowState="closed"

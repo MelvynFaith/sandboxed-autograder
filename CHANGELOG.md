@@ -296,6 +296,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   opened it). Escape and the close button ask before throwing away what was typed; Batal closes at once;
   a click beside the drawer does not close it, so a stray click cannot lose the form. A refusal while
   saving is shown inside the drawer.
+- Frontend (lecturer): the question form follows the lecturer's review after the UAT of 9 Dec 2026. Every
+  language checkbox can be unchecked, including the last one; saving a question or creating an assignment
+  with none checked is refused with "Pilih minimal satu bahasa untuk soal ini." instead of the box being
+  locked. The code rules section is shown only while Python is the only language, with a one-line reason
+  when Python is checked next to another language; a question with other languages is saved without rules,
+  which is what the API accepts. The rules help text is shorter, and "Nama yang dilarang" is now "Library
+  atau fungsi yang dilarang".
 
 ### Fixed
 
@@ -421,4 +428,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   check ran before the reloaded row replaced the old one, and failed on the pull request of 9 Dec 2026 that
   changed only documents. The failure did not reproduce locally (6 runs alone, 6 in parallel, with and without
   the change), so the cause is read from the CI log and not proven by a test that fails before.
-
+- Frontend (student): the workspace no longer shows a "Deskripsi assignment" section above the questions
+  (the lecturer's review after the UAT of 9 Dec 2026). An assignment with several questions repeated the
+  text of its first question there, because a new assignment's first question starts from the same
+  description. Each question still shows its own statement, limits, rules and examples, and the lecturer's
+  preview, which is the same view, follows. The description stays a field of the assignment's settings.
