@@ -13,6 +13,7 @@ import (
 // TestCaseExport is what the YAML export of a question (SRS 7.3) is made of.
 type TestCaseExport struct {
 	QuestionTitle string
+	Description   string
 	Languages     []string
 	CodeRules     CodeRules
 	ResourceLimit ResourceLimit
@@ -34,6 +35,7 @@ type TestCaseImportResult struct {
 	Updated          int
 	LanguagesChanged bool
 	CodeRulesChanged bool
+	LimitChanged     bool
 }
 
 // ExportTestCases reads the title, the languages, the code rules, the resource limit and the test cases
@@ -45,18 +47,23 @@ func (s *Store) ExportTestCases(ctx context.Context, questionID int64) (TestCase
 		return TestCaseExport{}, fmt.Errorf("begin export test cases: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	return exportQuestion(ctx, tx, questionID)
+}
 
+// exportQuestion reads one question for an export inside tx, which the caller opened as a repeatable-read
+// read-only transaction so that everything it reads comes from one snapshot.
+func exportQuestion(ctx context.Context, tx pgx.Tx, questionID int64) (TestCaseExport, error) {
 	var export TestCaseExport
 	limit := &export.ResourceLimit
-	err = tx.QueryRow(ctx, `
-		SELECT q.title, q.languages, q.forbidden_constructs, q.forbidden_names,
+	err := tx.QueryRow(ctx, `
+		SELECT q.title, q.description, q.languages, q.forbidden_constructs, q.forbidden_names,
 			r.question_id, r.cpu_time_ms, r.memory_mb, r.max_processes, r.timeout_s,
 			r.max_output_bytes, r.tmpfs_size_mb
 		FROM questions q
 		JOIN resource_limits r ON r.question_id = q.id
 		WHERE q.id = $1 AND NOT q.is_deleted
 	`, questionID).Scan(
-		&export.QuestionTitle, &export.Languages, &export.CodeRules.Constructs, &export.CodeRules.Names,
+		&export.QuestionTitle, &export.Description, &export.Languages, &export.CodeRules.Constructs, &export.CodeRules.Names,
 		&limit.QuestionID, &limit.CPUTimeMS, &limit.MemoryMB,
 		&limit.MaxProcesses, &limit.TimeoutS, &limit.MaxOutputBytes, &limit.TmpfsSizeMB,
 	)
@@ -111,7 +118,19 @@ func (s *Store) ImportTestCases(ctx context.Context, questionID int64, settings 
 		return TestCaseImportResult{}, fmt.Errorf("begin import test cases: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	result, err := importQuestion(ctx, tx, questionID, settings, limit, testCases, actorID)
+	if err != nil {
+		return TestCaseImportResult{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return TestCaseImportResult{}, fmt.Errorf("commit import test cases: %w", err)
+	}
+	return result, nil
+}
 
+// importQuestion is ImportTestCases inside a transaction the caller owns, so an import of a whole
+// assignment can apply several questions in one transaction.
+func importQuestion(ctx context.Context, tx pgx.Tx, questionID int64, settings ImportedQuestion, limit *ResourceLimit, testCases []TestCase, actorID int64) (TestCaseImportResult, error) {
 	// The lock serialises imports of the same question, so two of them cannot both decide to
 	// create the same external_id.
 	var title string
@@ -168,6 +187,7 @@ func (s *Store) ImportTestCases(ctx context.Context, questionID int64, settings 
 			return TestCaseImportResult{}, err
 		}
 		limitChanged = before != *limit
+		result.LimitChanged = limitChanged
 	}
 
 	type storedTestCase struct {
@@ -246,9 +266,6 @@ func (s *Store) ImportTestCases(ctx context.Context, questionID int64, settings 
 		}, 0); err != nil {
 			return TestCaseImportResult{}, err
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return TestCaseImportResult{}, fmt.Errorf("commit import test cases: %w", err)
 	}
 	return result, nil
 }
