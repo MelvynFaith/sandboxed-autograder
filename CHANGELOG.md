@@ -306,6 +306,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Scheduler: a whole assignment can be exported to and imported from one YAML file (schema_version 3), as the
+  lecturer asked after the UAT of 9 Dec 2026. `GET /assignments/{id}/questions/export` writes every question
+  that is not deleted, in order, with its description, languages, code rules, resource limit and test cases
+  (hidden ones included, so only the Course owner and an admin may call it). `POST
+  /assignments/{id}/questions/import` reads such a file, up to 50 questions, in one transaction: a question
+  is matched to one of the assignment by its title and updated like the single-question import does (test
+  cases by `external_id`), or created after the last one when the title is new, which then needs a
+  description, languages and a resource limit. Questions the file does not mention are kept, a title shared
+  by two questions cannot be matched, and one bad entry changes nothing. `GET /question-import-template`
+  returns an annotated example that a test parses with the same code as an upload. The single-question
+  endpoints and the version 1 and 2 files are unchanged.
 - Choosing "Lanjut mengedit" in the question drawer, after being asked whether to discard what was typed,
   puts the cursor back in the field the user was in (the title field when the question came from the close
   button). The question and its button disappear together, so the cursor used to fall to the page behind the

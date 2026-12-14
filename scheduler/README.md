@@ -245,6 +245,18 @@ The client contract is:
   `TESTCASES_IMPORTED` (which gains `languages_changed` and `code_rules_changed`); a file that changes
   nothing writes nothing. Like `UpdateQuestion`, a rules change does not mark submissions stale; a created
   or updated test case does.
+- The YAML file of an assignment (`schema_version` 3; `GET /assignments/{id}/questions/export`, `POST
+  /assignments/{id}/questions/import`; at most 50 questions and 1 MiB) holds `assignment` (a remark; an
+  import never renames) and `questions`, each with the keys of a version 2 question file (`question`,
+  `languages`, `code_rules`, `resource_limit`, `test_cases`) plus `description`. A question is matched to one
+  of the assignment by its trimmed title and updated like the single-question import does, or created after
+  the last one when there is none; for a new question `description`, `languages` and `resource_limit` are
+  required. Questions the file does not mention are left alone; a title that two questions share is refused
+  (400 `invalid_yaml`, the message names `questions[i]` and its title). The whole file is validated, then
+  applied in one transaction after the assignment row is locked, so one bad entry changes nothing. The
+  answer lists `created`, `updated` or `unchanged` per question with the test cases created and updated.
+  `GET /question-import-template` returns the annotated example (`internal/api/assignment_template.yaml`,
+  parsed by a test with the same code as an upload) to a lecturer or an admin.
 - The old assignment-scoped `resource-limit` and `testcases` routes are removed (see `CHANGELOG.md`).
 - Every test-case create or update marks all submissions for its assignment `stale_grade = true`
   in the same database transaction. Deleting a case soft-deletes it (`is_deleted = true`) whenever

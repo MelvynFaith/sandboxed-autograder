@@ -1,0 +1,58 @@
+# Contoh berkas impor soal untuk satu assignment (schema_version 3).
+# Satu berkas boleh memuat banyak soal. Setiap soal dicocokkan dengan soal yang sudah ada di assignment
+# lewat judulnya (question): judul yang sama memperbarui soal itu, judul baru membuat soal baru.
+# Soal yang tidak ada di berkas dibiarkan. Satu entri yang salah membatalkan seluruh impor.
+schema_version: 3
+assignment: Latihan Rekursi # hanya keterangan, tidak mengubah judul assignment
+questions:
+  - question: Faktorial # wajib; judul soal
+    description: | # wajib untuk soal baru; Markdown
+      Baca satu bilangan bulat n (0 <= n <= 12) dari stdin, lalu cetak n!.
+    languages: [python] # wajib untuk soal baru; python, javascript, typescript (1 sampai 3)
+    code_rules: # opsional; hanya jika Python satu-satunya bahasa
+      constructs: [] # for, while, comprehension, import
+      names: [] # library atau fungsi yang dilarang, misalnya math
+    resource_limit: # wajib untuk soal baru
+      cpu_time_ms: 1000
+      memory_mb: 128
+      tmpfs_size_mb: 32 # tmpfs + 16 MB tidak boleh melebihi memory_mb
+      max_processes: 8
+      timeout_s: 5
+      max_output_bytes: 65536
+    test_cases:
+      - external_id: tc_01 # unik di dalam soal; dipakai untuk memperbarui test case yang sama
+        input: "5\n"
+        expected_output: "120\n"
+        weight: 40 # nilai test case; jumlah bobot = nilai maksimum soal
+        is_hidden: false # true: mahasiswa hanya melihat status, bukan input dan output
+        match_mode: EXACT # EXACT atau WHITESPACE_INSENSITIVE
+      - external_id: tc_02
+        input: "0\n"
+        expected_output: "1\n"
+        weight: 30
+        is_hidden: true
+        match_mode: EXACT
+      - external_id: tc_03
+        input: "12\n"
+        expected_output: "479001600\n"
+        weight: 30
+        is_hidden: true
+        match_mode: WHITESPACE_INSENSITIVE
+  - question: Fibonacci
+    description: |
+      Baca n dari stdin, lalu cetak suku ke-n deret Fibonacci (F0 = 0, F1 = 1).
+    languages: [python, javascript]
+    resource_limit:
+      cpu_time_ms: 2000
+      memory_mb: 256
+      tmpfs_size_mb: 32
+      max_processes: 16
+      timeout_s: 10
+      max_output_bytes: 65536
+    test_cases:
+      - external_id: tc_01
+        input: "10\n"
+        expected_output: "55\n"
+        weight: 100
+        is_hidden: false
+        match_mode: EXACT
