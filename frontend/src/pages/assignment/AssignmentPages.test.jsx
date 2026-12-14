@@ -135,18 +135,18 @@ describe('problem page', () => {
     ).toHaveAttribute('href', '/assignments')
   })
 
-  it('shows the assignment description of a single-question assignment once it differs from the question', async () => {
+  it('does not show the description of the assignment, only the statement of each question', async () => {
     open('/assignments/assignment-1')
     expect(await screen.findByTestId('assignment-description')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Deskripsi assignment' })).not.toBeInTheDocument()
     cleanup()
 
     const original = 'Buat program Python untuk menyelesaikan soal algoritma dasar.'
     updateMockAssignment('assignment-1', { description: 'Catatan baru: kerjakan sebelum praktikum.' })
     try {
       open('/assignments/assignment-1')
-      expect(await screen.findByRole('heading', { name: 'Deskripsi assignment' })).toBeInTheDocument()
-      expect(screen.getByText(/Catatan baru: kerjakan sebelum praktikum/)).toBeInTheDocument()
+      expect(await screen.findByTestId('assignment-description')).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Deskripsi assignment' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/Catatan baru: kerjakan sebelum praktikum/)).not.toBeInTheDocument()
     } finally {
       updateMockAssignment('assignment-1', { description: original })
     }

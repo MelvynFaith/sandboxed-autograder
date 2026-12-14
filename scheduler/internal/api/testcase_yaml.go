@@ -65,114 +65,144 @@ type testCaseImport struct {
 	TestCases []courses.TestCase
 }
 
-// parseTestCaseDocument decodes and validates an import file with the rules of the JSON endpoints
-// (invalidTestCaseField, validResourceLimit, language.Normalize, courses.NormalizeCodeRules). The
-// returned error text is shown to the lecturer, so it names the offending field.
-func parseTestCaseDocument(data []byte) (testCaseImport, error) {
-	// Unknown keys are refused rather than ignored: a misspelt "wieght" must not silently import
-	// the default weight.
+// decodeStrictYAML decodes a file that must hold exactly one YAML document into out. Unknown keys are
+// refused rather than ignored: a misspelt "wieght" must not silently import the default weight.
+func decodeStrictYAML(data []byte, out any) error {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	var document testCaseDocument
-	if err := decoder.Decode(&document); err != nil {
+	if err := decoder.Decode(out); err != nil {
 		if errors.Is(err, io.EOF) {
-			return testCaseImport{}, errors.New("Dokumen YAML kosong.")
+			return errors.New("Dokumen YAML kosong.")
 		}
-		return testCaseImport{}, fmt.Errorf("Dokumen YAML tidak valid: %s", strings.TrimPrefix(err.Error(), "yaml: "))
+		return fmt.Errorf("Dokumen YAML tidak valid: %s", strings.TrimPrefix(err.Error(), "yaml: "))
 	}
 	if err := decoder.Decode(&yaml.Node{}); !errors.Is(err, io.EOF) {
-		return testCaseImport{}, errors.New("Berkas YAML harus berisi satu dokumen.")
+		return errors.New("Berkas YAML harus berisi satu dokumen.")
 	}
-	if document.SchemaVersion == nil || *document.SchemaVersion < testCaseSchemaVersionMin ||
-		*document.SchemaVersion > testCaseSchemaVersion {
-		return testCaseImport{}, fmt.Errorf("schema_version wajib diisi dengan %d sampai %d.", testCaseSchemaVersionMin, testCaseSchemaVersion)
-	}
+	return nil
+}
 
+// parseQuestionSettings validates the languages and code rules of a file of the given schema_version.
+func parseQuestionSettings(version int, languages *[]string, rules *yamlCodeRules) (courses.ImportedQuestion, error) {
 	var settings courses.ImportedQuestion
-	if document.Languages != nil || document.CodeRules != nil {
-		if *document.SchemaVersion < 2 {
-			return testCaseImport{}, errors.New("languages dan code_rules hanya dikenal pada schema_version 2.")
+	if languages == nil && rules == nil {
+		return settings, nil
+	}
+	if version < 2 {
+		return settings, errors.New("languages dan code_rules hanya dikenal pada schema_version 2.")
+	}
+	if languages != nil {
+		normalized, err := language.Normalize(*languages)
+		if err != nil {
+			return settings, errors.New(invalidLanguagesMessage(err))
 		}
-		if document.Languages != nil {
-			languages, err := language.Normalize(*document.Languages)
-			if err != nil {
-				return testCaseImport{}, errors.New(invalidLanguagesMessage(err))
-			}
-			settings.Languages = languages
+		settings.Languages = normalized
+	}
+	if rules != nil {
+		normalized, err := courses.NormalizeCodeRules(courses.CodeRules{
+			Constructs: rules.Constructs, Names: rules.Names,
+		})
+		if err != nil {
+			return settings, errors.New(codeRulesMessage)
 		}
-		if document.CodeRules != nil {
-			rules, err := courses.NormalizeCodeRules(courses.CodeRules{
-				Constructs: document.CodeRules.Constructs, Names: document.CodeRules.Names,
-			})
-			if err != nil {
-				return testCaseImport{}, errors.New(codeRulesMessage)
-			}
-			settings.CodeRules = &rules
-		}
-		// Both are in the file, so the answer does not depend on the question: refuse it here with
-		// the field named. A file with only one of them is judged against the question in the store.
-		if settings.Languages != nil && settings.CodeRules != nil {
-			if err := courses.CheckRulesForLanguages(settings.Languages, *settings.CodeRules); err != nil {
-				return testCaseImport{}, errors.New(codeRulesLanguageMessage)
-			}
+		settings.CodeRules = &normalized
+	}
+	// Both are in the file, so the answer does not depend on the question: refuse it here with
+	// the field named. A file with only one of them is judged against the question in the store.
+	if settings.Languages != nil && settings.CodeRules != nil {
+		if err := courses.CheckRulesForLanguages(settings.Languages, *settings.CodeRules); err != nil {
+			return settings, errors.New(codeRulesLanguageMessage)
 		}
 	}
+	return settings, nil
+}
 
-	var limit *courses.ResourceLimit
-	if document.ResourceLimit != nil {
-		l := document.ResourceLimit
-		fields := []struct {
-			name  string
-			value int
-		}{
-			{"cpu_time_ms", l.CPUTimeMS}, {"memory_mb", l.MemoryMB}, {"max_processes", l.MaxProcesses},
-			{"timeout_s", l.TimeoutS}, {"max_output_bytes", l.MaxOutputBytes}, {"tmpfs_size_mb", l.TmpfsSizeMB},
-		}
-		for _, field := range fields {
-			if field.value <= 0 || field.value > math.MaxInt32 {
-				return testCaseImport{}, fmt.Errorf("resource_limit.%s wajib berupa bilangan bulat positif (maksimal %d).", field.name, math.MaxInt32)
-			}
-		}
-		if !validResourceLimit(l.CPUTimeMS, l.MemoryMB, l.MaxProcesses, l.TimeoutS, l.MaxOutputBytes, l.TmpfsSizeMB) {
-			return testCaseImport{}, fmt.Errorf("resource_limit tidak valid: %s", resourceLimitRulesMessage)
-		}
-		limit = &courses.ResourceLimit{
-			CPUTimeMS: l.CPUTimeMS, MemoryMB: l.MemoryMB, MaxProcesses: l.MaxProcesses,
-			TimeoutS: l.TimeoutS, MaxOutputBytes: l.MaxOutputBytes, TmpfsSizeMB: l.TmpfsSizeMB,
+// parseResourceLimit validates the resource_limit of a file: nil when the file has none.
+func parseResourceLimit(l *yamlResourceLimit) (*courses.ResourceLimit, error) {
+	if l == nil {
+		return nil, nil
+	}
+	fields := []struct {
+		name  string
+		value int
+	}{
+		{"cpu_time_ms", l.CPUTimeMS}, {"memory_mb", l.MemoryMB}, {"max_processes", l.MaxProcesses},
+		{"timeout_s", l.TimeoutS}, {"max_output_bytes", l.MaxOutputBytes}, {"tmpfs_size_mb", l.TmpfsSizeMB},
+	}
+	for _, field := range fields {
+		if field.value <= 0 || field.value > math.MaxInt32 {
+			return nil, fmt.Errorf("resource_limit.%s wajib berupa bilangan bulat positif (maksimal %d).", field.name, math.MaxInt32)
 		}
 	}
+	if !validResourceLimit(l.CPUTimeMS, l.MemoryMB, l.MaxProcesses, l.TimeoutS, l.MaxOutputBytes, l.TmpfsSizeMB) {
+		return nil, fmt.Errorf("resource_limit tidak valid: %s", resourceLimitRulesMessage)
+	}
+	return &courses.ResourceLimit{
+		CPUTimeMS: l.CPUTimeMS, MemoryMB: l.MemoryMB, MaxProcesses: l.MaxProcesses,
+		TimeoutS: l.TimeoutS, MaxOutputBytes: l.MaxOutputBytes, TmpfsSizeMB: l.TmpfsSizeMB,
+	}, nil
+}
 
-	testCases := make([]courses.TestCase, 0, len(document.TestCases))
-	seen := make(map[string]struct{}, len(document.TestCases))
-	for i, entry := range document.TestCases {
+// parseTestCaseEntries validates the test cases of a file with the rules of the JSON endpoints.
+func parseTestCaseEntries(entries []yamlTestCase) ([]courses.TestCase, error) {
+	testCases := make([]courses.TestCase, 0, len(entries))
+	seen := make(map[string]struct{}, len(entries))
+	for i, entry := range entries {
 		externalID := strings.TrimSpace(entry.ExternalID)
 		prefix := fmt.Sprintf("test_cases[%d]", i)
 		if externalID == "" {
-			return testCaseImport{}, fmt.Errorf("%s.external_id wajib diisi.", prefix)
+			return nil, fmt.Errorf("%s.external_id wajib diisi.", prefix)
 		}
 		if _, dup := seen[externalID]; dup {
-			return testCaseImport{}, fmt.Errorf("%s.external_id %q muncul lebih dari satu kali.", prefix, externalID)
+			return nil, fmt.Errorf("%s.external_id %q muncul lebih dari satu kali.", prefix, externalID)
 		}
 		seen[externalID] = struct{}{}
 		switch invalidTestCaseField(externalID, entry.Weight, entry.MatchMode) {
 		case "external_id":
-			return testCaseImport{}, fmt.Errorf("%s.external_id tidak boleh mengandung NUL.", prefix)
+			return nil, fmt.Errorf("%s.external_id tidak boleh mengandung NUL.", prefix)
 		case "weight":
-			return testCaseImport{}, fmt.Errorf("%s.weight harus bilangan bulat positif.", prefix)
+			return nil, fmt.Errorf("%s.weight harus bilangan bulat positif.", prefix)
 		case "match_mode":
-			return testCaseImport{}, fmt.Errorf("%s.match_mode harus EXACT atau WHITESPACE_INSENSITIVE.", prefix)
+			return nil, fmt.Errorf("%s.match_mode harus EXACT atau WHITESPACE_INSENSITIVE.", prefix)
 		}
 		// PostgreSQL text cannot hold NUL; refuse it here instead of failing the whole transaction.
 		if strings.ContainsRune(entry.Input, '\x00') {
-			return testCaseImport{}, fmt.Errorf("%s.input tidak boleh mengandung NUL.", prefix)
+			return nil, fmt.Errorf("%s.input tidak boleh mengandung NUL.", prefix)
 		}
 		if strings.ContainsRune(entry.ExpectedOutput, '\x00') {
-			return testCaseImport{}, fmt.Errorf("%s.expected_output tidak boleh mengandung NUL.", prefix)
+			return nil, fmt.Errorf("%s.expected_output tidak boleh mengandung NUL.", prefix)
 		}
 		testCases = append(testCases, courses.TestCase{
 			ExternalID: externalID, Input: entry.Input, ExpectedOutput: entry.ExpectedOutput,
 			Weight: entry.Weight, IsHidden: entry.IsHidden, MatchMode: entry.MatchMode,
 		})
+	}
+	return testCases, nil
+}
+
+// parseTestCaseDocument decodes and validates an import file of one question with the rules of the JSON
+// endpoints (invalidTestCaseField, validResourceLimit, language.Normalize, courses.NormalizeCodeRules).
+// The returned error text is shown to the lecturer, so it names the offending field.
+func parseTestCaseDocument(data []byte) (testCaseImport, error) {
+	var document testCaseDocument
+	if err := decodeStrictYAML(data, &document); err != nil {
+		return testCaseImport{}, err
+	}
+	if document.SchemaVersion == nil || *document.SchemaVersion < testCaseSchemaVersionMin ||
+		*document.SchemaVersion > testCaseSchemaVersion {
+		return testCaseImport{}, fmt.Errorf("schema_version wajib diisi dengan %d sampai %d.", testCaseSchemaVersionMin, testCaseSchemaVersion)
+	}
+	settings, err := parseQuestionSettings(*document.SchemaVersion, document.Languages, document.CodeRules)
+	if err != nil {
+		return testCaseImport{}, err
+	}
+	limit, err := parseResourceLimit(document.ResourceLimit)
+	if err != nil {
+		return testCaseImport{}, err
+	}
+	testCases, err := parseTestCaseEntries(document.TestCases)
+	if err != nil {
+		return testCaseImport{}, err
 	}
 	return testCaseImport{Limit: limit, Settings: settings, TestCases: testCases}, nil
 }

@@ -1373,6 +1373,123 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+  /assignments/{id}/questions/export:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    get:
+      tags: [Test cases]
+      operationId: exportAssignmentQuestions
+      summary: Export all questions of an assignment, with their limits and test cases, as YAML
+      description: |
+        Only the current Course owner or ADMIN may export the document because it includes hidden test cases.
+        The document is schema_version 3: the assignment title as a remark and every question that is not
+        deleted, in order, each with the keys of a schema_version 2 question file plus its `description`.
+      responses:
+        '200':
+          description: Schema-version 3 YAML document.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename `questions-assignment-{id}.yaml`.
+          content:
+            application/yaml:
+              schema:
+                $ref: '#/components/schemas/AssignmentDocument'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/questions/import:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    post:
+      tags: [Test cases]
+      operationId: importAssignmentQuestions
+      summary: Import questions, with their limits and test cases, into an assignment from YAML
+      description: |
+        Only the current Course owner or ADMIN may import. Exactly one YAML document with schema_version 3 is
+        accepted, with at most 50 questions; unknown fields are rejected. The entire document is validated
+        before a single transaction applies it, so a file with one bad entry changes nothing.
+
+        Each question is matched by its title (`question`) to a question of the assignment that is not
+        deleted. A match is updated like `importTestCases` does: the languages, code rules and resource
+        limit that the file carries, then the test cases matched by `external_id`; the description changes
+        when the file has a different one. A title with no match creates a new question after the last one,
+        and then `description`, `languages` and `resource_limit` are required. A title shared by two
+        questions of the assignment cannot be matched (400). Questions the file does not mention are left
+        alone. Changes write the same audit rows as the single-question endpoints, with `source: yaml_import`.
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              $ref: '#/components/schemas/AssignmentDocument'
+      responses:
+        '200':
+          description: What the import did to each question of the file, in file order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentImportResult'
+        '400':
+          description: Invalid YAML, schema version, question entry, language, code rules, resource limit or test case (`invalid_yaml`). The message names the entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: YAML body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /question-import-template:
+    get:
+      tags: [Test cases]
+      operationId: getQuestionImportTemplate
+      summary: Download an example file for the assignment import
+      description: |
+        An annotated schema_version 3 document with two questions, for a lecturer to start from. It holds no
+        data. Only a LECTURER or an ADMIN may read it; other users receive 404.
+      responses:
+        '200':
+          description: Example YAML document.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename `template-soal.yaml`.
+          content:
+            application/yaml:
+              schema:
+                $ref: '#/components/schemas/AssignmentDocument'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The caller is not a lecturer or an administrator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /questions/{id}:
     parameters:
       - $ref: '#/components/parameters/QuestionId'
@@ -3142,6 +3259,78 @@ components:
           items:
             $ref: '#/components/schemas/YAMLTestCase'
       description: UTF-8 YAML document; the API accepts one document up to 1 MiB.
+    AssignmentDocument:
+      type: object
+      additionalProperties: false
+      required: [schema_version, questions]
+      properties:
+        schema_version:
+          type: integer
+          const: 3
+        assignment:
+          type: string
+          description: A remark written on export; an import never renames the assignment.
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/AssignmentQuestionDocument'
+      description: UTF-8 YAML document; the API accepts one document up to 1 MiB.
+    AssignmentQuestionDocument:
+      type: object
+      additionalProperties: false
+      required: [question, test_cases]
+      properties:
+        question:
+          type: string
+          description: The title; matches a question of the assignment, and must be unique in the file.
+        description:
+          type: string
+          description: Required for a new question; on an existing one it replaces the description when it differs.
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          description: Required for a new question; absent on an existing one keeps its languages.
+          items:
+            $ref: '#/components/schemas/Language'
+        code_rules:
+          description: Absent keeps the current rules; they exist for a Python-only question.
+          allOf:
+            - $ref: '#/components/schemas/CodeRules'
+        resource_limit:
+          description: Required for a new question; absent on an existing one keeps its limit.
+          allOf:
+            - $ref: '#/components/schemas/YAMLResourceLimit'
+        test_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/YAMLTestCase'
+    AssignmentImportResult:
+      type: object
+      required: [questions_created, questions_updated, questions]
+      properties:
+        questions_created:
+          type: integer
+        questions_updated:
+          type: integer
+        questions:
+          type: array
+          items:
+            type: object
+            required: [question, action, test_cases_created, test_cases_updated]
+            properties:
+              question:
+                type: string
+              action:
+                type: string
+                enum: [created, updated, unchanged]
+              test_cases_created:
+                type: integer
+              test_cases_updated:
+                type: integer
     TestCaseExportDocument:
       allOf:
         - $ref: '#/components/schemas/TestCaseDocument'
