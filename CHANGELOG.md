@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+First release: the platform as it ran at the user acceptance test with the lecturer, plus the changes made after it.
+
 ### Added
 
 - Frontend (lecturer): the grade recap has a "Cara membaca tabel ini" note above the table (the lecturer's
