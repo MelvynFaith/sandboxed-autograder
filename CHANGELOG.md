@@ -337,6 +337,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   combobox: the arrow keys move the highlight, Enter opens it, Escape closes it and gives the focus back.
   It stays shut while another dialog is open, and when the lists cannot be loaded the pages and settings
   still work and a note says what is missing.
+- Docs: the load test of the final build (`docs/qa/load-test-final.md`), a re-run of the adversarial suite, the
+  list of the lecturer's UAT revisions with the PRs that answer them (`docs/uat/hasil-uat-dosen.md`), and the
+  NFR-11 items that the UAT changes left unmeasured.
 - Frontend (touch): with a coarse pointer every control is now at least 44 px high, as NFR-11 asks. The rule
   that raised them sat inside `@layer base`, so every control with a size class (`min-h-9`, 36 px: buttons,
   fields, filters, row actions; `min-h-6`, 24 px: breadcrumb and audit links) kept that size on a phone, 45

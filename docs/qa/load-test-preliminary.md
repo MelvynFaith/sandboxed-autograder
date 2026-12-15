@@ -1,5 +1,7 @@
 # Preliminary load test (SRS 11.4, WBS 6.2)
 
+> **Superseded on 15 Dec 2026** by [load-test-final.md](load-test-final.md), which runs the same scripts on the final build.
+
 **Date:** 30 Oct 2026. **Author:** Melvyn Faith. **Build:** `develop` at `62908c7`.
 
 This is a **preliminary** run of the k6 scripts in `infra/loadtest/` on a development machine, to see

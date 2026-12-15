@@ -211,3 +211,14 @@ and `uname` used by `platform` and `os.uname()`.
 
 Not covered: other architectures (the numbers in the tests are x86-64), kernels with different system calls, and
 vulnerabilities in the allowed calls themselves.
+
+## Re-run on the final build (15 Dec 2026)
+
+`develop` at `46a5b27`, normal build (`SCMP_ACT_NOTIFY`), `sandbox/tests/run.sh`, on the development machine
+(WSL2 Ubuntu 26.04, cgroup v2): **66 tests passed, 0 failed, 2 skipped** in 17 s. The two skipped classes
+are `NodeJs` and `TypeScriptCompile`, because Node.js and the TypeScript compiler are not installed on that
+machine; CI installs them (Node 24, `SBX_REQUIRE_NODE=1`) and runs both classes, so they count as run there,
+not here. The 64 of 64 above was the count of 30 Oct, before the Node.js and TypeScript tests existed.
+Not re-run on 15 Dec: the ptrace fallback build, the ASan/UBSan build (both run in CI), the API-side checks,
+the `/proc` probe, the failure injection, and anything on the campus server.
+

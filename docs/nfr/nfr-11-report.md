@@ -280,3 +280,16 @@ secara keseluruhan tetap **belum lulus penuh**: item parsial dari audit sebelumn
 dialog berkas OS, penelusuran seluruh kontrol, pembaca layar) belum ditutup, dan beberapa halaman sudah berubah
 sejak diperiksa. Dua bagian di bawah ini (axe-core dan uji browser pada server sungguhan) ditambahkan sesudah
 pengukuran di atas.
+
+## Perubahan formulir dan dialog — 15 Des 2026 (belum diukur)
+
+Setelah UAT dosen, empat perubahan menyentuh antarmuka yang sudah diaudit. Tes otomatis dan lint lulus; **tidak
+ada pengukuran NFR-11 (viewport 360/768 px, axe-core, keyboard, target sentuh) yang dijalankan ulang untuk
+perubahan ini**, jadi hasil audit 8 Des tidak berlaku otomatis untuk bagian-bagian berikut.
+
+| Perubahan | PR | Yang perlu diperiksa |
+|---|---|---|
+| Kotak bahasa pada form soal boleh dikosongkan; bagian "Aturan kode" tampil hanya bila Python satu-satunya bahasa; kalimat penjelas bila Python dipilih bersama bahasa lain | #223 | Fokus dan pembacaan layar saat bagian muncul dan hilang; kalimat penjelas terhubung ke kotak bahasa (`id="code-rules-language"`) |
+| Deskripsi assignment dihapus dari ruang kerja mahasiswa | #224 | Urutan judul (satu `h1`), tidak ada heading yang hilang |
+| Panduan "Cara membaca tabel ini" pada rekap nilai (`<details>`) | #225 | Dapat dibuka dengan keyboard, nama ringkasan, tidak melebarkan dokumen pada 360 px |
+| Dialog "Impor soal" pada tab Soal (perangkap fokus, `<details>` contoh, `<pre tabindex=0>`, input berkas, tombol Salin) | #227 | Urutan Tab, Esc menutup bila tidak sedang mengimpor, fokus kembali ke "Impor soal", target 44 px pada pointer kasar, `<pre>` dapat digulir dengan keyboard, pesan galat `role=alert`, tampilan 360 px |
