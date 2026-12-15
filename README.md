@@ -15,9 +15,12 @@ The architecture is inspired by Harvard's CS50 Sandbox (Malan, SIGCSE 2013) and
 [`check50`](https://github.com/cs50/check50). It is rebuilt from scratch at the scale of one university course.
 
 > [!IMPORTANT]
-> **Project status: under active development.** This repository is a 14-week Software Engineering
-> course project (Universitas Katolik Widya Mandala Surabaya, 18 Aug – 23 Nov 2026). No component
-> is usable yet. See the [Roadmap](#roadmap).
+> **Project status: v1.0.0 released after user acceptance testing.** This repository is a
+> 14-week Software Engineering course project (Universitas Katolik Widya Mandala Surabaya, from 18 Aug
+> 2026). The pipeline works end to end (upload, queue, sandboxed grading, report) and has run on a
+> campus server for acceptance testing. The current release is v1.0.0 (`main`); `develop` is where work
+> continues. See the [CHANGELOG](CHANGELOG.md) for what each change did and the
+> [Roadmap](#roadmap) for the plan.
 
 ---
 
@@ -38,17 +41,25 @@ The architecture is inspired by Harvard's CS50 Sandbox (Malan, SIGCSE 2013) and
 
 ## Features
 
-Planned for the first release:
+What the first release contains:
 
 - **Courses and enrollment.** Students see and submit only to assignments in courses they are
   enrolled in.
-- **Assignments and test cases.** Weighted test cases can be visible or hidden, compared with
-  exact or whitespace-insensitive matching, and imported or exported as YAML.
-- **Per-assignment resource limits.** Lecturers set CPU time, wall-clock time, memory, process
+- **Assignments with several questions.** An assignment holds one or more questions. Each question has
+  its own statement, languages, code rules, resource limits, and test cases, and a student submits to one
+  question at a time. The assignment score is the sum of the best score of each question.
+- **Test cases.** Weighted test cases can be visible or hidden and are compared with exact or
+  whitespace-insensitive matching. They can be imported from and exported to YAML.
+- **Languages.** Python, JavaScript, and TypeScript (compiled by the sandbox's own compile phase).
+  A question lists the languages a student may use.
+- **Per-question resource limits.** Lecturers set CPU time, wall-clock time, memory, process
   count, output size, and scratch disk.
 - **Detailed verdicts.** Each test case gets one of `PASSED`, `FAILED`, `TIMEOUT`,
-  `MEMORY_LIMIT_EXCEEDED`, `RUNTIME_ERROR`, `SYNTAX_ERROR`, or `SECURITY_VIOLATION`, together with
+  `MEMORY_LIMIT_EXCEEDED`, `RUNTIME_ERROR`, `SYNTAX_ERROR`, `SECURITY_VIOLATION`, `RULE_VIOLATION`, or `COMPILE_ERROR`, together with
   execution time and peak memory.
+- **Code rules.** For a question that accepts only Python, a lecturer can forbid loops,
+  comprehensions, imports, or named libraries and functions; code that breaks a rule is not run and
+  scores 0 with the line that broke it.
 - **Real-time progress** over WebSocket, for example "test 3 of 5".
 - **Fair scheduling.** The queue serves students round-robin and applies per-student rate limits,
   so one student cannot starve the others.
@@ -57,10 +68,14 @@ Planned for the first release:
 - **Late submissions.** A grace window accepts late work and marks it `is_late`. The platform
   never applies an automatic penalty.
 - **Grade reports** with CSV export, plus read access to submitted source code for lecturers.
+- **Account import.** An administrator creates student and lecturer accounts from a CSV file. Each gets a
+  random one-time password, shown once, that its owner must replace at the first login. An administrator
+  can give a user who forgot their password a new one the same way. Passwords follow NIST SP 800-63B: at
+  least 8 characters, no common passwords, no composition rules.
 - **Security audit log.** Each denied syscall is recorded with its syscall number.
 
-Out of scope for this release: languages other than Python, third-party packages (standard library
-only), multi-node workers, and LMS integration.
+Out of scope for this release: languages other than Python, JavaScript, and TypeScript, third-party
+packages (standard library or built-in modules only), multi-node workers, and LMS integration.
 
 ## Architecture
 
@@ -112,8 +127,8 @@ Test input arrives on stdin. Expected outputs never enter the sandbox. Exit stat
 usage come from the supervisor (`wait4()` and cgroup counters), never from anything the student
 program prints.
 
-Execution is deterministic: `PYTHONHASHSEED=0`, `python -I -B`, `LC_ALL=C.UTF-8`, `TZ=UTC`, and an
-otherwise empty environment. The same code therefore produces the same output on every run.
+Execution is deterministic: for Python `PYTHONHASHSEED=0`, `python -s -P -B`, plus `LC_ALL=C.UTF-8`,
+`TZ=UTC`, and an otherwise empty environment. The same code therefore produces the same output on every run.
 
 ## Security scope and limitations
 
@@ -131,7 +146,8 @@ If you find a vulnerability, **do not open a public issue.** Follow [SECURITY.md
 |---|---|---|
 | Sandbox Executor | C, glibc, libseccomp | libseccomp 2.5 |
 | API Gateway & Scheduler | Go, pgx, gorilla/websocket | Go 1.22 |
-| Grading Harness, graded runtime | Python, PyYAML | Python 3.11 |
+| Grading Harness, Python submissions | Python, PyYAML | Python 3.11 |
+| JavaScript and TypeScript submissions | Node.js, TypeScript compiler | Node.js 20 (CI uses 24) |
 | Dashboard | React, TailwindCSS | Node.js 20 |
 | Database | PostgreSQL | 15 |
 | Host OS | Linux with cgroup v2 unified hierarchy | Kernel 5.10 |
@@ -156,7 +172,10 @@ and CI builds the frontend with Node.js 24 LTS.
 
 ## Getting started
 
-Build and run instructions will be added to each component's README as that component lands.
+Each component's README has its own build, test, and run instructions:
+[`sandbox/`](sandbox/README.md), [`scheduler/`](scheduler/README.md), [`grader/`](grader/README.md),
+[`frontend/`](frontend/README.md), and [`infra/`](infra/README.md) for deployment. The HTTP API is
+described in [`docs/openapi.yaml`](docs/openapi.yaml).
 
 ### Host requirements
 
@@ -184,7 +203,7 @@ binary then needs a dedicated AppArmor profile, or the restriction must be relax
 - GCC or Clang, `make`, `libseccomp-dev`
 - Go (current release)
 - Python 3.11+
-- Node.js 24 LTS
+- Node.js 24 LTS (also the runtime for JavaScript and TypeScript submissions)
 - PostgreSQL 15+
 
 ## Contributing
@@ -194,6 +213,9 @@ gates. In short: branch from `develop`, follow [Conventional Commits](https://ww
 and open a pull request that another team member reviews.
 
 ## Roadmap
+
+The table is the original plan of week 1, kept for reference. What was done and when is in
+[`docs/progress/`](docs/progress/), [`docs/sprint/`](docs/sprint/), and the [CHANGELOG](CHANGELOG.md).
 
 | Weeks | Dates (2026) | Phase | Milestone |
 |---|---|---|---|
@@ -210,7 +232,6 @@ and open a pull request that another team member reviews.
 | Member | Role |
 |---|---|
 | Efraim Melvyn Rafelino Lahai | Sandbox & Security Engineer (C) · Risk Manager |
-| Evan William | Backend & Scheduler Engineer (Go) · Sandbox backup |
 | Robertus Geraldyn Alexandro Gabeler | Grading Harness & Test Engineer (Python) · QA Coordinator |
 | Benedictus Erlangga | Project Manager · Frontend Engineer (React) |
 

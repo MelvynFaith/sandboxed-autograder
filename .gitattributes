@@ -17,3 +17,8 @@
 *.webp  binary
 *.woff  binary
 *.woff2 binary
+
+# CHANGELOG.md is an append-mostly list that every pull request adds to. Merge concurrent additions
+# by keeping both sides instead of stopping with a conflict. Only for git merge/rebase run locally:
+# GitHub's own merge button ignores this, so merge develop into the branch before pushing.
+CHANGELOG.md merge=union

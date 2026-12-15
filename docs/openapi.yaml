@@ -1,0 +1,3395 @@
+openapi: 3.1.0
+info:
+  title: Sandboxed Autograder API
+  version: 1.0.0
+  description: |
+    Contract for all 45 explicitly registered HTTP method/path patterns in the scheduler. This
+    includes `/healthz` and the ticket-authenticated WebSocket handshake at
+    `/ws/v1/submissions/{id}`. Go's `GET` patterns also match `HEAD`; HEAD is an implicit
+    net/http behavior, not a separate router registration. The WebSocket sends JSON progress state
+    frames and is described on its operation; obtain its one-time query ticket from
+    `POST /api/v1/ws-tickets`. The private SRS is not in this repository, so comparison with SRS
+    6.3.1 is not verified. Request details not specified by available requirements are identified
+    as implementation contracts rather than inferred.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Questions
+    description: Problems within an assignment, each with its own languages, code rules, limits and test cases.
+  - name: Authentication
+    description: Registration, login, refresh, and logout.
+  - name: Users
+    description: The authenticated user's profile and password.
+  - name: Admin users
+    description: Administrator-only user listing and role changes.
+  - name: Courses
+    description: Visible Course listing and Course creation.
+  - name: Enrollments
+    description: Enrollment management by the Course owner or an administrator.
+  - name: Submissions
+    description: Submission upload, history, details, code, reports, cancellation, and regrading.
+  - name: Assignments
+    description: Assignment access and management, resource limits, and assignment-wide regrading.
+  - name: Test cases
+    description: Test-case CRUD and schema-versioned YAML import/export.
+  - name: Results
+    description: Instructor/admin grade recaps and CSV export.
+  - name: Administration
+    description: Admin audit, queue, and submission rate-limit operations.
+  - name: WebSocket
+    description: One-time-ticket authenticated submission progress stream.
+  - name: Health
+    description: Unauthenticated aggregate process, database, worker, and queue health.
+paths:
+  /auth/register:
+    post:
+      tags: [Authentication]
+      operationId: registerUser
+      summary: Register a student account
+      description: |
+        Registration always creates a STUDENT. The `name`, `email`, and `password` request fields
+        are the implemented contract; the SRS does not define this request body. Unknown fields
+        are rejected.
+        The password must meet the password policy (400 weak_password): at least 8 characters, not one
+        character repeated, not a very common password, and not the name or email; there is no rule about
+        mixing letters, digits and symbols.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, email, password]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                email:
+                  type: string
+                  description: Server-validated and normalized to lowercase; maximum 254 UTF-8 bytes.
+                password:
+                  type: string
+                  minLength: 1
+                  description: Maximum 1024 UTF-8 bytes.
+      responses:
+        '201':
+          description: Student account created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email is already registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Sign in and issue a token pair
+      description: |
+        Invalid credentials return the same 401 response. An account that an administrator disabled
+        answers 403 account_disabled, and only after the password was right, so the answer does not
+        reveal which addresses exist.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  description: Trimmed and normalized to lowercase before lookup.
+                password:
+                  type: string
+                  minLength: 1
+                  description: Maximum 1024 UTF-8 bytes; invalid or oversized credentials return 401.
+      responses:
+        '200':
+          description: Access and refresh tokens with the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Email or password is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The password is right, but the account is disabled (code account_disabled).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/refresh:
+    post:
+      tags: [Authentication]
+      operationId: refreshTokens
+      summary: Rotate a refresh token
+      description: The supplied refresh token is revoked and replaced with a new token pair.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: New access and refresh tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Refresh token is missing, invalid, expired, or already used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      operationId: logout
+      summary: Revoke a refresh token
+      description: |
+        This endpoint does not require an access token. If `refresh_token` is provided, it is
+        revoked, along with the user's other active refresh tokens. An empty, omitted, invalid, or
+        expired token is a successful no-op. The request must still be a JSON object.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '204':
+          description: Token revoked, or no token was provided.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Get the authenticated user's profile
+      description: Requires a valid Bearer access token.
+      responses:
+        '200':
+          description: Current user profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Users]
+      operationId: updateCurrentUser
+      summary: Update the authenticated user's display name
+      description: The name is trimmed and must contain 1–200 Unicode characters.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+      responses:
+        '200':
+          description: Updated user profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Authenticated user no longer exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /users/me/password:
+    put:
+      tags: [Users]
+      operationId: changeCurrentUserPassword
+      summary: Change the authenticated user's password
+      description: |
+        The request field names are the implemented contract; the SRS does not define them.
+        A successful change revokes all refresh tokens for the user and clears must_change_password.
+        The new password must differ from the current one (400 invalid_request) and meet the password
+        policy (400 weak_password): at least 8 characters, not one character repeated, not a very common
+        password (also with digits or punctuation added at the end, such as Password123!), and not the
+        user's name or email. There is no rule about mixing letters, digits and symbols.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password, new_password]
+              properties:
+                current_password:
+                  type: string
+                  minLength: 1
+                new_password:
+                  type: string
+                  minLength: 1
+                  description: Maximum 1024 UTF-8 bytes.
+      responses:
+        '204':
+          description: Password changed; all of the user's refresh tokens were revoked.
+        '400':
+          description: Invalid request, invalid new password, or current password does not match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Authenticated user no longer exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users:
+    get:
+      tags: [Admin users]
+      operationId: listAdminUsers
+      summary: List users as an administrator
+      description: Only ADMIN may call this operation. Results are paginated.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users/import:
+    post:
+      tags: [Admin users]
+      operationId: importAdminUsers
+      summary: Create accounts from a CSV file
+      description: |
+        Only ADMIN may call this operation. The body is a CSV file (UTF-8, optional byte order mark,
+        comma or semicolon separated) whose first row has the columns name (or nama) and email, and
+        optionally role (or peran), in any letter case; other columns are ignored. A role cell is
+        empty or student/mahasiswa for a STUDENT, or lecturer/dosen for a LECTURER; an ADMIN account
+        cannot be created this way. At most 200 data rows and 1 MiB.
+
+        Every new account gets a random one-time password and must_change_password=true: until its
+        owner changes the password, every operation except reading the profile and changing the
+        password answers 403 password_change_required. An address that already has an account is left
+        untouched and listed in already_exists. A row that does not validate, or an address that appears
+        twice in the file (the first row wins), is listed in invalid and the other rows are still
+        created, in one transaction. Sending the same file again therefore creates nobody new.
+
+        The passwords in the answer are the only copy: the server keeps only their hash, the answer is
+        marked Cache-Control: no-store, and the audit log (event USERS_IMPORTED) records counts only.
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: The accounts that were created, and the rows that were not.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserImportResult'
+        '400':
+          description: The file is empty, lacks the name or email column, cannot be parsed, or has too many rows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: The body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users/{id}/password-reset:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags: [Admin users]
+      operationId: resetAdminUserPassword
+      summary: Give a user a new one-time password
+      description: |
+        Only ADMIN may call this operation, for a person who forgot their password. The account gets a
+        random one-time password (such as K7QM-2XWD-9HPT) and must_change_password=true, and every refresh
+        token of the account is revoked. The password is in this answer only, which is marked
+        Cache-Control: no-store; the database keeps its hash. The audit log records PASSWORD_RESET with the
+        target user and never the password. An administrator cannot reset their own password here (400):
+        the profile page changes it. The request has no body.
+      responses:
+        '200':
+          description: The account, flagged, and its new one-time password.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, password]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  password:
+                    type: string
+                    description: The one-time password in clear text. It is not shown again.
+        '400':
+          description: The id is not valid, or it is the administrator's own.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users/{id}/disabled:
+    parameters:
+      - $ref: '#/components/parameters/AdminUserId'
+    put:
+      tags: [Admin users]
+      operationId: setAdminUserDisabled
+      summary: Disable or enable an account
+      description: |
+        Only ADMIN may call this operation. A disabled account cannot log in (403 account_disabled), cannot
+        renew a session, and every authenticated request it makes answers 401 account_disabled. Nothing
+        is deleted: its courses, submissions and grades stay, and enabling the account restores access.
+        Disabling revokes every refresh token of the account. The audit log records USER_DISABLED or
+        USER_ENABLED with the target user. Asking for the state the account is in already succeeds and
+        changes nothing. An administrator cannot disable their own account, and the last active
+        administrator cannot be disabled (409), because nobody could enable accounts again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [disabled]
+              properties:
+                disabled:
+                  type: boolean
+      responses:
+        '200':
+          description: The account with its new state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The administrator's own account (cannot_disable_self), or the last active administrator (last_admin).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/users/{id}/role:
+    parameters:
+      - $ref: '#/components/parameters/AdminUserId'
+    put:
+      tags: [Admin users]
+      operationId: updateUserRole
+      summary: Change a user's role
+      description: |
+        Only ADMIN may change a user's role; active refresh tokens are revoked. The last active
+        administrator cannot be demoted, not even by themselves (409 `last_admin`); an administrator may
+        demote themselves while another active one remains.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [STUDENT, LECTURER, ADMIN]
+      responses:
+        '200':
+          description: User with the updated role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Target user was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The last active administrator cannot be demoted (last_admin), or a related-data constraint prevented the role change from being committed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /courses:
+    get:
+      tags: [Courses]
+      operationId: listCourses
+      summary: List Courses visible to the authenticated user
+      description: |
+        STUDENT sees enrolled Courses, LECTURER sees owned Courses, and ADMIN sees all Courses.
+        Results are paginated.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of visible Courses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoursePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Courses]
+      operationId: createCourse
+      summary: Create a Course
+      description: |
+        Only LECTURER and ADMIN may create a Course. A lecturer becomes its owner and may omit
+        `lecturer_email` or provide their own email. ADMIN must provide the email of an existing
+        LECTURER. These request fields are implementation-specific because FR-18 does not define
+        the request body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, code, term]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  description: Trimmed; the server rejects NUL and whitespace-only values.
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 32
+                  description: Trimmed; the server rejects NUL and whitespace-only values.
+                term:
+                  type: string
+                  minLength: 1
+                  maxLength: 20
+                  description: Trimmed; the server rejects NUL and whitespace-only values.
+                lecturer_email:
+                  type: string
+                  description: |
+                    Server-validated email address, maximum 254 UTF-8 bytes. Required for ADMIN;
+                    if supplied by LECTURER, must match the caller's email.
+      responses:
+        '201':
+          description: Course created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Course'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Caller is not a LECTURER or ADMIN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: The lecturer email does not identify an existing user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Course code is already in use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /courses/{id}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    get:
+      tags: [Courses]
+      operationId: listCourseAssignments
+      summary: List assignments visible in a Course
+      description: |
+        Enrolled students, the current Course owner, and ADMIN may list assignments. Other users
+        receive 404. Results are paginated.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of Course assignments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseAssignmentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Course is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Assignments]
+      operationId: createAssignment
+      summary: Create an assignment in a Course
+      description: Only the current Course owner or ADMIN may create assignments; other callers receive 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentCreateRequest'
+      responses:
+        '201':
+          description: Assignment created with its required resource limits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Course is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A related-data constraint prevented creation from completing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /courses/{id}/enrollments:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    get:
+      tags: [Enrollments]
+      operationId: listCourseEnrollments
+      summary: List a Course's enrollments
+      description: |
+        Only the current Course owner or ADMIN may list enrollments; other users receive 404.
+        Results are paginated.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of Course enrollments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Course is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Enrollments]
+      operationId: createCourseEnrollment
+      summary: Enroll a student in a Course
+      description: |
+        Only the current Course owner or ADMIN may add an enrollment. The email request field is
+        implementation-specific because FR-18 does not define the request body. The target user
+        must have the STUDENT role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  description: Trimmed, normalized to lowercase, and server-validated; maximum 254 UTF-8 bytes.
+      responses:
+        '204':
+          description: Enrollment created.
+        '400':
+          description: Invalid email or target user is not a STUDENT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Course is missing/not manageable, or user email is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Student is already enrolled in the Course.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /courses/{id}/enrollments/import:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    post:
+      tags: [Enrollments]
+      operationId: importCourseEnrollments
+      summary: Enroll students listed in a CSV file
+      description: |
+        Only the current Course owner or ADMIN may import; other users receive 404. The body is a
+        CSV file (UTF-8, optional byte order mark, comma or semicolon separated) whose first row has
+        a column named email in any letter case; other columns are ignored. At most 500 data rows
+        and 1 MiB. Accounts are never created: an address without an account, or whose account is
+        not a STUDENT, is reported and skipped, and the others are enrolled in one transaction.
+        Uploading the same file again enrolls nobody new.
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: What happened to each address in the file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentImportResult'
+        '400':
+          description: The file is empty, has no email column, cannot be parsed, or has too many rows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Course is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: The body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /courses/{id}/enrollments/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+      - $ref: '#/components/parameters/EnrollmentUserId'
+    delete:
+      tags: [Enrollments]
+      operationId: deleteCourseEnrollment
+      summary: Remove a student from a Course
+      description: Only the current Course owner or ADMIN may remove enrollments; other users receive 404.
+      responses:
+        '204':
+          description: Enrollment deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Course, caller's management access, or enrollment was not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /submissions:
+    post:
+      tags: [Submissions]
+      operationId: createSubmission
+      summary: Upload a submission
+      description: |
+        Students may submit only to a question of an assignment in a Course in which they are enrolled.
+        question_id names the question. Without it, assignment_id alone works only while the assignment
+        has exactly one question; otherwise the answer is 400 question_required.
+        The original filename is retained as metadata; the server generates the stored filename.
+        The language is one of the question's languages, sent in the language field. It is required when the
+        question allows more than one language (400 language_required otherwise) and optional when it allows one.
+        A language the question does not allow returns 400 language_not_allowed. The file must have the extension
+        of the chosen language (.py for python, .js for javascript, .ts for typescript); another extension returns
+        400 invalid_file and the message names the right one. If the lecturer changes the question's languages
+        while the upload is in flight and the chosen language is no longer allowed, the answer is 409 language_changed.
+        A submission after deadline_at and at or before late_until_at is accepted with is_late=true.
+        An assignment without deadlines is always open. A PRACTICE assignment has no per-assignment quota;
+        a PRETEST refuses an attempt past max_attempts with 429 rate_limit_exceeded.
+        A request from a non-student role or for an assignment the caller cannot submit to returns
+        404. Rate-limit rejections identify the violated rule in the error message.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                assignment_id:
+                  type: string
+                  pattern: '^[1-9][0-9]*$'
+                  description: Positive assignment ID. Required unless question_id is given.
+                question_id:
+                  type: string
+                  pattern: '^[1-9][0-9]*$'
+                  description: Positive question ID; takes precedence over assignment_id.
+                language:
+                  $ref: '#/components/schemas/Language'
+                  description: The language of the file. Required when the question allows more than one language; optional when it allows one.
+                file:
+                  type: string
+                  format: binary
+                  description: A source file in the chosen language, no larger than 256 KiB.
+      responses:
+        '202':
+          description: Submission queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '400':
+          description: Invalid multipart request, a language the question does not allow or a missing language, or a filename that is not valid or does not have the extension of the chosen language.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment not found, inaccessible, or caller is not a student.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Submission window has closed, a related submission constraint conflicts, or the question's languages changed during the upload (language_changed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Upload exceeds 256 KiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: |
+            A submission rate limit was reached (FR-14). When the minimum interval between submissions
+            refused the upload, Retry-After gives the wait in whole seconds, rounded up; the other limits
+            (one active submission, the per-assignment quota) have no known wait and send no header.
+          headers:
+            Retry-After:
+              description: Seconds until the interval limit allows the next submission (at least 1).
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Submissions]
+      operationId: listSubmissions
+      summary: List the authenticated user's submissions
+      description: The list contains only submissions owned by the authenticated user.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: assignment_id
+          in: query
+          required: false
+          description: Filter the caller's history to one positive assignment ID.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: A page of the caller's submissions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionPage'
+        '400':
+          description: Invalid pagination or assignment_id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /submissions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/SubmissionId'
+    get:
+      tags: [Submissions]
+      operationId: getSubmission
+      summary: Get a visible submission
+      description: |
+        Available to the submission owner, an administrator, or a current lecturer who owns the
+        submission's Course. Other users receive 404 to avoid disclosing whether the submission exists.
+      responses:
+        '200':
+          description: Submission details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Submission is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Submissions]
+      operationId: cancelSubmission
+      summary: Cancel a queued submission
+      description: |
+        Only the student who owns the submission may cancel it, and only while its status is
+        `QUEUED`. The submission row remains and changes to `CANCELLED`; a visible submission owned
+        by another caller returns 403, while an inaccessible submission returns 404.
+      responses:
+        '200':
+          description: The submission after cancellation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Submission is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Submission is running or is not in the QUEUED state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /submissions/{id}/report:
+    parameters:
+      - $ref: '#/components/parameters/SubmissionId'
+    get:
+      tags: [Submissions]
+      operationId: getSubmissionReport
+      summary: Get per-test results for a visible submission
+      description: |
+        Available to the submission owner, an administrator, or a current lecturer who owns the
+        submission's Course. Other users receive 404. For hidden test cases, viewers other than an
+        administrator or the current Course owner receive only status, score, exec_time_ms, and
+        memory_kb; test identity, inputs, expected and actual output, and error message are omitted.
+      responses:
+        '200':
+          description: Submission score and per-test results.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Submission is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /ws-tickets:
+    post:
+      tags: [WebSocket]
+      operationId: createSubmissionWebSocketTicket
+      summary: Issue a one-time ticket for a submission progress stream
+      description: The authenticated student may request a ticket only for their own submission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebSocketTicketRequest'
+      responses:
+        '201':
+          description: Single-use ticket bound to the authenticated user and submission.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Submission does not exist or is not owned by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /submissions/{id}/regrade:
+    parameters:
+      - $ref: '#/components/parameters/SubmissionId'
+    post:
+      tags: [Submissions]
+      operationId: regradeSubmission
+      summary: Regrade one submission
+      description: |
+        Only the current Course owner or ADMIN may regrade a visible submission. Its status must be
+        `COMPLETED` or `FAILED`, and the retained source file must still exist. The owning student
+        receives 403; callers who cannot see the submission receive 404.
+      responses:
+        '202':
+          description: Submission queued for regrading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Submission'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Submission is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Submission status does not allow regrading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: The retained source file has been deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /submissions/{id}/code:
+    parameters:
+      - $ref: '#/components/parameters/SubmissionId'
+    get:
+      tags: [Submissions]
+      operationId: getSubmissionCode
+      summary: Read the source file of a submission
+      description: |
+        Available to the submission owner, the current Course owner, and ADMIN. Other callers
+        receive 404. Source files removed by retention return 410.
+      responses:
+        '200':
+          description: Stored source code and its original filename.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionCode'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Submission is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: The retained source file has been deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments:
+    get:
+      tags: [Assignments]
+      operationId: listAssignments
+      summary: List assignments visible to the authenticated user
+      description: Students see assignments from Courses they are enrolled in; lecturers see assignments in their Courses; ADMIN can see all. Results are paginated.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of visible assignments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    get:
+      tags: [Assignments]
+      operationId: getAssignment
+      summary: Get an assignment visible to the authenticated user
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may view it; other users receive 404.
+      responses:
+        '200':
+          description: Assignment details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Assignments]
+      operationId: updateAssignment
+      summary: Update assignment details
+      description: Only the current Course owner or ADMIN may update an assignment; other users receive 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentUpdateRequest'
+      responses:
+        '200':
+          description: Updated assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Assignments]
+      operationId: deleteAssignment
+      summary: Delete an assignment
+      description: Only the current Course owner or ADMIN may delete an assignment; other users receive 404.
+      responses:
+        '204':
+          description: Assignment deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Related data prevents deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/regrade:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    post:
+      tags: [Assignments]
+      operationId: regradeAssignment
+      summary: Queue regrading for an assignment
+      description: |
+        Only the current Course owner or ADMIN may request regrading. Visible students receive 403;
+        callers who cannot see the assignment receive 404. Eligible submissions with retained code
+        are queued and ineligible submissions are counted as skipped.
+      responses:
+        '202':
+          description: Counts of queued and skipped submissions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentRegradeResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Assignment is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/questions:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    get:
+      tags: [Questions]
+      operationId: listQuestions
+      summary: List the questions of an assignment
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may list questions, in position order. Deleted questions are not listed. The lecturer of the Course and ADMIN also get the test case figures of each question (`test_case_count`, `hidden_test_case_count`, `max_score`); a student never does, so the number of hidden tests is not disclosed.
+      responses:
+        '200':
+          description: Every live question of the assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Questions]
+      operationId: createQuestion
+      summary: Add a question to an assignment
+      description: |
+        Only the current Course owner or ADMIN may add a question; other users receive 404. The question
+        takes the next position. Its resource limit is required; its languages default to python.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionRequest'
+      responses:
+        '201':
+          description: Created question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          description: Invalid title, languages, code rules, or resource limit. Code rules are refused (invalid_code_rules) unless Python is the only language.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/questions/export:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    get:
+      tags: [Test cases]
+      operationId: exportAssignmentQuestions
+      summary: Export all questions of an assignment, with their limits and test cases, as YAML
+      description: |
+        Only the current Course owner or ADMIN may export the document because it includes hidden test cases.
+        The document is schema_version 3: the assignment title as a remark and every question that is not
+        deleted, in order, each with the keys of a schema_version 2 question file plus its `description`.
+      responses:
+        '200':
+          description: Schema-version 3 YAML document.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename `questions-assignment-{id}.yaml`.
+          content:
+            application/yaml:
+              schema:
+                $ref: '#/components/schemas/AssignmentDocument'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/questions/import:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    post:
+      tags: [Test cases]
+      operationId: importAssignmentQuestions
+      summary: Import questions, with their limits and test cases, into an assignment from YAML
+      description: |
+        Only the current Course owner or ADMIN may import. Exactly one YAML document with schema_version 3 is
+        accepted, with at most 50 questions; unknown fields are rejected. The entire document is validated
+        before a single transaction applies it, so a file with one bad entry changes nothing.
+
+        Each question is matched by its title (`question`) to a question of the assignment that is not
+        deleted. A match is updated like `importTestCases` does: the languages, code rules and resource
+        limit that the file carries, then the test cases matched by `external_id`; the description changes
+        when the file has a different one. A title with no match creates a new question after the last one,
+        and then `description`, `languages` and `resource_limit` are required. A title shared by two
+        questions of the assignment cannot be matched (400). Questions the file does not mention are left
+        alone. Changes write the same audit rows as the single-question endpoints, with `source: yaml_import`.
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              $ref: '#/components/schemas/AssignmentDocument'
+      responses:
+        '200':
+          description: What the import did to each question of the file, in file order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentImportResult'
+        '400':
+          description: Invalid YAML, schema version, question entry, language, code rules, resource limit or test case (`invalid_yaml`). The message names the entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Assignment is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: YAML body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /question-import-template:
+    get:
+      tags: [Test cases]
+      operationId: getQuestionImportTemplate
+      summary: Download an example file for the assignment import
+      description: |
+        An annotated schema_version 3 document with two questions, for a lecturer to start from. It holds no
+        data. Only a LECTURER or an ADMIN may read it; other users receive 404.
+      responses:
+        '200':
+          description: Example YAML document.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename `template-soal.yaml`.
+          content:
+            application/yaml:
+              schema:
+                $ref: '#/components/schemas/AssignmentDocument'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The caller is not a lecturer or an administrator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /questions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [Questions]
+      operationId: getQuestion
+      summary: Get a question
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may view a question; other users receive 404.
+      responses:
+        '200':
+          description: The question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Questions]
+      operationId: updateQuestion
+      summary: Update a question
+      description: |
+        Only the current Course owner or ADMIN may update a question; other users receive 404. The title and
+        description are required. Languages and code rules are optional and keep their current value when
+        absent. Removing a language stops new submissions in it; submissions already made keep their own language.
+        Code rules are refused (400 invalid_code_rules) unless Python is the only language of the question.
+        Resource limits are changed through /questions/{id}/resource-limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionRequest'
+      responses:
+        '200':
+          description: Updated question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          description: Invalid title, languages, or code rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Questions]
+      operationId: deleteQuestion
+      summary: Delete a question
+      description: |
+        Only the current Course owner or ADMIN may delete a question; other users receive 404. A question with
+        submissions is kept and marked deleted, so the grades it produced stay readable; otherwise it is removed
+        with its resource limit and test cases.
+      responses:
+        '204':
+          description: The question is deleted or marked deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /questions/{id}/resource-limit:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [Assignments]
+      operationId: getQuestionResourceLimit
+      summary: Get question resource limits
+      description: Students enrolled in the Course, its current lecturer, and ADMIN may view limits; other users receive 404.
+      responses:
+        '200':
+          description: The question's resource limits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceLimit'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Assignments]
+      operationId: updateQuestionResourceLimit
+      summary: Update question resource limits
+      description: Only the current Course owner or ADMIN may update limits; other users receive 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceLimitRequest'
+      responses:
+        '200':
+          description: Updated resource limits.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceLimit'
+        '400':
+          description: Invalid values; all six fields must be positive and satisfy the memory/tmpfs/output invariants.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/results:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    get:
+      tags: [Results]
+      operationId: listAssignmentResults
+      summary: List an assignment grade recap
+      description: Only the current Course owner or ADMIN may view class results. A visible student receives 403; invisible users receive 404. Every enrolled student appears, including students without submissions.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Paginated grade recap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResultPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Assignment is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/results/export:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    get:
+      tags: [Results]
+      operationId: exportAssignmentResults
+      summary: Export an assignment grade recap as CSV
+      description: Only the current Course owner or ADMIN may export the full class recap; visible students receive 403 and invisible users receive 404.
+      responses:
+        '200':
+          description: RFC 4180 CSV with header `name,email,total_score,max_score,latest_status` followed by `q<position>_score,q<position>_max` for every live question. total_score and max_score are the assignment sums; the question cells are the best graded submission of that question, and stay empty while it has none. latest_status is the status of the newest submission. Cells are protected against spreadsheet formula evaluation.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename `rekap-assignment-{id}.csv`.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Assignment is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /questions/{id}/testcases:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [Test cases]
+      operationId: listTestCases
+      summary: List test cases for a question
+      description: |
+        Students enrolled in the Course, its current lecturer, and ADMIN may list test cases.
+        Hidden test cases are excluded from the list for students; only the current Course owner
+        and ADMIN receive hidden cases.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Paginated test cases visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCasePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Test cases]
+      operationId: createTestCase
+      summary: Create a test case
+      description: Only the current Course owner or ADMIN may create test cases; other users receive 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestCaseRequest'
+      responses:
+        '201':
+          description: Created test case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The external ID is already used on this question or a related-data constraint conflicts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /questions/{id}/testcases/export:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    get:
+      tags: [Test cases]
+      operationId: exportTestCases
+      summary: Export test cases and resource limits of a question as YAML
+      description: |
+        Only the current Course owner or ADMIN may export the document because it includes hidden test cases.
+        The document is schema_version 2: besides the title, resource limit and test cases it carries the
+        question's `languages` and `code_rules`, so a question can be copied with what it accepts and forbids.
+      responses:
+        '200':
+          description: Schema-version 2 YAML document.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename `testcases-question-{id}.yaml`.
+          content:
+            application/yaml:
+              schema:
+                $ref: '#/components/schemas/TestCaseExportDocument'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /questions/{id}/testcases/import:
+    parameters:
+      - $ref: '#/components/parameters/QuestionId'
+    post:
+      tags: [Test cases]
+      operationId: importTestCases
+      summary: Import test cases, optional resource limits, languages and code rules of a question from YAML
+      description: |
+        Only the current Course owner or ADMIN may import. The entire document is validated before
+        a single transaction applies the languages, code rules, resource limits and test cases. Exactly
+        one YAML document with schema_version 1 or 2 is accepted; unknown fields are rejected.
+
+        A schema_version 2 file may carry `languages` and `code_rules`; a key that is absent leaves that
+        part of the question as it is, and a version 1 file (which may not carry them) never touches them.
+        The same rules as for a question apply: one to three known languages, and code rules only when
+        Python is the only language the question will have after the import (otherwise 400
+        `invalid_code_rules`, and nothing in the file is applied). Removing a language only stops new
+        submissions in it. A change of languages or code rules writes a `QUESTION_UPDATED` audit row
+        (`source: yaml_import`) as well as the `TESTCASES_IMPORTED` one; a file that changes nothing
+        writes nothing.
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              $ref: '#/components/schemas/TestCaseDocument'
+      responses:
+        '200':
+          description: Number of created and updated test cases.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCaseImportResult'
+        '400':
+          description: |
+            Invalid YAML, schema version, language, code rules, resource limit, test case, or request body
+            (`invalid_yaml`), or code rules that do not fit the languages the question would have after the
+            import (`invalid_code_rules`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Question is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A related-data constraint prevented the import from completing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: YAML body exceeds 1 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /testcases/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TestCaseId'
+    put:
+      tags: [Test cases]
+      operationId: updateTestCase
+      summary: Update a test case
+      description: Only the current Course owner or ADMIN may update the test case; other users receive 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestCaseRequest'
+      responses:
+        '200':
+          description: Updated test case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCase'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Test case is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The external ID is already used on this assignment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Test cases]
+      operationId: deleteTestCase
+      summary: Delete a test case
+      description: Only the current Course owner or ADMIN may delete the test case; other users receive 404.
+      responses:
+        '204':
+          description: Test case deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Test case is missing or not manageable by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Related data prevents deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/audit-logs:
+    get:
+      tags: [Administration]
+      operationId: listAuditLogs
+      summary: List audit events
+      description: Only ADMIN may read the append-only audit log. Results are paginated newest first.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of audit events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/queue:
+    get:
+      tags: [Administration]
+      operationId: getAdminQueue
+      summary: Read queue, worker, and active submission counts
+      description: Only ADMIN may read the aggregate queue status.
+      responses:
+        '200':
+          description: Current in-memory queue and worker capacity plus database active counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /admin/rate-limits:
+    get:
+      tags: [Administration]
+      operationId: getRateLimits
+      summary: Read submission rate-limit settings
+      description: Only ADMIN may read these settings.
+      responses:
+        '200':
+          description: Current configured thresholds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimits'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Administration]
+      operationId: updateRateLimits
+      summary: Update submission rate-limit settings
+      description: |
+        Only ADMIN may update these thresholds. A value of zero disables that rule. The update
+        takes effect on subsequent submission requests and writes an audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RateLimitsRequest'
+      responses:
+        '200':
+          description: Saved thresholds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimits'
+        '400':
+          description: Missing or out-of-range settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /healthz:
+    get:
+      servers:
+        - url: /
+      tags: [Health]
+      operationId: getHealth
+      summary: Read aggregate service health
+      description: |
+        Unauthenticated infrastructure health check. Returns database reachability, configured
+        and alive worker counts, and queue depth only; it does not expose user or host details.
+        A GET route also accepts HEAD through Go's net/http ServeMux.
+      security: []
+      responses:
+        '200':
+          description: Database is reachable and all configured workers are alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReport'
+        '503':
+          description: Database is unreachable or fewer workers are alive than configured.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReport'
+  /ws/v1/submissions/{id}:
+    get:
+      servers:
+        - url: /
+      tags: [WebSocket]
+      operationId: streamSubmissionProgress
+      summary: Open the submission progress WebSocket
+      description: |
+        This GET upgrades to WebSocket; it is not an ordinary JSON API response. First obtain a
+        one-time ticket by calling `POST /api/v1/ws-tickets` with a Bearer access token and the
+        submission ID. Connect to `/ws/v1/submissions/{id}?ticket={ticket}`; the ticket is consumed
+        whether or not the handshake succeeds and must match the path submission ID. The browser
+        sends no Authorization header or application data. The server sends JSON frames with
+        `status`, `current_test`, and `total_tests`, beginning with the latest full state. It closes
+        with code 1000 after `COMPLETED`, `FAILED`, or `CANCELLED`,         or 1001 during server shutdown. Each frame conforms to the `WebSocketProgress` schema.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SubmissionId'
+        - name: ticket
+          in: query
+          required: true
+          description: Single-use ticket returned by POST /api/v1/ws-tickets.
+          schema:
+            type: string
+      responses:
+        '101':
+          description: WebSocket connection upgraded; subsequent JSON messages follow the stream description.
+        '400':
+          description: Request is not a WebSocket upgrade.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Ticket is invalid, expired, or already consumed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Submission ID is invalid or does not match the ticket.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: The server could not read the submission's current progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Page number; defaults to 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      description: Items per page; defaults to 50 and may not exceed 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    SubmissionId:
+      name: id
+      in: path
+      required: true
+      description: Positive submission ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    CourseId:
+      name: id
+      in: path
+      required: true
+      description: Positive Course ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    AdminUserId:
+      name: id
+      in: path
+      required: true
+      description: Positive user ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    EnrollmentUserId:
+      name: user_id
+      in: path
+      required: true
+      description: Positive student user ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    AssignmentId:
+      name: id
+      in: path
+      required: true
+      description: Positive assignment ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    QuestionId:
+      name: id
+      in: path
+      required: true
+      description: Positive question ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    TestCaseId:
+      name: id
+      in: path
+      required: true
+      description: Positive test-case ID.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  responses:
+    Unauthorized:
+      description: Missing or invalid Bearer access token.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    BadRequest:
+      description: Invalid request body, parameter, or pagination value.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: The authenticated user does not have the required role.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Unexpected server error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    User:
+      type: object
+      required: [id, name, email, role, must_change_password, disabled]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [STUDENT, LECTURER, ADMIN]
+        must_change_password:
+          type: boolean
+          description: |
+            True for an account created by an administrator import whose owner has not yet replaced
+            the one-time password. While it is true, every operation except GET /users/me and
+            PUT /users/me/password answers 403 password_change_required.
+        disabled:
+          type: boolean
+          description: |
+            True while an administrator has disabled the account: it cannot log in, renew a session or
+            call the API until it is enabled again.
+    UserImportResult:
+      type: object
+      required: [created, already_exists, invalid]
+      properties:
+        created:
+          type: array
+          items:
+            type: object
+            required: [name, email, role, password]
+            properties:
+              name:
+                type: string
+              email:
+                type: string
+              role:
+                type: string
+                enum: [STUDENT, LECTURER]
+              password:
+                type: string
+                description: The one-time password in clear text, such as K7QM-2XWD-9HPT. It is not shown again.
+        already_exists:
+          type: array
+          items:
+            type: string
+          description: Addresses that already had an account and were left untouched.
+        invalid:
+          type: array
+          items:
+            type: object
+            required: [line, message]
+            properties:
+              line:
+                type: integer
+              message:
+                type: string
+    UserPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+    LoginResponse:
+      allOf:
+        - $ref: '#/components/schemas/TokenPair'
+        - type: object
+          required: [user]
+          properties:
+            user:
+              $ref: '#/components/schemas/User'
+    Course:
+      type: object
+      required: [id, name, code, term, lecturer_id]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        code:
+          type: string
+        term:
+          type: string
+        lecturer_id:
+          type: integer
+          format: int64
+    CoursePage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Course'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    CourseAssignment:
+      type: object
+      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, question_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        course_id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
+        deadline_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null for a practice assignment or a pre-test that is always open.
+        late_until_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null together with deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          description: Attempts a student has on a PRETEST; null for every other kind.
+        question_count:
+          type: integer
+          minimum: 0
+          description: Live (not deleted) questions. Language and code rules belong to each question.
+    CourseAssignmentPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseAssignment'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    Enrollment:
+      type: object
+      required: [id, course_id, user_id, name, email, enrolled_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        course_id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        enrolled_at:
+          type: string
+          format: date-time
+    EnrollmentPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Enrollment'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    Submission:
+      type: object
+      required:
+        - id
+        - user_id
+        - assignment_id
+        - assignment_title
+        - question_id
+        - question_position
+        - question_title
+        - language
+        - original_filename
+        - size_bytes
+        - status
+        - is_late
+        - stale_grade
+        - submitted_at
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        assignment_id:
+          type: integer
+          format: int64
+        assignment_title:
+          type: string
+        question_id:
+          type: integer
+          format: int64
+        question_position:
+          type: integer
+          description: The position (1, 2, ...) of the question the file was submitted to, The current position. It is still given when the question has been deleted since (a question with submissions is only marked deleted).
+        question_title:
+          type: string
+          description: The title of that question.
+        language:
+          $ref: '#/components/schemas/Language'
+          description: The language the file was submitted in. It does not change when the question's languages change.
+        original_filename:
+          type: string
+        size_bytes:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED]
+        is_late:
+          type: boolean
+        stale_grade:
+          type: boolean
+        total_score:
+          type: integer
+        max_score:
+          type: integer
+        submitted_at:
+          type: string
+          format: date-time
+        graded_at:
+          type: string
+          format: date-time
+    SubmissionPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Submission'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    SubmissionReport:
+      type: object
+      required: [submission_id, results]
+      properties:
+        submission_id:
+          type: integer
+          format: int64
+        total_score:
+          type: integer
+        max_score:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportEntry'
+    ReportEntry:
+      type: object
+      required: [is_hidden, status, score, exec_time_ms, memory_kb]
+      properties:
+        is_hidden:
+          type: boolean
+        testcase_id:
+          type: integer
+          format: int64
+          description: Omitted for hidden cases when the viewer is not authorized to see their identity.
+        external_id:
+          type: string
+          description: Omitted for hidden cases when the viewer is not authorized to see their identity.
+        status:
+          type: string
+          enum:
+            - PASSED
+            - FAILED
+            - TIMEOUT
+            - MEMORY_LIMIT_EXCEEDED
+            - RUNTIME_ERROR
+            - SYNTAX_ERROR
+            - SECURITY_VIOLATION
+            - RULE_VIOLATION
+            - COMPILE_ERROR
+        score:
+          type: integer
+        actual_output:
+          type: string
+          description: Omitted for hidden cases when the viewer is not authorized to see their content. Empty once the retention job has deleted the submission's file (NFR-13).
+        error_message:
+          type: string
+          description: Omitted for hidden cases when the viewer is not authorized to see their content. Omitted once the retention job has deleted the submission's file (NFR-13).
+        is_truncated:
+          type: boolean
+        exec_time_ms:
+          type: integer
+        memory_kb:
+          type: integer
+        memory_source:
+          type: string
+        input:
+          type: string
+          description: Omitted for hidden cases when the viewer is not authorized to see their content.
+        expected_output:
+          type: string
+          description: Omitted for hidden cases when the viewer is not authorized to see their content.
+    Language:
+      type: string
+      enum: [python, javascript, typescript]
+      description: |
+        A programming language a question can allow. A submission must be a file with its extension
+        (.py, .js, .ts). Python runs under python3 with the standard library only; JavaScript runs under
+        Node.js with its built-in modules only (no npm). TypeScript is type-checked and compiled once, then runs
+        as JavaScript; a type or syntax error gives every test case the status COMPILE_ERROR with score 0 and the
+        first problem with its line as the message (the submission is still COMPLETED). Code rules (CodeRules) are allowed only on a question whose sole language is python.
+    CodeRules:
+      type: object
+      additionalProperties: false
+      description: |
+        Constructs and names the student's code may not use in one assignment (FR-07). The Harness checks
+        the syntax tree before it runs any test case; if the code breaks a rule, every test case gets the
+        status RULE_VIOLATION with score 0 and the submission is still COMPLETED. It is a teaching rule and
+        not a security boundary: code that hides a call, for example with getattr, passes it.
+      properties:
+        constructs:
+          type: array
+          description: Stored in the order for, while, comprehension, import; duplicates are dropped.
+          items:
+            type: string
+            enum: [for, while, comprehension, import]
+        names:
+          type: array
+          description: At most 20 Python identifiers of at most 64 characters, matched against names, attribute names and imported module names. Duplicates are dropped.
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 64
+            pattern: '^[A-Za-z_][A-Za-z0-9_]*$'
+    Assignment:
+      type: object
+      required: [id, course_id, title, description, kind, deadline_at, late_until_at, max_attempts, question_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        course_id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
+        deadline_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null for a practice assignment or a pre-test that is always open.
+        late_until_at:
+          type: [string, 'null']
+          format: date-time
+          description: Null together with deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          description: Attempts a student has on a PRETEST; null for every other kind.
+        question_count:
+          type: integer
+          minimum: 0
+          description: Live (not deleted) questions. Language and code rules belong to each question.
+    AssignmentKind:
+      type: string
+      enum: [GRADED, PRACTICE, PRETEST]
+      description: |
+        What the assignment is for. Only GRADED counts toward the grade. A PRACTICE assignment (latihan)
+        takes any number of attempts and may have no deadline. A PRETEST takes at most max_attempts
+        submissions per student and may have no deadline.
+    AssignmentPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignment'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    AssignmentCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title, resource_limit]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
+          description: Optional; GRADED when absent.
+        deadline_at:
+          type: [string, 'null']
+          format: date-time
+          description: Required for GRADED. Both deadline_at and late_until_at are given or both are left out; an assignment without them is always open (PRACTICE and PRETEST only).
+        late_until_at:
+          type: [string, 'null']
+          format: date-time
+          description: Must be equal to or later than deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000
+          description: Required for PRETEST and refused for the other kinds. It counts toward the limit whatever the administrator's per-assignment quota is.
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
+          description: Optional. Becomes the code rules of question 1; a create without it has none.
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/Language'
+          description: Optional; [python] when absent. The languages of question 1. Code rules are refused unless python is the only one.
+        resource_limit:
+          $ref: '#/components/schemas/ResourceLimitRequest'
+    AssignmentUpdateRequest:
+      type: object
+      additionalProperties: false
+      description: The languages and the code rules are refused here (400 invalid_request); change them on a question.
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        kind:
+          $ref: '#/components/schemas/AssignmentKind'
+          description: Optional. Without it the kind and max_attempts stay as they are; with it both are replaced.
+        deadline_at:
+          type: [string, 'null']
+          format: date-time
+          description: Required for GRADED. Both deadline_at and late_until_at are given or both are left out; an assignment without them is always open (PRACTICE and PRETEST only).
+        late_until_at:
+          type: [string, 'null']
+          format: date-time
+          description: Must be equal to or later than deadline_at.
+        max_attempts:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000
+          description: Required for PRETEST and refused for the other kinds. It counts toward the limit whatever the administrator's per-assignment quota is.
+        resource_limit:
+          $ref: '#/components/schemas/ResourceLimitIgnored'
+          description: Accepted by the decoder but not applied by this operation; update limits separately.
+    Question:
+      type: object
+      required: [id, assignment_id, position, title, description, languages, code_rules, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        assignment_id:
+          type: integer
+          format: int64
+        position:
+          type: integer
+          minimum: 1
+          description: 1 for the first question; a deleted question keeps its number.
+        title:
+          type: string
+        description:
+          type: string
+        languages:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Language'
+          description: The languages a student may submit in, in the order python, javascript, typescript.
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
+        updated_at:
+          type: string
+          format: date-time
+    QuestionStats:
+      type: object
+      description: Given to the managers of the assignment only, all three together, so none is required of the question. Retired (deleted) test cases are not counted.
+      properties:
+        test_case_count:
+          type: integer
+          minimum: 0
+        hidden_test_case_count:
+          type: integer
+          minimum: 0
+          description: How many of `test_case_count` are hidden from students.
+        max_score:
+          type: integer
+          minimum: 0
+          description: The highest score of the question, the sum of the weights of its test cases.
+    QuestionPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/Question'
+              - $ref: '#/components/schemas/QuestionStats'
+            description: A question; the figures of QuestionStats are present for managers only.
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    QuestionRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: Required; NUL characters are refused.
+        description:
+          type: string
+        languages:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Language'
+          description: Optional; [python] when absent on create, unchanged when absent on update.
+        code_rules:
+          $ref: '#/components/schemas/CodeRules'
+          description: Optional. On create a missing value has no rule; on update it keeps the current rules, and empty lists clear them.
+        resource_limit:
+          $ref: '#/components/schemas/ResourceLimitRequest'
+          description: Required on create. Ignored on update; change the limits through /questions/{id}/resource-limit.
+    ResourceLimit:
+      type: object
+      required: [question_id, cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb]
+      properties:
+        question_id:
+          type: integer
+          format: int64
+        cpu_time_ms:
+          type: integer
+        memory_mb:
+          type: integer
+        max_processes:
+          type: integer
+        timeout_s:
+          type: integer
+        max_output_bytes:
+          type: integer
+        tmpfs_size_mb:
+          type: integer
+    ResourceLimitRequest:
+      type: object
+      additionalProperties: false
+      required: [cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb]
+      properties:
+        cpu_time_ms:
+          type: integer
+          minimum: 1
+        memory_mb:
+          type: integer
+          minimum: 1
+        max_processes:
+          type: integer
+          minimum: 1
+        timeout_s:
+          type: integer
+          minimum: 1
+        max_output_bytes:
+          type: integer
+          minimum: 1
+        tmpfs_size_mb:
+          type: integer
+          minimum: 1
+      description: |
+        Every value must be a positive integer. The handler also enforces
+        `tmpfs_size_mb + 16 <= memory_mb` and `2 * max_output_bytes < tmpfs_size_mb * 2^20`.
+    ResourceLimitIgnored:
+      type: object
+      additionalProperties: false
+      properties:
+        cpu_time_ms:
+          type: integer
+        memory_mb:
+          type: integer
+        max_processes:
+          type: integer
+        timeout_s:
+          type: integer
+        max_output_bytes:
+          type: integer
+        tmpfs_size_mb:
+          type: integer
+      description: Optional accepted object on assignment updates; its fields are not applied.
+    TestCase:
+      type: object
+      required: [id, question_id, external_id, input, expected_output, weight, is_hidden, match_mode]
+      properties:
+        id:
+          type: integer
+          format: int64
+        question_id:
+          type: integer
+          format: int64
+        external_id:
+          type: string
+        input:
+          type: string
+        expected_output:
+          type: string
+        weight:
+          type: integer
+          minimum: 1
+        is_hidden:
+          type: boolean
+        match_mode:
+          type: string
+          enum: [EXACT, WHITESPACE_INSENSITIVE]
+    TestCasePage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestCase'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    TestCaseRequest:
+      type: object
+      additionalProperties: false
+      required: [weight, match_mode]
+      properties:
+        external_id:
+          type: string
+          description: Optional; blank IDs are generated by the API.
+        input:
+          type: string
+        expected_output:
+          type: string
+        weight:
+          type: integer
+          minimum: 1
+        is_hidden:
+          type: boolean
+        match_mode:
+          type: string
+          enum: [EXACT, WHITESPACE_INSENSITIVE]
+    TestCaseImportResult:
+      type: object
+      required: [created, updated, languages_changed, code_rules_changed]
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+        languages_changed:
+          type: boolean
+          description: True when the file set languages that differ from the question's.
+        code_rules_changed:
+          type: boolean
+          description: True when the file set code rules that differ from the question's.
+    AssignmentResultPage:
+      type: object
+      required: [assignment_id, assignment_title, questions, items, page, page_size, has_next]
+      properties:
+        assignment_id:
+          type: integer
+          format: int64
+        assignment_title:
+          type: string
+        questions:
+          type: array
+          description: One column per live question, in position order. Each item's questions list follows the same order.
+          items:
+            $ref: '#/components/schemas/QuestionColumn'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignmentResult'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    QuestionColumn:
+      type: object
+      required: [id, position, title]
+      properties:
+        id:
+          type: integer
+          format: int64
+        position:
+          type: integer
+        title:
+          type: string
+    AssignmentResult:
+      type: object
+      required: [user_id, name, email, submission_count, latest_submission, total_score, max_score, questions]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        email:
+          type: string
+        submission_count:
+          type: integer
+        latest_submission:
+          description: The newest submission that is not cancelled, or null when there is none.
+          oneOf:
+            - $ref: '#/components/schemas/RecapSubmission'
+            - type: 'null'
+        total_score:
+          description: >-
+            The assignment score: the sum of total_score over the questions' best graded submissions.
+            Null while no live question is graded.
+          type: [integer, 'null']
+        max_score:
+          description: The sum of max_score over the questions that have a counted submission. Null with total_score.
+          type: [integer, 'null']
+        questions:
+          description: One cell per live question, in the order of the page's questions.
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionResult'
+    QuestionResult:
+      type: object
+      required: [question_id, best_submission]
+      properties:
+        question_id:
+          type: integer
+          format: int64
+        best_submission:
+          description: >-
+            The COMPLETED submission to this question with the highest total_score (the newer one on a tie).
+            Null while the question has no graded submission from this user.
+          oneOf:
+            - $ref: '#/components/schemas/RecapSubmission'
+            - type: 'null'
+    RecapSubmission:
+      type: object
+      required: [id, status, is_late, stale_grade, submitted_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, COMPLETED, FAILED]
+        total_score:
+          type: integer
+        max_score:
+          type: integer
+        is_late:
+          type: boolean
+        stale_grade:
+          type: boolean
+        submitted_at:
+          type: string
+          format: date-time
+    EnrollmentImportResult:
+      type: object
+      required: [enrolled, already_enrolled, not_found, not_student, invalid]
+      properties:
+        enrolled:
+          type: integer
+          description: Students enrolled by this import.
+        already_enrolled:
+          type: integer
+          description: Students in the file who were enrolled before.
+        not_found:
+          type: array
+          items:
+            type: string
+          description: Addresses without an account.
+        not_student:
+          type: array
+          items:
+            type: string
+          description: Addresses of accounts that are not STUDENT.
+        invalid:
+          type: array
+          description: Cells that are not an email address (a value is cut to 100 characters).
+          items:
+            type: object
+            required: [line, value]
+            properties:
+              line:
+                type: integer
+              value:
+                type: string
+    AssignmentRegradeResult:
+      type: object
+      required: [assignment_id, queued, skipped]
+      properties:
+        assignment_id:
+          type: integer
+          format: int64
+        queued:
+          type: integer
+        skipped:
+          type: integer
+    SubmissionCode:
+      type: object
+      required: [submission_id, original_filename, code]
+      properties:
+        submission_id:
+          type: integer
+          format: int64
+        original_filename:
+          type: string
+        code:
+          type: string
+    AuditLogPage:
+      type: object
+      required: [items, page, page_size, has_next]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogEntry'
+        page:
+          type: integer
+        page_size:
+          type: integer
+        has_next:
+          type: boolean
+    AuditLogEntry:
+      type: object
+      required: [id, user_id, submission_id, event_type, syscall_nr, detail, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        submission_id:
+          oneOf:
+            - type: integer
+              format: int64
+            - type: 'null'
+        event_type:
+          type: string
+        syscall_nr:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        detail:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    QueueStatus:
+      type: object
+      required: [queue_depth, workers, submissions]
+      properties:
+        queue_depth:
+          type: integer
+        workers:
+          $ref: '#/components/schemas/WorkerCount'
+        submissions:
+          $ref: '#/components/schemas/ActiveSubmissionCounts'
+    WorkerCount:
+      type: object
+      required: [alive, configured]
+      properties:
+        alive:
+          type: integer
+        configured:
+          type: integer
+    ActiveSubmissionCounts:
+      type: object
+      required: [queued, running]
+      properties:
+        queued:
+          type: integer
+        running:
+          type: integer
+    RateLimits:
+      type: object
+      required: [max_active_submissions, min_submission_interval_s, max_submissions_per_assignment]
+      properties:
+        max_active_submissions:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        min_submission_interval_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+        max_submissions_per_assignment:
+          type: integer
+          minimum: 0
+          maximum: 10000
+    RateLimitsRequest:
+      type: object
+      additionalProperties: false
+      required: [max_active_submissions, min_submission_interval_s, max_submissions_per_assignment]
+      properties:
+        max_active_submissions:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        min_submission_interval_s:
+          type: integer
+          minimum: 0
+          maximum: 86400
+        max_submissions_per_assignment:
+          type: integer
+          minimum: 0
+          maximum: 10000
+      description: Zero disables the corresponding rate-limit rule.
+    HealthReport:
+      type: object
+      required: [status, database, workers, queue_depth]
+      properties:
+        status:
+          type: string
+          enum: [ok, unhealthy]
+        database:
+          type: string
+          enum: [ok, unreachable]
+        workers:
+          $ref: '#/components/schemas/WorkerCount'
+        queue_depth:
+          type: integer
+    WebSocketProgress:
+      type: object
+      required: [status, current_test, total_tests]
+      properties:
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED]
+        current_test:
+          type: integer
+          minimum: 0
+          description: 1-based current test, or zero before testing begins.
+        total_tests:
+          type: integer
+          minimum: 0
+          description: Total test cases in the grading run.
+    WebSocketTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [submission_id]
+      properties:
+        submission_id:
+          oneOf:
+            - type: integer
+              format: int64
+              minimum: 1
+            - type: string
+              pattern: '^[1-9][0-9]*$'
+          description: Positive submission ID; the handler accepts an integer or decimal string.
+    TestCaseDocument:
+      type: object
+      additionalProperties: false
+      required: [schema_version]
+      properties:
+        schema_version:
+          type: integer
+          enum: [1, 2]
+          description: The export writes 2. A file with 1 is accepted and may not carry languages or code_rules.
+        question:
+          type: string
+          description: Included on export; import does not use this field to select the target question.
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          description: Only in schema_version 2. The languages the question accepts; absent on import keeps the current ones.
+          items:
+            $ref: '#/components/schemas/Language'
+        code_rules:
+          description: Only in schema_version 2. Absent on import keeps the current rules; they exist for a Python-only question.
+          allOf:
+            - $ref: '#/components/schemas/CodeRules'
+        resource_limit:
+          $ref: '#/components/schemas/YAMLResourceLimit'
+        test_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/YAMLTestCase'
+      description: UTF-8 YAML document; the API accepts one document up to 1 MiB.
+    AssignmentDocument:
+      type: object
+      additionalProperties: false
+      required: [schema_version, questions]
+      properties:
+        schema_version:
+          type: integer
+          const: 3
+        assignment:
+          type: string
+          description: A remark written on export; an import never renames the assignment.
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/AssignmentQuestionDocument'
+      description: UTF-8 YAML document; the API accepts one document up to 1 MiB.
+    AssignmentQuestionDocument:
+      type: object
+      additionalProperties: false
+      required: [question, test_cases]
+      properties:
+        question:
+          type: string
+          description: The title; matches a question of the assignment, and must be unique in the file.
+        description:
+          type: string
+          description: Required for a new question; on an existing one it replaces the description when it differs.
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          description: Required for a new question; absent on an existing one keeps its languages.
+          items:
+            $ref: '#/components/schemas/Language'
+        code_rules:
+          description: Absent keeps the current rules; they exist for a Python-only question.
+          allOf:
+            - $ref: '#/components/schemas/CodeRules'
+        resource_limit:
+          description: Required for a new question; absent on an existing one keeps its limit.
+          allOf:
+            - $ref: '#/components/schemas/YAMLResourceLimit'
+        test_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/YAMLTestCase'
+    AssignmentImportResult:
+      type: object
+      required: [questions_created, questions_updated, questions]
+      properties:
+        questions_created:
+          type: integer
+        questions_updated:
+          type: integer
+        questions:
+          type: array
+          items:
+            type: object
+            required: [question, action, test_cases_created, test_cases_updated]
+            properties:
+              question:
+                type: string
+              action:
+                type: string
+                enum: [created, updated, unchanged]
+              test_cases_created:
+                type: integer
+              test_cases_updated:
+                type: integer
+    TestCaseExportDocument:
+      allOf:
+        - $ref: '#/components/schemas/TestCaseDocument'
+        - type: object
+          required: [schema_version, question, languages, code_rules, resource_limit, test_cases]
+          properties:
+            schema_version:
+              const: 2
+            test_cases:
+              type: array
+              items:
+                $ref: '#/components/schemas/YAMLTestCaseExport'
+    YAMLResourceLimit:
+      type: object
+      additionalProperties: false
+      required: [cpu_time_ms, memory_mb, tmpfs_size_mb, max_processes, timeout_s, max_output_bytes]
+      properties:
+        cpu_time_ms:
+          type: integer
+          minimum: 1
+        memory_mb:
+          type: integer
+          minimum: 1
+        tmpfs_size_mb:
+          type: integer
+          minimum: 1
+        max_processes:
+          type: integer
+          minimum: 1
+        timeout_s:
+          type: integer
+          minimum: 1
+        max_output_bytes:
+          type: integer
+          minimum: 1
+      description: The resource-limit validation also enforces the memory/tmpfs/output invariants.
+    YAMLTestCase:
+      type: object
+      additionalProperties: false
+      required: [external_id, weight, match_mode]
+      properties:
+        external_id:
+          type: string
+          minLength: 1
+        input:
+          type: string
+        expected_output:
+          type: string
+        weight:
+          type: integer
+          minimum: 1
+        is_hidden:
+          type: boolean
+        match_mode:
+          type: string
+          enum: [EXACT, WHITESPACE_INSENSITIVE]
+      description: Input and expected_output must not contain a NUL character.
+    YAMLTestCaseExport:
+      allOf:
+        - $ref: '#/components/schemas/YAMLTestCase'
+        - type: object
+          required: [external_id, input, expected_output, weight, is_hidden, match_mode]

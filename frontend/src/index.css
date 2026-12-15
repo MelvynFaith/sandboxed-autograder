@@ -1,0 +1,368 @@
+@import "tailwindcss";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource-variable/ibm-plex-sans/wght-italic.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+
+/*
+ * Theme tokens. Light and dark share one set of names; components use the names only
+ * (bg-surface, text-muted, border-line), never a raw colour.
+ *
+ * Shell: a tinted frame (canvas) around a white sheet (surface); depth is one step of tone and a
+ * 1 px edge, not shadow. Shadow and transparency are for layers that float over content (menus,
+ * dialogs, the sheet menu, the sticky phone bar), see the utilities at the end of this file.
+ * Light is a cool grey-teal; dark is neutral grey with no hue, so it does not read as navy.
+ * There is one accent (teal), used on data, status and one action; the main button is near black
+ * (primary) in light and near white in dark. Values were checked for WCAG AA: text 4.5:1, control
+ * borders (line-strong) 3:1; theme.test.js keeps them there.
+ * The theme follows the system setting; [data-theme] forces one for tests and screenshots.
+ */
+:root {
+  color-scheme: light dark;
+
+  --canvas: #e9eef0;
+  --surface: #ffffff;
+  --inset: #f3f6f7;
+  --raised: #e3e9ec;
+  --line: #d8dfe2;
+  --line-strong: #77858b;
+  --ink: #14181a;
+  --muted: #536066;
+  --link: #14677d;
+  --accent: #1b6c80;
+  --accent-hover: #145568;
+  --accent-tint: #dcf0f5;
+  --primary: #17191b;
+  --primary-hover: #34393c;
+  --on-primary: #ffffff;
+  --bar: #ffffffd9;
+  --success: #1a7f37;
+  --success-tint: #dafbe1;
+  --danger: #cf222e;
+  --danger-tint: #ffebe9;
+  --danger-solid: #cf222e;
+  --danger-solid-hover: #a40e26;
+  --attention: #9a6700;
+  --attention-tint: #fff8c5;
+  --done: #8250df;
+  --done-tint: #fbefff;
+  --scrim: #14181a8c;
+  --syn-keyword: #cf222e;
+  --syn-string: #0a3069;
+  --syn-number: #0550ae;
+  --syn-comment: #536066;
+  --syn-func: #8250df;
+  --syn-type: #953800;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --canvas: #0e0e0f;
+    --surface: #171718;
+    --inset: #0b0b0c;
+    --raised: #262628;
+    --line: #2f2f32;
+    --line-strong: #707076;
+    --ink: #ededee;
+    --muted: #9d9da3;
+    --link: #5bc2d9;
+    --accent: #1f7a92;
+    --accent-hover: #1a6a80;
+    --accent-tint: #5bc2d91f;
+    --primary: #ededee;
+    --primary-hover: #cfcfd2;
+    --on-primary: #101011;
+    --bar: #171718d9;
+    --success: #3fb950;
+    --success-tint: #3fb95026;
+    --danger: #f85149;
+    --danger-tint: #f851491a;
+    --danger-solid: #da3633;
+    --danger-solid-hover: #b62324;
+    --attention: #d29922;
+    --attention-tint: #d2992226;
+    --done: #ab7df8;
+    --done-tint: #ab7df826;
+    --scrim: #000000b3;
+    --syn-keyword: #ff7b72;
+    --syn-string: #a5d6ff;
+    --syn-number: #79c0ff;
+    --syn-comment: #9d9da3;
+    --syn-func: #d2a8ff;
+    --syn-type: #ffa657;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #0e0e0f;
+  --surface: #171718;
+  --inset: #0b0b0c;
+  --raised: #262628;
+  --line: #2f2f32;
+  --line-strong: #707076;
+  --ink: #ededee;
+  --muted: #9d9da3;
+  --link: #5bc2d9;
+  --accent: #1f7a92;
+  --accent-hover: #1a6a80;
+  --accent-tint: #5bc2d91f;
+  --primary: #ededee;
+  --primary-hover: #cfcfd2;
+  --on-primary: #101011;
+  --bar: #171718d9;
+  --success: #3fb950;
+  --success-tint: #3fb95026;
+  --danger: #f85149;
+  --danger-tint: #f851491a;
+  --danger-solid: #da3633;
+  --danger-solid-hover: #b62324;
+  --attention: #d29922;
+  --attention-tint: #d2992226;
+  --done: #ab7df8;
+  --done-tint: #ab7df826;
+  --scrim: #000000b3;
+  --syn-keyword: #ff7b72;
+  --syn-string: #a5d6ff;
+  --syn-number: #79c0ff;
+  --syn-comment: #9d9da3;
+  --syn-func: #d2a8ff;
+  --syn-type: #ffa657;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-inset: var(--inset);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-link: var(--link);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-tint: var(--accent-tint);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary);
+  --color-bar: var(--bar);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-attention: var(--attention);
+  --color-attention-tint: var(--attention-tint);
+  --color-done: var(--done);
+  --color-done-tint: var(--done-tint);
+  --color-scrim: var(--scrim);
+
+  /*
+   * Fonts from Google Fonts, served from this site (Fontsource packages, bundled by Vite), so the
+   * CSP (default-src 'self') stays as it is and no request leaves the site. IBM Plex Sans for the
+   * interface, IBM Plex Mono for code, ids and figures that must align.
+   */
+  --font-sans: "IBM Plex Sans Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  /* Layers that float over content: a 1 px ring in the line colour plus a soft drop. */
+  --shadow-float: 0 0 0 1px var(--line), 0 8px 24px -6px rgb(0 0 0 / 0.18), 0 2px 6px -2px rgb(0 0 0 / 0.12);
+  --shadow-sheet: 0 0 0 1px var(--line), 0 16px 48px -12px rgb(0 0 0 / 0.28);
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 4rem;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+
+  /* Figures line up in tables, scores and times. */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /*
+   * Targets: 36 px with a fine pointer, 44 px with a coarse one (finger). WCAG 2.2 asks for 24 px at
+   * least (2.5.8); NFR-11 keeps 44 px where a finger is the pointer.
+   */
+  button,
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    min-height: 36px;
+  }
+
+  label:has(> input[type="checkbox"]) {
+    min-height: 36px;
+  }
+
+  a[class~="rounded-md"] {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+  }
+
+  @media (pointer: coarse) {
+    button,
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea,
+    label:has(> input[type="checkbox"]),
+    a[class~="rounded-md"] {
+      min-height: 44px;
+    }
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted);
+  }
+}
+
+/*
+ * The 44 px floor for a finger has to beat the size classes of the controls: min-h-9 is 36 px and min-h-6 is
+ * 24 px. Tailwind's utilities live in a layer and styles outside every layer win over them, whatever the
+ * selector; the same rule inside @layer base lost to every min-h-* class and left 36 px buttons on phones.
+ * max-sm:min-h-6 is the title link of the assignment list on a phone. A disclosure (summary) has no
+ * height class, so it gets its height from padding and keeps its marker.
+ */
+@media (pointer: coarse) {
+  .min-h-6,
+  .min-h-9,
+  .max-sm\:min-h-6 {
+    min-height: 44px;
+  }
+
+  summary {
+    padding-block: 10px;
+  }
+}
+
+/*
+ * A bar that floats over scrolling content (the phone top bar): translucent with a blur where the
+ * browser can, a solid surface otherwise and when the user asks for less transparency.
+ */
+@layer components {
+  .bar-float {
+    background-color: var(--surface);
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) {
+      .bar-float {
+        background-color: var(--bar);
+        backdrop-filter: blur(14px) saturate(1.4);
+      }
+    }
+  }
+}
+
+/*
+ * The frosted panel over the photograph on the sign-in page: a dark translucent surface with a blur where
+ * the browser can, a solid dark one otherwise and when the user asks for less transparency. Its text is
+ * white in both themes, because the photograph is dark in both.
+ */
+@layer components {
+  .glass-dark {
+    background-color: #0a1a1f;
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    @media (prefers-reduced-transparency: no-preference) {
+      .glass-dark {
+        background-color: #0a1a1f8f;
+        backdrop-filter: blur(18px) saturate(1.3);
+      }
+    }
+  }
+}
+
+/*
+ * A wide table that becomes a list of cards below 640 px, with the same markup: each row is a card
+ * and each cell shows its column name (data-label) above its value. The header row stays for assistive
+ * technology only. The table, row and cell roles are set in the markup, because a browser may drop them
+ * once the elements are no longer displayed as a table. Unlayered on purpose: it must win over the
+ * padding and alignment utilities on the cells.
+ */
+@media (max-width: 639px) {
+  .reflow,
+  .reflow tbody,
+  .reflow tfoot,
+  .reflow tr,
+  .reflow td,
+  .reflow th {
+    display: block;
+  }
+
+  .reflow thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .reflow tr {
+    padding: 0.75rem 1rem;
+  }
+
+  .reflow td,
+  .reflow th[scope="row"] {
+    position: static;
+    padding: 0.25rem 0;
+    text-align: left;
+  }
+
+  .reflow td:empty {
+    display: none;
+  }
+
+  .reflow td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

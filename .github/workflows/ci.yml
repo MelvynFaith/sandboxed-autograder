@@ -42,6 +42,8 @@ jobs:
     needs: detect
     if: needs.detect.outputs.sandbox == 'true'
     runs-on: ubuntu-24.04
+    # A hung sandbox test (the supervisor deadlock of #23 was one) must fail the job, not hold it for hours.
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: sandbox
@@ -49,13 +51,43 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev
+      # The Harness runs JavaScript and TypeScript with /usr/local/bin/node and compiles TypeScript with the
+      # packages under /usr/local/lib/node_modules, because sandbox-exec binds only /usr into the sandbox
+      # (infra/README.md). The suite runs the Node and tsc tests against that layout, with the versions
+      # production pins; SBX_REQUIRE_NODE=1 below turns a missing tool into a failure instead of a skip.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Node.js and TypeScript where the sandbox sees them
+        run: |
+          sudo install -m 0755 "$(command -v node)" /usr/local/bin/node
+          sudo "$(command -v npm)" install -g --prefix /usr/local --ignore-scripts typescript@5.9.3 @types/node@24.19.4
+          /usr/local/bin/node -v
+          ls /usr/local/lib/node_modules/typescript/package.json /usr/local/lib/node_modules/@types/node/package.json
       # The Makefile owns the compiler flags; it must build with -Wall -Wextra -Werror (NFR-07).
       - name: Build
         run: make
-      # Tests that create namespaces need unprivileged user namespaces. GitHub-hosted
-      # Ubuntu 24.04 runners restrict them through AppArmor (SRS risk R9). Relax it with
-      # `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` before running
-      # them here, or run them on a self-hosted runner.
+      # The adversarial suite (SRS 11.3, NFR-07) runs on the three builds that matter: the normal
+      # one, the ptrace fallback for kernels without seccomp user notification (SRS risk R12), and
+      # AddressSanitizer + UBSan. It builds on the real thing, not a mock: user namespaces, cgroup
+      # v2 and seccomp of the runner's own kernel.
+      - name: Build the ptrace-fallback and sanitizer variants
+        run: |
+          make CFLAGS=-DSBX_FORCE_TRACE BUILD_DIR=build/trace BIN=sandbox-exec-trace
+          make SANITIZE=1 BUILD_DIR=build/asan BIN=sandbox-exec-asan
+      # GitHub-hosted Ubuntu 24.04 runners restrict unprivileged user namespaces through AppArmor
+      # (SRS risk R9). The runner is a throwaway VM, so switch the restriction off for the job.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # A transient system service with Delegate=yes gives the unprivileged user a cgroup subtree to
+      # write limits in, which is how the production unit works (infra/README.md). stdin is closed
+      # because some tests let sandbox-exec read the caller's.
+      - name: Adversarial suite
+        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes -E SBX_REQUIRE_NODE=1 "$PWD/tests/run.sh" "$PWD/sandbox-exec" < /dev/null
+      - name: Adversarial suite, ptrace fallback
+        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes -E SBX_REQUIRE_NODE=1 "$PWD/tests/run.sh" "$PWD/sandbox-exec-trace" < /dev/null
+      - name: Adversarial suite, AddressSanitizer and UBSan
+        run: sudo systemd-run --wait --pipe --collect -p User="$USER" -p Delegate=yes -E SBX_REQUIRE_NODE=1 "$PWD/tests/run.sh" "$PWD/sandbox-exec-asan" < /dev/null
 
   scheduler:
     name: scheduler (Go)
@@ -65,6 +97,22 @@ jobs:
     defaults:
       run:
         working-directory: scheduler
+    # PostgreSQL 16 is what Ubuntu 24.04, the deployment target, packages. The password belongs to
+    # a container that lives for this job only.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      AUTOGRADER_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -82,7 +130,18 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Test
-        run: go test -race -coverprofile=coverage.out ./...
+        # -coverpkg counts a package's statements when another package's tests run them: auth,
+        # courses and submissions are tested through the API, so without it they show as 0%.
+        run: go test -race -coverprofile=coverage.out -coverpkg=./... ./...
+      - name: Coverage gate
+        # NFR-07: at least 70% statement coverage on the scheduler.
+        run: |
+          total="$(go tool cover -func=coverage.out | awk '/^total:/ { gsub("%", "", $3); print $3 }')"
+          echo "Statement coverage: ${total}%"
+          if ! awk -v t="$total" 'BEGIN { exit !(t + 0 >= 70) }'; then
+            echo "::error::Statement coverage ${total}% is below the 70% of NFR-07"
+            exit 1
+          fi
       - name: Build
         run: go build ./...
 
@@ -102,11 +161,12 @@ jobs:
           cache: pip
           cache-dependency-path: grader/pyproject.toml
       - name: Install
-        run: python -m pip install -e . ruff pytest
+        run: python -m pip install -e . ruff pytest pytest-cov
       - name: Lint
         run: ruff check .
       - name: Test
-        run: pytest
+        # NFR-07: the gate sits below the measured 98% so that an ordinary change does not trip it.
+        run: pytest --cov=harness --cov-branch --cov-report=term-missing --cov-fail-under=90
 
   frontend:
     name: frontend (React)
@@ -128,6 +188,7 @@ jobs:
       - name: Lint
         run: npm run lint --if-present
       - name: Test
-        run: npm test --if-present
+        # The thresholds are in vite.config.js (NFR-07).
+        run: npm test --if-present -- --coverage
       - name: Build
         run: npm run build
