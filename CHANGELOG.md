@@ -368,6 +368,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dashboard (`frontend/`): the test-case form now defaults the match mode to `WHITESPACE_INSENSITIVE`, so a
   lecturer who types the expected output without a trailing newline no longer fails every correct
   submission (#129). `EXACT` is still offered and is sent as chosen; the UAT scenario now says to pick it.
+- Docs: the root README describes the project as it is: past acceptance testing and not just planned,
+  several questions per assignment, Python, JavaScript, and TypeScript, code rules for Python-only questions,
+  and links to each component's README instead of saying that build instructions will come.
 - Dashboard (`frontend/`): students work per assignment, like a problem on Codeforces. **Daftar Assignment**
   shows each Course as a table of assignments with both deadlines and the latest submission, without upload
   forms. Each assignment has a page with three views: the problem (limits, a Markdown statement, every
