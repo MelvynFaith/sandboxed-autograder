@@ -3,7 +3,7 @@
 A C binary that runs **one command** in an isolated, resource-limited environment and reports how it
 ended. The grading harness calls it once per test case. It knows nothing about test cases or scores.
 
-**Owner:** Efraim Melvyn Rafelino Lahai · **Backup:** Evan William
+**Owner:** Efraim Melvyn Rafelino Lahai
 **Status:** implemented and tested on Linux 6.x (WSL2). Open items are under [Known gaps](#known-gaps).
 
 The binding interface (command line, report fields, exit status, mapping to `Result.status`) is

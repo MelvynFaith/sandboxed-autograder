@@ -3,7 +3,7 @@
 A Go service that exposes the REST and WebSocket API, queues grading jobs, runs the worker pool, and
 persists results. It is **the only component that writes to PostgreSQL.**
 
-**Owner:** Evan William
+**Owners:** Efraim Melvyn Rafelino Lahai, Benedictus Erlangga
 **Status:** authentication/session, course/enrollment, assignment, question, resource-limit, and
 test-case endpoints are implemented, as are submission upload/history/report endpoints, the in-process
 `JobQueue`, Harness runner, grading store, worker pool, `/healthz`, and WebSocket progress stream.

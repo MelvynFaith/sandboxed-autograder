@@ -311,6 +311,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   which is what the API accepts. The rules help text is shorter, and "Nama yang dilarang" is now "Library
   atau fungsi yang dilarang".
 
+- Docs: the temporary course copies in `docs/submission/` (SRS v1.7 and the midterm progress report as PDF) are
+  removed from the tree, as their README said they would be; the root README no longer lists Evan William
+  (who left in Week 9) in the team table or as owner or backup in the sandbox and scheduler READMEs, and it
+  says that the roadmap is the original plan.
+
 ### Fixed
 
 - Scheduler: a whole assignment can be exported to and imported from one YAML file (schema_version 3), as the

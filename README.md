@@ -214,6 +214,9 @@ and open a pull request that another team member reviews.
 
 ## Roadmap
 
+The table is the original plan of week 1, kept for reference. What was done and when is in
+[`docs/progress/`](docs/progress/), [`docs/sprint/`](docs/sprint/), and the [CHANGELOG](CHANGELOG.md).
+
 | Weeks | Dates (2026) | Phase | Milestone |
 |---|---|---|---|
 | 1–2 | 18 Aug – 31 Aug | Initiation and requirements | SRS approved, backlog of user stories |
@@ -229,7 +232,6 @@ and open a pull request that another team member reviews.
 | Member | Role |
 |---|---|
 | Efraim Melvyn Rafelino Lahai | Sandbox & Security Engineer (C) · Risk Manager |
-| Evan William | Backend & Scheduler Engineer (Go) · Sandbox backup |
 | Robertus Geraldyn Alexandro Gabeler | Grading Harness & Test Engineer (Python) · QA Coordinator |
 | Benedictus Erlangga | Project Manager · Frontend Engineer (React) |
 
