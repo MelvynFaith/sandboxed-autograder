@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+
+- The user manual (`docs/user-manual/README.md`, in Indonesian) is rewritten for the interface of version 1.0.0:
+  student, lecturer and administrator flows, with current screenshots. The notes of the old interface are removed.
+- The weekly notes of weeks 14 to 18 and the project retrospective (`docs/retrospective.md`) are added. They
+  were written on 16 Dec 2026 from the repository record; the retrospective states that the review rule
+  requires no approval count and proposes setting it to one.
+
 ## [1.0.0] - 2026-12-15
 
 First release: the platform as it ran at the user acceptance test with the lecturer, plus the changes made after it.

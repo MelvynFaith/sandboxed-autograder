@@ -4,8 +4,9 @@
 |---|---|---|
 | [`progress/`](progress/) | Weekly progress notes, `minggu-NN.md` | Every week |
 | [`sprint/`](sprint/) | Sprint review and retrospective, `sprint-N.md` | End of each sprint |
+| [`retrospective.md`](retrospective.md) | Project retrospective and handover summary | Once, at the end |
 | [`qa/`](qa/) | Test reports: adversarial and failure injection | When a test round is run |
-| [`user-manual/`](user-manual/) | User-facing workflow notes | When UI flows change |
+| [`user-manual/`](user-manual/README.md) | User manual for students, lecturers and administrators (Indonesian) | When UI flows change |
 | [`uat/`](uat/) | Lecturer workflow guide and UAT scenarios | When the UAT flow changes |
 
 Start new notes by copying the `_template.md` in each folder.
