@@ -22,7 +22,7 @@ First release: the platform as it ran at the user acceptance test with the lectu
 ### Added
 
 - Frontend (lecturer): the grade recap has a "Cara membaca tabel ini" note above the table (the lecturer's
-  review after the UAT of 9 Dec 2026). It says that "Submission terakhir" is the newest submission and not
+  review after the UAT of 12 Dec 2026). It says that "Submission terakhir" is the newest submission and not
   the best one, that a question column and the total use the highest score, and that the number after the
   slash (for example / 100) is the sum of the weights of the test cases, not a fixed limit, so two questions
   of 100 give a total of / 200. A practice or pre-test assignment shows only the part about the newest
@@ -167,7 +167,7 @@ First release: the platform as it ran at the user acceptance test with the lectu
 - Grade recap (`scheduler/`): `GET /assignments/{id}/results` lists every student's score with
   `is_late` and `stale_grade`, and `GET /assignments/{id}/results/export` downloads it as CSV, for
   the lecturer of the Course and administrators (FR-11).
-- Dashboard: the YAML of the questions is now per assignment, as the lecturer asked after the UAT of 9 Dec
+- Dashboard: the YAML of the questions is now per assignment, as the lecturer asked after the UAT of 12 Dec
   2026. The Soal tab has "Ekspor YAML" and "Impor soal" next to "Tambah soal". The import dialog explains
   the rules (a title that exists is updated, a new title is created, questions the file does not mention are
   kept, one bad entry changes nothing), downloads or shows the example file that the server serves, and lists
@@ -315,7 +315,7 @@ First release: the platform as it ran at the user acceptance test with the lectu
   opened it). Escape and the close button ask before throwing away what was typed; Batal closes at once;
   a click beside the drawer does not close it, so a stray click cannot lose the form. A refusal while
   saving is shown inside the drawer.
-- Frontend (lecturer): the question form follows the lecturer's review after the UAT of 9 Dec 2026. Every
+- Frontend (lecturer): the question form follows the lecturer's review after the UAT of 12 Dec 2026. Every
   language checkbox can be unchecked, including the last one; saving a question or creating an assignment
   with none checked is refused with "Pilih minimal satu bahasa untuk soal ini." instead of the box being
   locked. The code rules section is shown only while Python is the only language, with a one-line reason
@@ -331,7 +331,7 @@ First release: the platform as it ran at the user acceptance test with the lectu
 ### Fixed
 
 - Scheduler: a whole assignment can be exported to and imported from one YAML file (schema_version 3), as the
-  lecturer asked after the UAT of 9 Dec 2026. `GET /assignments/{id}/questions/export` writes every question
+  lecturer asked after the UAT of 12 Dec 2026. `GET /assignments/{id}/questions/export` writes every question
   that is not deleted, in order, with its description, languages, code rules, resource limit and test cases
   (hidden ones included, so only the Course owner and an admin may call it). `POST
   /assignments/{id}/questions/import` reads such a file, up to 50 questions, in one transaction: a question
@@ -470,7 +470,7 @@ First release: the platform as it ran at the user acceptance test with the lectu
   changed only documents. The failure did not reproduce locally (6 runs alone, 6 in parallel, with and without
   the change), so the cause is read from the CI log and not proven by a test that fails before.
 - Frontend (student): the workspace no longer shows a "Deskripsi assignment" section above the questions
-  (the lecturer's review after the UAT of 9 Dec 2026). An assignment with several questions repeated the
+  (the lecturer's review after the UAT of 12 Dec 2026). An assignment with several questions repeated the
   text of its first question there, because a new assignment's first question starts from the same
   description. Each question still shows its own statement, limits, rules and examples, and the lecturer's
   preview, which is the same view, follows. The description stays a field of the assignment's settings.

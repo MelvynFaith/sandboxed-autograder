@@ -29,7 +29,7 @@
 - **Owner: Melvyn Faith. Deployment.** The upgrade from schema 8 to 12 was rehearsed on a copy of the
   database and written down ([#220](https://github.com/MelvynFaith/sandboxed-autograder/pull/220)); the smoke test and the load-test seed work with questions ([#219](https://github.com/MelvynFaith/sandboxed-autograder/pull/219)).
   The campus server was redeployed on 9 Dec with the develop head of that day, with a dump first.
-- **UAT with the lecturer** (dated 9 Dec in the CHANGELOG). Seven revisions were asked for; all seven were
+- **UAT with the lecturer** (12 Dec, with one of the lecturers of the Informatics programme). Seven revisions were asked for; all seven were
   built on 14 Dec ([#223](https://github.com/MelvynFaith/sandboxed-autograder/pull/223) to [#227](https://github.com/MelvynFaith/sandboxed-autograder/pull/227)): a question can have no language checked, code rules are shown for
   Python only, the label says "library atau fungsi", the student workspace no longer shows the assignment
   description above the questions, the recap explains its columns, the questions of a whole assignment

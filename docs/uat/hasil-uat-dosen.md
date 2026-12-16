@@ -4,8 +4,8 @@ Dokumen ini mencatat tujuh revisi yang diminta dosen setelah UAT (SRS 11.5, BAB 
 beserta daftar defect dan penyelesaiannya"). Ia melengkapi [skenario UAT](skenario-uat.md) dan
 [alur dosen](alur-dosen.md); hasil langkah per langkah dari skenario itu belum ada di sini.
 
-Tanggal UAT, peserta, dan server yang dipakai: **diisi tim sebelum dikumpulkan**; saya tidak mengisinya
-karena tidak tercatat di repositori.
+UAT dilaksanakan pada **12 Desember 2026** bersama satu dosen Program Studi Informatika. Hasil
+langkah per langkah dari skenario UAT tidak dicatat; yang tercatat adalah tujuh revisi di bawah.
 
 ## Revisi dan penyelesaian
 

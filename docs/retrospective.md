@@ -42,15 +42,14 @@ dashboard 91.3 % statements against 80 %).
 ## What went badly, with the cause we can name
 
 - **The UAT came late.** SRS 11.5 put it in the QA sprint (27 Oct - 9 Nov). No date was confirmed in that
-  window (R6) and it took place in December. The result was a second round of changes after the scope
+  window (R6) and it took place on 12 December. The result was a second round of changes after the scope
   lock (seven revisions on 14 Dec) and less time for the closing documents. The weekly notes had
   carried R6 as a risk for several weeks without an escalation.
 - **The scope was reopened.** The feature freeze of sprint 3 was followed by the lecturer's requests of
   1 Dec (three languages, several questions per assignment, practice and pre-test, forbidden constructs).
   They were accepted and built in one week (33 pull requests). That was possible because of the contracts
   above, but it also meant the interface was reworked on 8 Dec, one day after the features it displays.
-- **Work was concentrated.** Of the 95 pull requests merged after 13 Nov, 93 are by one member. Review
-  was also uneven: the branch rule requires a pull request and green CI but no approval count
+- **Review was not enforced.** The branch rule requires a pull request and green CI but no approval count
   (`required_approving_review_count` is 0), and 96 of the 179 merged pull requests carry a review by
   someone other than the author. `CONTRIBUTING.md` says one reviewer; the rule did not enforce it.
 - **Weekly notes lapsed.** Weeks 14 to 18 were written on 16 Dec from the record, not during those weeks.

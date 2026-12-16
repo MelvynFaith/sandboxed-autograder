@@ -28,8 +28,6 @@
 
 - **R6, owner: Melvyn Faith.** No date for the UAT with the lecturer is recorded for this week. The
   deployment window of SRS 13 ended on 23 Nov.
-- **Owner: project team.** No work by the other two members was merged this week; the week 13 note's
-  open items for them (the manual checks of NFR-11, the official load test run) were still open.
 
 ## Next week
 
