@@ -281,15 +281,46 @@ dialog berkas OS, penelusuran seluruh kontrol, pembaca layar) belum ditutup, dan
 sejak diperiksa. Dua bagian di bawah ini (axe-core dan uji browser pada server sungguhan) ditambahkan sesudah
 pengukuran di atas.
 
-## Perubahan formulir dan dialog — 15 Des 2026 (belum diukur)
+## Perubahan formulir dan dialog — 15 Des 2026, diukur 17 Des 2026
 
-Setelah UAT dosen, empat perubahan menyentuh antarmuka yang sudah diaudit. Tes otomatis dan lint lulus; **tidak
-ada pengukuran NFR-11 (viewport 360/768 px, axe-core, keyboard, target sentuh) yang dijalankan ulang untuk
-perubahan ini**, jadi hasil audit 8 Des tidak berlaku otomatis untuk bagian-bagian berikut.
+Setelah UAT dosen, empat perubahan (#223, #224, #225, #227) menyentuh antarmuka yang sudah diaudit. Pengukuran
+dijalankan pada 17 Des 2026 pada versi 1.0.0.
 
-| Perubahan | PR | Yang perlu diperiksa |
-|---|---|---|
-| Kotak bahasa pada form soal boleh dikosongkan; bagian "Aturan kode" tampil hanya bila Python satu-satunya bahasa; kalimat penjelas bila Python dipilih bersama bahasa lain | #223 | Fokus dan pembacaan layar saat bagian muncul dan hilang; kalimat penjelas terhubung ke kotak bahasa (`id="code-rules-language"`) |
-| Deskripsi assignment dihapus dari ruang kerja mahasiswa | #224 | Urutan judul (satu `h1`), tidak ada heading yang hilang |
-| Panduan "Cara membaca tabel ini" pada rekap nilai (`<details>`) | #225 | Dapat dibuka dengan keyboard, nama ringkasan, tidak melebarkan dokumen pada 360 px |
-| Dialog "Impor soal" pada tab Soal (perangkap fokus, `<details>` contoh, `<pre tabindex=0>`, input berkas, tombol Salin) | #227 | Urutan Tab, Esc menutup bila tidak sedang mengimpor, fokus kembali ke "Impor soal", target 44 px pada pointer kasar, `<pre>` dapat digulir dengan keyboard, pesan galat `role=alert`, tampilan 360 px |
+- Lingkungan: stack lokal dengan backend sungguhan (Nginx dengan CSP repositori di depan backend Go,
+  PostgreSQL, Harness, sandbox), data contoh, dan sesi yang sudah ada sehingga tidak ada kata sandi yang
+  diketik; bukan server kampus. Chromium headless yang digerakkan lewat Chrome DevTools Protocol. Lebar 1280,
+  768 (emulasi ponsel/tablet, pointer kasar), dan 360 px (pointer kasar), tema terang dan gelap. axe-core 4.14.1
+  (diunduh ke folder sementara di luar repositori), tag `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`.
+  Skrip pengukur tidak disimpan di repositori.
+- Cakupan: 10 keadaan halaman x 3 lebar x 2 tema = **60 pemindaian axe-core**. Keadaan: tab Soal, form soal
+  (Python saja, Python dengan JavaScript, JavaScript saja, tanpa bahasa), dialog "Impor soal" (tertutup dan
+  dengan contoh terbuka), rekap nilai dengan panduan terbuka, ruang kerja mahasiswa, dan pratinjau mahasiswa.
+  Ini pertama kalinya lebar 768 px dipindai dengan axe-core.
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Pelanggaran axe-core | **0 dari 60** |
+| Overflow horizontal dokumen | 0 dari 30 (10 keadaan x 3 lebar) |
+| Halaman tanpa tepat satu `h1` | 0 dari 30 (ruang kerja mahasiswa tetap satu `h1`, tanpa judul "Deskripsi assignment") |
+| Kontrol tanpa nama atau label | 0 dari 30 |
+| Target lebih kecil dari 24 x 24 px (WCAG 2.2, SC 2.5.8) | 1 temuan: pemisah lebar soal dan editor pada ruang kerja mahasiswa 1280 px berukuran 20 px lebar (tinggi 776 px). Pemisah ini berasal dari PR #199, bukan dari perubahan 14-15 Des; dapat digeser dengan keyboard. Belum diperbaiki. Kotak centang bahasa 13 px berada di dalam label berukuran >= 36 px yang ikut menjadi target (seperti pada audit 8 Des) |
+| Target 44 x 44 px pada pointer kasar (360 dan 768 px, `pointer: coarse` aktif) | Semua kontrol pada form soal, dialog impor, panduan rekap, dan ruang kerja >= 44 x 44 px, kecuali tautan "Lewati ke isi halaman" yang tersembunyi sampai mendapat fokus (terukur 24 x 44 px saat tersembunyi; ukuran saat tampil tidak diukur) |
+
+Keyboard (1280 px, terang; tombol dikirim lewat CDP, bukan papan ketik fisik):
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Tab menjangkau "Impor soal"; Enter membuka dialog; fokus awal di dalam dialog | Lulus |
+| Tab menjangkau "Lihat isi contoh"; Enter membukanya dan isi contoh dimuat | Lulus |
+| `<pre>` contoh dapat difokus (`tabindex=0`) dan berisi 2.358 karakter | Lulus |
+| Tombol "Unduh contoh berkas", "Salin contoh berkas", dan input berkas ada di dalam dialog | Lulus |
+| 16 kali Tab dengan dialog terbuka: fokus tidak keluar dari dialog (6 elemen berbeda) | Lulus |
+| Esc menutup dialog dan fokus kembali ke "Impor soal" | Lulus |
+| "Cara membaca tabel ini": Tab menjangkau, Enter membuka, Spasi menutup | Lulus |
+| Form soal dengan Python dan JavaScript: kalimat "Aturan kode hanya tersedia jika Python satu-satunya bahasa." tampil, bagian "Aturan kode" hilang | Lulus |
+| Kalimat itu terhubung ke kotak bahasa lewat `aria-describedby` | **Tidak**: kalimat berada di dalam `fieldset` bahasa (terbaca sebagai bagian grup) tetapi tidak ada `aria-describedby` yang merujuk `id="code-rules-language"`. Bukan pelanggaran axe-core; perbaikan kecil yang belum dibuat |
+| Pesan galat `role=alert` saat impor tanpa berkas dan tampilan impor yang gagal | Tidak diuji pada pengukuran ini (ada di tes otomatis) |
+
+Yang tetap tidak diukur: pembaca layar, Safari dan Firefox, perangkat sentuh fisik, dialog berkas OS native,
+dan server kampus. Status NFR-11 secara keseluruhan tetap **belum lulus penuh** karena item-item itu, tetapi
+tidak ada lagi perubahan yang belum diukur sejak audit 8 Des.

@@ -9,6 +9,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- NFR-11 report: the form and dialog changes of 14-15 Dec 2026 (#223 to #227) are measured on version 1.0.0 on a
+  local stack with the real backend: 0 axe-core violations in 60 scans (10 states, 360, 768 and 1280 px, light
+  and dark), no horizontal overflow, controls at 44 px on a coarse pointer, and the keyboard path of the import
+  dialog and the recap guide. Two small findings are recorded and not fixed: the resize separator of the student
+  workspace is 20 px wide, and the "Aturan kode" explanation is not linked to the language boxes with
+  `aria-describedby`.
+- UAT report: each of the seven revisions is re-checked in a browser on version 1.0.0 (local stack, not the
+  campus server).
+
+### Documentation
+
 - The user manual (`docs/user-manual/README.md`, in Indonesian) is rewritten for the interface of version 1.0.0:
   student, lecturer and administrator flows, with current screenshots. The notes of the old interface are removed.
 - The weekly notes of weeks 14 to 18 and the project retrospective (`docs/retrospective.md`) are added. They

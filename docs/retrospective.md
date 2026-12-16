@@ -53,9 +53,9 @@ dashboard 91.3 % statements against 80 %).
   (`required_approving_review_count` is 0), and 96 of the 179 merged pull requests carry a review by
   someone other than the author. `CONTRIBUTING.md` says one reviewer; the rule did not enforce it.
 - **Weekly notes lapsed.** Weeks 14 to 18 were written on 16 Dec from the record, not during those weeks.
-- **Some checks were not repeated.** The browser pass of the UAT revisions on the campus server, the
-  NFR-11 keyboard and small-screen checks after 14 Dec, and the load test on the campus server were
-  skipped or replaced (see below). Each is written down in the report it belongs to.
+- **Some checks were not repeated on the campus server.** The browser pass of the UAT revisions and the
+  load test were not run there; the revisions and the NFR-11 checks for them were measured on a local stack
+  on 17 Dec instead, and the load test ran locally. Each is written down in the report it belongs to.
 - **One unexplained failure.** A JavaScript submission timed out once on the campus server on its first
   run; 280 local runs never did. It has not been reproduced.
 
