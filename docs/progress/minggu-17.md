@@ -46,8 +46,8 @@
 
 ## Blockers and risks
 
-- **Owner: Melvyn Faith.** The revisions of 14 Dec changed forms and a dialog; their keyboard and 360 and
-  768 px checks (NFR-11) were not re-measured, and the NFR-11 report says so.
+- **Owner: Melvyn Faith.** The revisions of 14 Dec changed forms and a dialog; their NFR-11 checks were not
+  re-measured that week. They were measured on 17 Dec (see the week 18 note).
 - **R6 closed in practice:** the UAT took place, late. Its three numbers of SRS 11.5 are not recorded as
   numbers; the seven revisions are the record.
 

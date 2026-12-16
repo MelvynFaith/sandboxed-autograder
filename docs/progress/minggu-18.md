@@ -48,8 +48,12 @@
 
 - **Owner: Melvyn Faith.** A kernel update is installed on the campus server but not running; it needs a
   reboot, after which the services come back by themselves (tested on 12 Nov).
-- **NFR-11.** The checks that were not repeated after the 14 Dec changes (keyboard, 360 and 768 px, axe on
-  the import dialog) are listed in `docs/nfr/nfr-11-report.md`.
+- **NFR-11, measured on 17 Dec.** The changes of 14-15 Dec were measured on version 1.0.0 on a local stack:
+  0 axe-core violations in 60 scans (360, 768, 1280 px, light and dark), no overflow, 44 px targets on a
+  coarse pointer, and the keyboard path of the import dialog. Two small findings are open: the resize
+  separator of the student workspace is 20 px wide, and one explanation is not tied to its checkboxes with
+  `aria-describedby`. The seven UAT revisions were also re-checked in a browser on the same stack
+  (`docs/uat/hasil-uat-dosen.md`).
 
 ## Next week
 
