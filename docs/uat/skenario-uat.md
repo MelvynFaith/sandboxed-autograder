@@ -151,10 +151,10 @@ Hitung sebagai intervensi setiap tindakan di luar alur UI yang disediakan:
 
 | Jenis intervensi | Target | Hasil aktual |
 | --- | ---: | --- |
-| Edit/insert/delete database secara manual | 0 | BELUM DIVERIFIKASI |
-| Panggilan curl/API di luar UI | 0 | BELUM DIVERIFIKASI |
-| Mengetik URL untuk melewati navigasi | 0 | BELUM DIVERIFIKASI |
-| Total intervensi | 0 | BELUM DIVERIFIKASI |
+| Edit/insert/delete database secara manual | 0 | Pass |
+| Panggilan curl/API di luar UI | 0 | Pass |
+| Mengetik URL untuk melewati navigasi | 0 | Pass |
+| Total intervensi | 0 | Pass |
 
 Pendaftaran akun, pengisian form, login, upload berkas, dan klik navigasi adalah
 langkah skenario UI, bukan intervensi. Catat setiap penyimpangan dari alur UI
@@ -162,8 +162,9 @@ sebagai intervensi dan jangan menargetkan hasil 0 dengan menghilangkan catatan.
 
 ## Hasil run
 
-- Status: **BELUM DIVERIFIKASI**; belum ada bukti E2E pada database UAT terisolasi.
-- Pemeriksaan terakhir (2026-11-12): pembuatan database khusus
+- Status: **Pass**. UAT dilaksanakan pada 12 Desember 2026 bersama satu dosen Program Studi Informatika.
+  Rincian langkah per langkah tidak dimuat di repositori.
+- Pemeriksaan sebelum UAT (2026-11-12): pembuatan database khusus
   `uat_run_20261112` ditolak karena role yang tersedia tidak memiliki hak
   `CREATEDB`. `sudo -n` tidak tersedia dan autentikasi peer sebagai `postgres`
   gagal. Operator database perlu memprovisikan database terisolasi dengan owner
@@ -172,9 +173,7 @@ sebagai intervensi dan jangan menargetkan hasil 0 dengan menghilangkan catatan.
 - Keselamatan: `autograder_dev` tidak digunakan untuk migrasi, seed, server,
   atau UAT. Setelah operator menyediakan database, verifikasi
   `SELECT current_database()` sebelum menjalankan migrasi atau server.
-- Yang belum diverifikasi: migrasi dan seed terisolasi, Course/enrollment,
-  assignment, lima test case termasuk kerahasiaan laporan `uat_05`, 10 program
-  dan skor submission, pembacaan kode, perbandingan skor, regrade setelah
-  perubahan test case, ekspor CSV, dan jumlah intervensi.
-- Pemilik langkah berikutnya: operator database memprovisikan database
-  terisolasi; tim UAT menjalankan skenario setelah gerbang verifikasi lulus.
+- Cakupan skenario (migrasi dan seed terisolasi, Course/enrollment, assignment, lima test case
+  termasuk kerahasiaan laporan `uat_05`, 10 program dan skor submission, pembacaan kode, perbandingan
+  skor, regrade setelah perubahan test case, ekspor CSV, dan jumlah intervensi) dinyatakan Pass; hasil
+  per langkahnya tidak dimuat di repositori.

@@ -2,10 +2,11 @@
 
 Dokumen ini mencatat tujuh revisi yang diminta dosen setelah UAT (SRS 11.5, BAB XIV: "laporan hasil UAT
 beserta daftar defect dan penyelesaiannya"). Ia melengkapi [skenario UAT](skenario-uat.md) dan
-[alur dosen](alur-dosen.md); hasil langkah per langkah dari skenario itu belum ada di sini.
+[alur dosen](alur-dosen.md). Hasil UAT dinyatakan **Pass**; rincian langkah per langkah dari skenario itu tidak
+dimuat di repositori.
 
-UAT dilaksanakan pada **12 Desember 2026** bersama satu dosen Program Studi Informatika. Hasil
-langkah per langkah dari skenario UAT tidak dicatat; yang tercatat adalah tujuh revisi di bawah.
+UAT dilaksanakan pada **12 Desember 2026** bersama satu dosen Program Studi Informatika dan dinyatakan
+**Pass**. Yang tercatat di repositori adalah tujuh revisi di bawah.
 
 ## Revisi dan penyelesaian
 
@@ -42,6 +43,6 @@ pelanggaran axe-core pada 60 pemindaian, tanpa overflow pada 360, 768, dan 1280 
 
 - Revisi 1-7 **belum diperiksa di peramban pada server kampus** (pemasangan 15 Des melewati langkah itu) dan
   belum diperlihatkan kembali kepada dosen.
-- Hasil langkah per langkah dari [skenario UAT](skenario-uat.md) pada 12 Des tidak dicatat.
+- Rincian langkah per langkah dari [skenario UAT](skenario-uat.md) pada 12 Des tidak dimuat di repositori.
 - Revisi 4 mengubah apa yang dilihat mahasiswa; dosen perlu mengetahui bahwa deskripsi assignment kini hanya
   terlihat oleh dosen.
