@@ -231,7 +231,7 @@ The table is the original plan of week 1, kept for reference. What was done and 
 
 | Member | Role |
 |---|---|
-| Efraim Melvyn Rafelino Lahai | Sandbox & Security Engineer (C) · Risk Manager |
+| Efraim Melvyn Rafelino Lahai | Project Manager · Sandbox & Security Engineer (C) · Risk Manager |
 | Robertus Geraldyn Alexandro Gabeler | Grading Harness & Test Engineer (Python) · QA Coordinator |
 | Benedictus Erlangga | Project Manager · Frontend Engineer (React) |
 

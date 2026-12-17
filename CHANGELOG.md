@@ -25,6 +25,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The weekly notes of weeks 14 to 18 and the project retrospective (`docs/retrospective.md`) are added. They
   were written on 16 Dec 2026 from the repository record; the retrospective states that the review rule
   requires no approval count and proposes setting it to one.
+- The README team table lists the Project Manager role for Efraim Melvyn Rafelino Lahai.
 
 ## [1.0.0] - 2026-12-15
 
