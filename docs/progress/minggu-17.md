@@ -48,8 +48,8 @@
 
 - **Owner: Melvyn Faith.** The revisions of 14 Dec changed forms and a dialog; their NFR-11 checks were not
   re-measured that week. They were measured on 17 Dec (see the week 18 note).
-- **R6 closed in practice:** the UAT took place, late. Its three numbers of SRS 11.5 are not recorded as
-  numbers; the seven revisions are the record.
+- **R6 closed in practice:** the UAT took place on 12 Dec and was passed. Its three numbers of SRS 11.5 are
+  not recorded in the repository as numbers; the seven revisions are the record there.
 
 ## Next week
 
