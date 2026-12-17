@@ -18,8 +18,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - UAT report: each of the seven revisions is re-checked in a browser on version 1.0.0 (local stack, not the
   campus server).
 
-### Documentation
-
 - The user manual (`docs/user-manual/README.md`, in Indonesian) is rewritten for the interface of version 1.0.0:
   student, lecturer and administrator flows, with current screenshots. The notes of the old interface are removed.
 - The weekly notes of weeks 14 to 18 and the project retrospective (`docs/retrospective.md`) are added. They
