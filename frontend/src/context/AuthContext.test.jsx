@@ -93,4 +93,49 @@ describe('AuthProvider session recovery', () => {
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('refresh_token')).toBeNull()
   })
+
+  it('signs out here when another tab signs out', async () => {
+    render(
+      <AuthProvider>
+        <AuthHarness />
+      </AuthProvider>,
+    )
+    expect(screen.getByText('signed-in:42')).toBeInTheDocument()
+
+    localStorage.clear()
+    fireEvent(window, new StorageEvent('storage', { key: 'user' }))
+
+    expect(await screen.findByText('signed-out')).toBeInTheDocument()
+  })
+
+  it('follows another tab that signed in as someone else', async () => {
+    render(
+      <AuthProvider>
+        <AuthHarness />
+      </AuthProvider>,
+    )
+
+    localStorage.setItem('user', JSON.stringify({
+      id: 43, nama: 'Other User', email: 'other@example.test', role: 'dosen',
+    }))
+    fireEvent(window, new StorageEvent('storage', { key: 'user' }))
+
+    expect(await screen.findByText('signed-in:43')).toBeInTheDocument()
+  })
+
+  it('signs out with the current refresh token after the session was renewed', async () => {
+    logout.mockResolvedValue()
+    render(
+      <AuthProvider>
+        <AuthHarness />
+      </AuthProvider>,
+    )
+
+    // What client.js does on every renewal.
+    localStorage.setItem('refresh_token', 'rotated-refresh-token')
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+
+    expect(await screen.findByText('signed-out')).toBeInTheDocument()
+    expect(logout).toHaveBeenCalledWith('rotated-refresh-token')
+  })
 })
