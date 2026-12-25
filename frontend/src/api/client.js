@@ -81,10 +81,32 @@ function requestHeaders(options, token) {
   return headers
 }
 
-async function refreshAccessToken() {
+// The answers of /auth/refresh that say the session itself is over. Anything else (a 5xx while the
+// backend restarts, a 429) says nothing about the refresh token, so the session is kept.
+const SESSION_OVER = new Set([400, 401, 403])
+
+function storedUserId() {
+  try {
+    return JSON.parse(localStorage.getItem('user') ?? 'null')?.id
+  } catch {
+    return undefined
+  }
+}
+
+// Renews the session of the request that was sent with `usedToken` and got a 401. Returns the access
+// token to try again with, or the response to give the caller when there is none.
+//
+// A refresh token works once and all tabs share it through localStorage. So a token that has changed
+// since the request was sent means that another request or another tab has already renewed the
+// session: that token is used, and nothing is rotated or cleared.
+async function renewSession(usedToken) {
+  const current = localStorage.getItem('token')
+  if (current && current !== usedToken) {
+    return { token: current }
+  }
   const refreshToken = localStorage.getItem('refresh_token')
   if (!refreshToken) {
-    return null
+    return {}
   }
 
   const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -93,8 +115,14 @@ async function refreshAccessToken() {
     body: JSON.stringify({ refresh_token: refreshToken }),
   })
   if (!response.ok) {
+    if (!SESSION_OVER.has(response.status)) {
+      return { response }
+    }
+    if (localStorage.getItem('refresh_token') !== refreshToken) {
+      return { token: localStorage.getItem('token') }
+    }
     invalidateStoredSession()
-    return null
+    return {}
   }
 
   const payload = await response.json()
@@ -108,16 +136,31 @@ async function refreshAccessToken() {
     throw new Error('Respons refresh token tidak sesuai format yang diharapkan.')
   }
 
+  // The person signed out, or someone else signed in, while the answer was on its way. Storing the
+  // new tokens now would bring the old session back.
+  if (localStorage.getItem('refresh_token') !== refreshToken) {
+    return { token: localStorage.getItem('token') }
+  }
   localStorage.setItem('token', payload.access_token)
   if (payload.refresh_token !== undefined) {
     localStorage.setItem('refresh_token', payload.refresh_token)
   }
-  return payload.access_token
+  return { token: payload.access_token }
+}
+
+// Tabs take turns through the Web Locks API. Browsers offer it on HTTPS and localhost only; without
+// it renewSession still recovers when another tab was first.
+function renewSessionInTurn(usedToken) {
+  const locks = globalThis.navigator?.locks
+  return locks
+    ? locks.request('session-refresh', () => renewSession(usedToken))
+    : renewSession(usedToken)
 }
 
 export async function apiRequest(path, options = {}, canRefresh = true) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   const token = localStorage.getItem('token')
+  const userId = storedUserId()
   const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     ...options,
     headers: requestHeaders(options, token),
@@ -126,16 +169,17 @@ export async function apiRequest(path, options = {}, canRefresh = true) {
     return response
   }
 
-  refreshRequest ??= refreshAccessToken().finally(() => {
+  refreshRequest ??= renewSessionInTurn(token).finally(() => {
     refreshRequest = undefined
   })
-  const refreshedToken = await refreshRequest
-  if (!refreshedToken) {
-    return response
+  const renewed = await refreshRequest
+  // Never repeat the request as a different person who signed in from another tab.
+  if (!renewed.token || storedUserId() !== userId) {
+    return renewed.response ?? response
   }
 
   return fetch(`${API_BASE_URL}${normalizedPath}`, {
     ...options,
-    headers: requestHeaders(options, refreshedToken),
+    headers: requestHeaders(options, renewed.token),
   })
 }

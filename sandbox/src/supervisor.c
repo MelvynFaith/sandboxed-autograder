@@ -377,27 +377,39 @@ static void check_limits(struct watch *w, uint64_t now, uint64_t deadline)
 	}
 }
 
-static char *read_capture(int fd, int64_t size, int64_t budget, size_t *len)
+/*
+ * Reads up to budget bytes of a captured stream into *out, which stays NULL for an empty one. A capture
+ * that cannot be read is an error: reported as empty output it would cost the student the test case.
+ */
+static int read_capture(int fd, int64_t size, int64_t budget, char **out, size_t *len)
 {
 	int64_t want = size < budget ? size : budget, got = 0;
 	char *buf;
 
+	*out = NULL;
 	*len = 0;
 	if (want <= 0)
-		return NULL;
+		return 0;
 	buf = malloc((size_t)want + 1);
 	if (!buf)
-		return NULL;
+		return sbx_fail("no memory for %lld bytes of output", (long long)want);
 	while (got < want) {
 		ssize_t n = pread(fd, buf + got, (size_t)(want - got), got);
 
-		if (n <= 0)
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			free(buf);
+			return sbx_fail("read captured output: %m");
+		}
+		if (!n)
 			break;
 		got += n;
 	}
 	buf[got] = '\0';
+	*out = buf;
 	*len = (size_t)got;
-	return buf;
+	return 0;
 }
 
 static enum term_reason classify(struct watch *w, int status, int64_t cpu_us)
@@ -424,7 +436,7 @@ static enum term_reason classify(struct watch *w, int status, int64_t cpu_us)
 	return TR_SIGNALED;
 }
 
-static void collect(struct watch *w, int status, const struct rusage *ru, uint64_t start)
+static int collect(struct watch *w, int status, const struct rusage *ru, uint64_t start)
 {
 	const struct limits *l = &w->r->opts->limits;
 	struct result *res = w->res;
@@ -433,7 +445,7 @@ static void collect(struct watch *w, int status, const struct rusage *ru, uint64
 	int64_t peak = cgroup_mem_peak(&r->cg);
 	int64_t cap = (int64_t)l->max_output_bytes;
 	struct stat st;
-	int64_t out_size = 0, err_size = 0;
+	int64_t out_size, err_size;
 
 	res->wall_ms = (now_ns() - start) / 1000000;
 	res->cpu_ms = cpu_us > 0 ? (uint64_t)cpu_us / 1000 : 0;
@@ -458,19 +470,23 @@ static void collect(struct watch *w, int status, const struct rusage *ru, uint64
 		res->mem_source = MEMSRC_RUSAGE;
 	}
 
-	if (!fstat(r->out_fd, &st))
-		out_size = st.st_size;
-	if (!fstat(r->err_fd, &st))
-		err_size = st.st_size;
+	if (fstat(r->out_fd, &st))
+		return sbx_fail("fstat stdout capture: %m");
+	out_size = st.st_size;
+	if (fstat(r->err_fd, &st))
+		return sbx_fail("fstat stderr capture: %m");
+	err_size = st.st_size;
 	res->output_truncated = out_size + err_size > cap;
-	res->out = read_capture(r->out_fd, out_size, cap, &res->out_len);
-	res->err = read_capture(r->err_fd, err_size, cap - (int64_t)res->out_len, &res->err_len);
+	if (read_capture(r->out_fd, out_size, cap, &res->out, &res->out_len) ||
+	    read_capture(r->err_fd, err_size, cap - (int64_t)res->out_len, &res->err, &res->err_len))
+		return -1;
 
 	res->pids_limit_hit = cgroup_counter(&r->cg, CG_PIDS_EVENTS, "max") > 0;
 	if (res->reason == TR_NONE)
 		res->reason = classify(w, status, cpu_us);
 	if (res->reason != TR_SECURITY_VIOLATION)
 		res->has_violation = false;
+	return 0;
 }
 
 int supervise(struct run *r, struct result *res)
@@ -543,7 +559,9 @@ int supervise(struct run *r, struct result *res)
 		goto out;
 	}
 	r->pid = 0;
-	collect(&w, status, &ru, start);
+	ret = collect(&w, status, &ru, start);
+	if (ret)
+		goto out;
 	ret = res->reason == TR_INTERNAL_ERROR ? -1 : 0;
 out:
 	close_fd(&w.sfd);

@@ -1,0 +1,6 @@
+# The checks behind `make tidy`, which CI runs on Ubuntu 24.04 (clang-tidy 18). Any finding fails it.
+#
+# DeprecatedOrUnsafeBufferHandling is off: it asks for the C11 Annex K functions (memset_s, snprintf_s),
+# which glibc does not have. Every use it names already passes the size of its buffer.
+Checks: 'clang-diagnostic-*,clang-analyzer-*,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling'
+WarningsAsErrors: '*'

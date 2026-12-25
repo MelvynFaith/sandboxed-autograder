@@ -109,7 +109,8 @@ func exportQuestion(ctx context.Context, tx pgx.Tx, questionID int64) (TestCaseE
 // results already recorded against it. Test cases the file does not mention are left alone.
 //
 // Like every other test case change, a created or updated test case marks the submissions of the
-// question stale (SRS 7.1). A change of languages or code rules writes a QUESTION_UPDATED audit row
+// question stale (SRS 7.1). An import that adds test cases or raises the timeout beyond MaxGradingTime
+// is refused with a *GradingTimeError. A change of languages or code rules writes a QUESTION_UPDATED audit row
 // as well as the TEST_CASES_IMPORTED one, so a filter on one event still finds it. Nothing is written
 // if any statement fails.
 func (s *Store) ImportTestCases(ctx context.Context, questionID int64, settings ImportedQuestion, limit *ResourceLimit, testCases []TestCase, actorID int64) (TestCaseImportResult, error) {
@@ -172,7 +173,7 @@ func importQuestion(ctx context.Context, tx pgx.Tx, questionID int64, settings I
 			}
 		}
 	}
-	limitChanged := false
+	limitChanged, longer := false, false // longer: the test cases may take more time than before
 	if limit != nil {
 		limit.QuestionID = questionID
 		var before ResourceLimit
@@ -187,6 +188,7 @@ func importQuestion(ctx context.Context, tx pgx.Tx, questionID int64, settings I
 			return TestCaseImportResult{}, err
 		}
 		limitChanged = before != *limit
+		longer = limit.TimeoutS > before.TimeoutS
 		result.LimitChanged = limitChanged
 	}
 
@@ -230,6 +232,7 @@ func importQuestion(ctx context.Context, tx pgx.Tx, questionID int64, settings I
 			`, questionID, testCase.ExternalID, testCase.Input, testCase.ExpectedOutput,
 				testCase.Weight, testCase.IsHidden, testCase.MatchMode)
 			result.Created++
+			longer = true
 		case current.isDeleted || current.Input != testCase.Input ||
 			current.ExpectedOutput != testCase.ExpectedOutput || current.Weight != testCase.Weight ||
 			current.IsHidden != testCase.IsHidden || current.MatchMode != testCase.MatchMode:
@@ -241,6 +244,7 @@ func importQuestion(ctx context.Context, tx pgx.Tx, questionID int64, settings I
 			`, current.ID, testCase.Input, testCase.ExpectedOutput, testCase.Weight,
 				testCase.IsHidden, testCase.MatchMode)
 			result.Updated++
+			longer = longer || current.isDeleted
 		}
 	}
 	if batch.Len() > 0 {
@@ -255,6 +259,11 @@ func importQuestion(ctx context.Context, tx pgx.Tx, questionID int64, settings I
 			return TestCaseImportResult{}, fmt.Errorf("close imported test case batch: %w", err)
 		}
 		if err := markQuestionSubmissionsStale(ctx, tx, questionID); err != nil {
+			return TestCaseImportResult{}, err
+		}
+	}
+	if longer {
+		if err := checkGradingTime(ctx, tx, questionID); err != nil {
 			return TestCaseImportResult{}, err
 		}
 	}

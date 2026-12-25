@@ -297,6 +297,9 @@ func (s *Store) DeleteQuestion(ctx context.Context, questionID, actorID int64) (
 }
 
 func insertResourceLimit(ctx context.Context, tx pgx.Tx, limit ResourceLimit) error {
+	if err := checkTimeout(limit.TimeoutS); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO resource_limits (
 			question_id, cpu_time_ms, memory_mb, max_processes, timeout_s, max_output_bytes, tmpfs_size_mb
@@ -324,12 +327,25 @@ func (s *Store) GetResourceLimit(ctx context.Context, questionID int64) (Resourc
 	return limit, nil
 }
 
+// UpdateResourceLimit changes the limits of a question. It returns a *GradingTimeError if it raises the
+// timeout so far that the test cases no longer fit MaxGradingTime.
 func (s *Store) UpdateResourceLimit(ctx context.Context, limit ResourceLimit, actorID int64) (ResourceLimit, error) {
 	var updated ResourceLimit
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var err error
+		var before int
+		err := tx.QueryRow(ctx, `
+			SELECT timeout_s FROM resource_limits WHERE question_id = $1 FOR UPDATE
+		`, limit.QuestionID).Scan(&before)
+		if err != nil {
+			return fmt.Errorf("lock resource limit: %w", err)
+		}
 		if updated, err = updateResourceLimit(ctx, tx, limit); err != nil {
 			return err
+		}
+		if updated.TimeoutS > before {
+			if err := checkGradingTime(ctx, tx, limit.QuestionID); err != nil {
+				return err
+			}
 		}
 		return audit.Record(ctx, tx, actorID, audit.EventResourceLimitChanged, map[string]any{
 			"question_id": updated.QuestionID, "cpu_time_ms": updated.CPUTimeMS,
@@ -407,6 +423,8 @@ func (s *Store) ListTestCases(ctx context.Context, questionID int64, includeHidd
 	return TestCasePage{Items: items, Page: page, PageSize: pageSize, HasNext: hasNext}, nil
 }
 
+// CreateTestCase adds a test case to a question. It returns a *GradingTimeError if the test cases would
+// no longer fit MaxGradingTime.
 func (s *Store) CreateTestCase(ctx context.Context, testCase TestCase, actorID int64) (TestCase, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -448,6 +466,9 @@ func (s *Store) CreateTestCase(ctx context.Context, testCase TestCase, actorID i
 		testCase.Weight, testCase.IsHidden, testCase.MatchMode).Scan(&testCase.ID)
 	if err != nil {
 		return TestCase{}, fmt.Errorf("create test case: %w", err)
+	}
+	if err := checkGradingTime(ctx, tx, testCase.QuestionID); err != nil {
+		return TestCase{}, err
 	}
 	if err := markQuestionSubmissionsStale(ctx, tx, testCase.QuestionID); err != nil {
 		return TestCase{}, err

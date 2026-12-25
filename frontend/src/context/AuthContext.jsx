@@ -60,8 +60,21 @@ function AuthProvider({ children }) {
       setSessionNotice('Sesi berakhir. Silakan masuk kembali.')
     }
 
+    // Tabs share the session in localStorage. The browser sends this event to the other tabs only, so
+    // a tab follows when another one signs out or signs in as someone else. key is null after clear().
+    // The user is written last on sign-in and removed last on sign-out, so the session is whole here.
+    function followOtherTab(event) {
+      if (event.key === USER_KEY || event.key === null) {
+        setAuth(readStoredAuth())
+      }
+    }
+
     window.addEventListener(AUTH_SESSION_INVALIDATED, invalidateAuth)
-    return () => window.removeEventListener(AUTH_SESSION_INVALIDATED, invalidateAuth)
+    window.addEventListener('storage', followOtherTab)
+    return () => {
+      window.removeEventListener(AUTH_SESSION_INVALIDATED, invalidateAuth)
+      window.removeEventListener('storage', followOtherTab)
+    }
   }, [])
 
   async function login(email, password) {
@@ -78,7 +91,9 @@ function AuthProvider({ children }) {
   async function logout() {
     setSignedOutOnPurpose(true)
     try {
-      await requestLogout(auth?.refreshToken)
+      // The stored token, not the one from sign-in: every refresh replaces it, and the server ends the
+      // session only for a refresh token that is still valid.
+      await requestLogout(localStorage.getItem(REFRESH_TOKEN_KEY) ?? auth?.refreshToken)
     } catch (error) {
       setSessionNotice(`Sesi lokal sudah dihapus. Logout server gagal: ${error.message}`)
       throw error

@@ -139,7 +139,12 @@ export function subscribeToSubmissionStatus(submissionId, handlers) {
 
   async function poll() {
     try {
-      publishStatus(await getSubmissionStatus(submissionId))
+      const status = await getSubmissionStatus(submissionId)
+      // Polls can overlap: one that was slow must not undo a terminal status, and none may report to a
+      // page that has moved on to another submission.
+      if (!disposed && !terminal) {
+        publishStatus(status)
+      }
     } catch (error) {
       if (!disposed && !terminal) {
         onError(error.message)

@@ -177,15 +177,38 @@ func (s *Store) UpdateName(ctx context.Context, id int64, name string) (User, er
 	return user, nil
 }
 
-func (s *Store) InsertRefreshToken(ctx context.Context, userID int64, hash string, expiresAt time.Time) error {
-	_, err := s.pool.Exec(ctx, `
+// StartSession stores the refresh token of a new login. verifiedHash is the password hash the login was
+// checked against. Checking takes a while, and in that time the password may be changed or reset, or the
+// account disabled, each of which revokes the refresh tokens that exist: a token stored after that would
+// outlive it. So the token is stored only while the account still has that hash and is active, and
+// ErrInvalidLogin is returned otherwise. FOR SHARE waits for a change in progress and then sees it.
+func (s *Store) StartSession(ctx context.Context, userID int64, verifiedHash, tokenHash string, expiresAt time.Time) error {
+	tag, err := s.pool.Exec(ctx, `
+		WITH account AS (
+			SELECT id FROM users
+			WHERE id = $1 AND password_hash = $2 AND disabled_at IS NULL
+			FOR SHARE
+		)
 		INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-		VALUES ($1, $2, $3)
-	`, userID, hash, expiresAt)
+		SELECT id, $3, $4 FROM account
+	`, userID, verifiedHash, tokenHash, expiresAt)
 	if err != nil {
-		return fmt.Errorf("insert refresh token: %w", err)
+		return fmt.Errorf("start session: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidLogin
 	}
 	return nil
+}
+
+// DeleteExpiredRefreshTokens removes the refresh tokens that expired before the given time and returns
+// how many. Every login and every renewal adds a row, and an expired one can never be used again.
+func (s *Store) DeleteExpiredRefreshTokens(ctx context.Context, before time.Time) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM refresh_tokens WHERE expires_at < $1`, before)
+	if err != nil {
+		return 0, fmt.Errorf("delete expired refresh tokens: %w", err)
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (s *Store) RotateRefreshToken(ctx context.Context, oldHash, newHash string, expiresAt time.Time) (User, error) {

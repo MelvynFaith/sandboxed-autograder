@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/retention"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/migrations"
 )
@@ -24,7 +25,7 @@ const expireCodeUsage = "usage: autograder expire-code [--dry-run] " +
 // expireCode implements `autograder expire-code`, which infra/systemd/autograder-expire.timer runs
 // daily: it deletes the stored files of submissions whose assignment closed more than one academic
 // year ago, taken as one calendar year, and keeps their grades (NFR-13, SRS 13.4). With --dry-run
-// it only counts them. Like seed-admin it applies the migrations first, because it needs
+// it only counts them. It also deletes the refresh tokens that have expired. Like seed-admin it applies the migrations first, because it needs
 // submissions.code_deleted_at.
 func expireCode(args []string, getenv func(string) string) error {
 	fs := flag.NewFlagSet("expire-code", flag.ContinueOnError)
@@ -61,5 +62,11 @@ func expireCode(args []string, getenv func(string) string) error {
 	r, err := retention.Expire(ctx, pool, codeDir, closedBefore)
 	slog.Info("deleted the files of expired submissions", "deleted", r.Deleted, "missing", r.Missing,
 		"failed", r.Failed, "closed_before", closedBefore)
-	return err
+
+	// The other rows that only ever pile up. A file that could not be deleted does not hold this back.
+	tokens, tokensErr := auth.NewStore(pool).DeleteExpiredRefreshTokens(ctx, time.Now())
+	if tokensErr == nil {
+		slog.Info("deleted expired refresh tokens", "deleted", tokens)
+	}
+	return errors.Join(err, tokensErr)
 }

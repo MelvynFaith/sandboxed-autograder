@@ -112,6 +112,15 @@ static void put_string(FILE *f, const char *data, size_t n)
 	putc_unlocked('"', f);
 }
 
+/* A captured stream is NULL when the program wrote nothing to it. */
+static void put_capture(FILE *f, const char *data, size_t n)
+{
+	if (data)
+		put_string(f, data, n);
+	else
+		fputs("\"\"", f);
+}
+
 static void put_nullable_string(FILE *f, const char *s)
 {
 	if (s)
@@ -153,9 +162,9 @@ int report_write(const struct result *res, const char *path)
 	fputs("\"memory_source\":", f);
 	put_nullable_string(f, mem_source_name(res->mem_source));
 	fputs(",\"stdout\":", f);
-	put_string(f, res->out ? res->out : "", res->out_len);
+	put_capture(f, res->out, res->out_len);
 	fputs(",\"stderr\":", f);
-	put_string(f, res->err ? res->err : "", res->err_len);
+	put_capture(f, res->err, res->err_len);
 	fprintf(f, ",\"output_truncated\":%s,", res->output_truncated ? "true" : "false");
 	if (res->has_violation)
 		fprintf(f, "\"violation\":{\"syscall_nr\":%ld},", res->syscall_nr);

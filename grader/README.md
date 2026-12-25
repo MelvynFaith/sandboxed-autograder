@@ -118,6 +118,10 @@ type declarations and the student's file.
 A test case scores its full weight when it is `PASSED` and 0 otherwise. A truncated output never
 passes, even if its prefix matches the expected output.
 
+The report shows at most 32 MiB of program output (as JSON) for a whole submission, shared equally by its
+test cases, because the worker refuses a report over 64 MiB. Longer output is cut in the report and marked
+`is_truncated`; the verdict has already compared all of it.
+
 `WHITESPACE_INSENSITIVE` compares the outputs after `str.split()`, which splits on any run of Unicode
 whitespace and ignores leading and trailing whitespace. Tokens are never merged: `12` does not match
 `1 2`.

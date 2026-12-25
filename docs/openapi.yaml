@@ -101,7 +101,9 @@ paths:
       description: |
         Invalid credentials return the same 401 response. An account that an administrator disabled
         answers 403 account_disabled, and only after the password was right, so the answer does not
-        reveal which addresses exist.
+        reveal which addresses exist. After 10 wrong passwords for one address from one client within
+        15 minutes further attempts answer 429 until the 15 minutes are over, whether the address has
+        an account or not.
       security: []
       requestBody:
         required: true
@@ -136,6 +138,18 @@ paths:
                 $ref: '#/components/schemas/Error'
         '403':
           description: The password is right, but the account is disabled (code account_disabled).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many wrong passwords from this client for this address (code too_many_login_attempts).
+          headers:
+            Retry-After:
+              description: Seconds until the client may try again.
+              schema:
+                type: integer
+                minimum: 1
           content:
             application/json:
               schema:
@@ -675,7 +689,10 @@ paths:
       tags: [Assignments]
       operationId: createAssignment
       summary: Create an assignment in a Course
-      description: Only the current Course owner or ADMIN may create assignments; other callers receive 404.
+      description: |
+        Only the current Course owner or ADMIN may create assignments; other callers receive 404.
+        A question whose number of test cases times (`timeout_s` + 2) exceeds 835 seconds is refused with 400
+        `grading_time_exceeded`, because a submission must be graded within 15 minutes.
       requestBody:
         required: true
         content:
@@ -1016,7 +1033,9 @@ paths:
       description: |
         Only the student who owns the submission may cancel it, and only while its status is
         `QUEUED`. The submission row remains and changes to `CANCELLED`; a visible submission owned
-        by another caller returns 403, while an inaccessible submission returns 404.
+        by another caller returns 403, while an inaccessible submission returns 404. A submission that
+        waits for a regrade is `QUEUED` too but cannot be cancelled (409 `not_cancellable`), because its
+        earlier grade is already gone.
       responses:
         '200':
           description: The submission after cancellation.
@@ -1035,7 +1054,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Submission is running or is not in the QUEUED state.
+          description: |
+            Submission is running or waits for a regrade (`not_cancellable`), or is not in the QUEUED
+            state (`invalid_status`).
           content:
             application/json:
               schema:
@@ -1344,6 +1365,8 @@ paths:
       description: |
         Only the current Course owner or ADMIN may add a question; other users receive 404. The question
         takes the next position. Its resource limit is required; its languages default to python.
+        A question whose number of test cases times (`timeout_s` + 2) exceeds 835 seconds is refused with 400
+        `grading_time_exceeded`, because a submission must be graded within 15 minutes.
       requestBody:
         required: true
         content:
@@ -1417,6 +1440,8 @@ paths:
         Only the current Course owner or ADMIN may import. Exactly one YAML document with schema_version 3 is
         accepted, with at most 50 questions; unknown fields are rejected. The entire document is validated
         before a single transaction applies it, so a file with one bad entry changes nothing.
+        A question whose number of test cases times (`timeout_s` + 2) exceeds 835 seconds is refused with 400
+        `grading_time_exceeded`, because a submission must be graded within 15 minutes.
 
         Each question is matched by its title (`question`) to a question of the assignment that is not
         deleted. A match is updated like `importTestCases` does: the languages, code rules and resource
@@ -1604,7 +1629,10 @@ paths:
       tags: [Assignments]
       operationId: updateQuestionResourceLimit
       summary: Update question resource limits
-      description: Only the current Course owner or ADMIN may update limits; other users receive 404.
+      description: |
+        Only the current Course owner or ADMIN may update limits; other users receive 404.
+        A question whose number of test cases times (`timeout_s` + 2) exceeds 835 seconds is refused with 400
+        `grading_time_exceeded`, because a submission must be graded within 15 minutes.
       requestBody:
         required: true
         content:
@@ -1735,7 +1763,10 @@ paths:
       tags: [Test cases]
       operationId: createTestCase
       summary: Create a test case
-      description: Only the current Course owner or ADMIN may create test cases; other users receive 404.
+      description: |
+        Only the current Course owner or ADMIN may create test cases; other users receive 404.
+        A question whose number of test cases times (`timeout_s` + 2) exceeds 835 seconds is refused with 400
+        `grading_time_exceeded`, because a submission must be graded within 15 minutes.
       requestBody:
         required: true
         content:
@@ -1811,6 +1842,8 @@ paths:
         Only the current Course owner or ADMIN may import. The entire document is validated before
         a single transaction applies the languages, code rules, resource limits and test cases. Exactly
         one YAML document with schema_version 1 or 2 is accepted; unknown fields are rejected.
+        A question whose number of test cases times (`timeout_s` + 2) exceeds 835 seconds is refused with 400
+        `grading_time_exceeded`, because a submission must be graded within 15 minutes.
 
         A schema_version 2 file may carry `languages` and `code_rules`; a key that is absent leaves that
         part of the question as it is, and a version 1 file (which may not carry them) never touches them.

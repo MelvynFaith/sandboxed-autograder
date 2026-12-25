@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 )
@@ -27,6 +28,10 @@ type invalidEnrollmentRow struct {
 	Value string `json:"value"`
 }
 
+// errNotUTF8 is the message for a file saved in another encoding, such as a Windows code page. Its
+// names would be stored wrong, or not at all.
+var errNotUTF8 = errors.New("Berkas CSV harus berenkode UTF-8. Di Excel, simpan sebagai \"CSV UTF-8\".")
+
 // parseEnrollmentCSV reads a CSV file with a header row that has an "email" column, in any
 // letter case and any position; other columns (a name, a student number) are ignored. The file
 // may start with a UTF-8 byte order mark and use a comma or, as spreadsheets in Indonesian locales
@@ -34,6 +39,9 @@ type invalidEnrollmentRow struct {
 // lecturer.
 func parseEnrollmentCSV(data []byte) (enrollmentCSV, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if !utf8.Valid(data) {
+		return enrollmentCSV{}, errNotUTF8
+	}
 	reader := newCSVReader(data)
 
 	header, err := reader.Read()

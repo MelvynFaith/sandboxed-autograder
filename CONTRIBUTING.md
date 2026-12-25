@@ -64,6 +64,9 @@ test(grader): cover whitespace-insensitive match mode
 CI runs lint, tests, and build for every component that has code. Run the same checks locally
 before you push.
 
+The `Dependency audit` workflow runs `govulncheck`, `pip-audit` and `npm audit` every week and on pull requests
+that change the dependencies.
+
 | Component | Required |
 |---|---|
 | `sandbox/` (C) | Compiles with `-Wall -Wextra -Werror`. `clang-tidy` reports no findings. The adversarial suite (`make test`) passes, also under AddressSanitizer and UndefinedBehaviorSanitizer (`make asan`). Code follows the Linux kernel coding style (`sandbox/.clang-format`). Critical functions document the syscalls and flags they use. Changing the seccomp allowlist needs a note on what the syscall exposes. |

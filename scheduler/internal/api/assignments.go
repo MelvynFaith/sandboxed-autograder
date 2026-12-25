@@ -59,6 +59,9 @@ func (a *API) createAssignment(w http.ResponseWriter, r *http.Request, user auth
 		},
 		user.ID,
 	)
+	if writeGradingTimeError(w, err) {
+		return
+	}
 	if errors.Is(err, courses.ErrCodeRulesNotSupported) {
 		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
 		return
