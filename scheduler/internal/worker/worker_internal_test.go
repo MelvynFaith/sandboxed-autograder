@@ -15,6 +15,8 @@ func TestBackstop(t *testing.T) {
 			TestCases:     make([]harness.TestCase, tests),
 		}
 	}
+	typescript := def(5, 5)
+	typescript.Language = "typescript"
 	tests := []struct {
 		name string
 		def  *harness.Definition
@@ -22,6 +24,7 @@ func TestBackstop(t *testing.T) {
 	}{
 		{"every test may use its timeout and the overhead", def(5, 5), 5*(5+2)*time.Second + 30*time.Second},
 		{"no test cases leaves the margin", def(0, 5), 30 * time.Second},
+		{"a compiled language gets time to compile", typescript, 5*(5+2)*time.Second + 30*time.Second + 35*time.Second},
 		{"never more than half the lease", def(1000, 10), 15 * time.Minute},
 	}
 	for _, tc := range tests {
