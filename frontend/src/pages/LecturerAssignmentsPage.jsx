@@ -17,9 +17,9 @@ import { useFeedback } from './lecturer/useFeedback.js'
 function LecturerAssignmentsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
-  const initialCourseId = useRef(searchParams.get('courseId'))
+  const [initialCourseId] = useState(() => searchParams.get('courseId'))
   const [courses, setCourses] = useState([])
-  const [courseId, setCourseId] = useState(() => initialCourseId.current ?? '')
+  const [courseId, setCourseId] = useState(initialCourseId ?? '')
   const [assignments, setAssignments] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [pendingDelete, setPendingDelete] = useState(null)
@@ -34,7 +34,7 @@ function LecturerAssignmentsPage() {
       .then((results) => {
         if (!isCurrent) return
         setCourses(results)
-        const requested = results.find((course) => String(course.id) === initialCourseId.current)
+        const requested = results.find((course) => String(course.id) === initialCourseId)
         setCourseId(String(requested?.id ?? results[0]?.id ?? ''))
       })
       .catch((loadError) => {

@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 export const WIDE = '(min-width: 1024px)'
 
 // Whether a CSS media query matches now, kept up to date as the window changes. Where the browser
-// has no matchMedia (the test environment) it does not match, so the narrow layout is the default.
+// has no matchMedia (the tests remove it, src/test/setup.js) it does not match, so the narrow layout is the default.
 export function useMediaQuery(query) {
   return useSyncExternalStore(
     (notify) => {
