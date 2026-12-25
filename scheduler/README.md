@@ -230,6 +230,11 @@ The client contract is:
   `{ "cpu_time_ms", "memory_mb", "max_processes", "timeout_s", "max_output_bytes", "tmpfs_size_mb" }`.
   The API validates both sandbox invariants before saving; PUT updates the question's limit and does
   not create one.
+- The test cases of a question must fit the 15 minutes a job may take: the number of test cases times
+  (`timeout_s` + 2) may be at most 835 seconds (`courses.MaxGradingTime`), for example 119 test cases of 5
+  seconds or 69 of 10. A request that adds a test case, raises the timeout, creates a question or imports
+  YAML beyond that gets 400 `grading_time_exceeded`. A question from before the rule can still be edited
+  and shortened.
 - `GET` and `POST /questions/{id}/testcases`, `GET /questions/{id}/testcases/export`,
   `POST /questions/{id}/testcases/import`, and `PUT`/`DELETE /testcases/{id}` manage the test cases of
   a question. The write body accepts `input`, `expected_output`, positive `weight`, `is_hidden`,

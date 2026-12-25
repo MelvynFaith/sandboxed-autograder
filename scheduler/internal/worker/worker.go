@@ -303,8 +303,9 @@ func (p *Pool) process(ctx context.Context, job queue.Job) {
 }
 
 // backstop is the longest a job may take: every test case may use its full wall-clock timeout plus
-// the overhead, plus the margin, plus the compile phase if the language has one, and never more than half the lease so that a job always finishes
-// before its submission can be taken for lost.
+// the overhead, plus the margin, plus the compile phase if the language has one, and never more than
+// half the lease so that a job always finishes before its submission can be taken for lost.
+// courses.MaxGradingTime keeps every question below that cap.
 func (p *Pool) backstop(def *harness.Definition) time.Duration {
 	each := time.Duration(def.ResourceLimit.TimeoutS)*time.Second + p.cfg.TestOverhead
 	d := time.Duration(len(def.TestCases))*each + p.cfg.Margin

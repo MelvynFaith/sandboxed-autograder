@@ -14,6 +14,9 @@ Upgrading: migration 000013 runs when the backend starts. Install the Nginx conf
 
 - Scheduler: after 10 wrong passwords for one address from one client within 15 minutes, `POST /auth/login`
   answers 429 `too_many_login_attempts` with `Retry-After`. Nginx passes the client address in `X-Real-IP`.
+- Scheduler: a question whose test cases cannot all run to their timeout within the 15 minutes of a job is
+  refused with 400 `grading_time_exceeded` when it is created, changed or imported (at most 119 test cases of
+  5 seconds, or 69 of 10). Before, a slow submission to it ended `FAILED` instead of `TIMEOUT`.
 - Scheduler: the daily `expire-code` run also deletes expired refresh tokens, which nothing removed before.
 - CI: `clang-tidy` runs on the sandbox, every job has a time limit, and a weekly workflow checks the
   dependencies of all components for known vulnerabilities.
