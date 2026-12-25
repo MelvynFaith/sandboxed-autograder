@@ -133,7 +133,7 @@ func requeueForRegrade(ctx context.Context, tx pgx.Tx, ids []int64) error {
 	if _, err := tx.Exec(ctx, `
 		UPDATE submissions
 		SET status = 'QUEUED', attempts = 0, stale_grade = false,
-			total_score = NULL, max_score = NULL, graded_at = NULL
+			total_score = NULL, max_score = NULL, graded_at = NULL, regraded_at = now()
 		WHERE id = ANY($1)`, ids); err != nil {
 		return err
 	}

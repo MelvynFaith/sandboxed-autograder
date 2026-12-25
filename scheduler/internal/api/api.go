@@ -17,6 +17,7 @@ import (
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/courses"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/health"
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/progress"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/queue"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/settings"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/submissions"
@@ -43,9 +44,12 @@ type API struct {
 	checker     *health.Checker // worker count and queue depth, the same numbers as /healthz
 	queue       queue.JobQueue
 	codeDir     string
+	publish     func(progress.Event) // sends a state change to the dashboards that watch it (FR-08)
 	mux         *http.ServeMux
 }
 
+// NewHandler builds the API. publish receives the progress events the API itself causes; it must not block,
+// and progress.Hub.Publish fits. Nil means no events.
 func NewHandler(
 	store *auth.Store,
 	tokens *auth.Tokens,
@@ -57,14 +61,18 @@ func NewHandler(
 	checker *health.Checker,
 	jobs queue.JobQueue,
 	codeDir string,
+	publish func(progress.Event),
 ) *API {
 	if tickets == nil {
 		tickets, _ = auth.NewTicketStore(auth.MaxTicketTTL)
 	}
+	if publish == nil {
+		publish = func(progress.Event) {}
+	}
 	api := &API{
 		store: store, courses: courseStore, tokens: tokens, tickets: tickets,
 		submissions: submissionStore, settings: settingsStore, queue: jobs, codeDir: codeDir,
-		auditLogs: auditStore, checker: checker,
+		auditLogs: auditStore, checker: checker, publish: publish,
 		mux: http.NewServeMux(),
 	}
 	api.routes()
@@ -706,6 +714,12 @@ func internalError(w http.ResponseWriter, operation string, err error) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") {
 		writeError(w, http.StatusConflict, "conflict", "Operasi ditolak karena data terkait masih digunakan.")
+		return
+	}
+	// PostgreSQL text holds neither a NUL character nor bytes that are not UTF-8. Such text comes from the
+	// request, because everything the server writes itself is clean, so it is the client's mistake.
+	if errors.As(err, &pgErr) && (pgErr.Code == "22021" || pgErr.Code == "22P05") {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Permintaan memuat karakter yang tidak dapat disimpan.")
 		return
 	}
 	log.Printf("%s: %v", operation, err)

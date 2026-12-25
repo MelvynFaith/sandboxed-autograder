@@ -23,6 +23,7 @@ import (
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/courses"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/health"
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/progress"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/queue"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/settings"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/submissions"
@@ -45,6 +46,7 @@ type testEnvironment struct {
 	pool    *pgxpool.Pool
 	jobs    *recordingQueue
 	codeDir string
+	hub     *progress.Hub
 }
 
 type recordingQueue struct {
@@ -167,12 +169,13 @@ func newTestEnvironment(t *testing.T) *testEnvironment {
 	store := auth.NewStore(pool)
 	jobs := &recordingQueue{delegate: queue.NewMemory()}
 	codeDir := t.TempDir()
+	hub := progress.NewHub()
 	server := httptest.NewServer(NewHandler(
 		store, tokens, tickets, courses.NewStore(pool), submissions.NewStore(pool),
-		settings.NewStore(pool), audit.NewStore(pool), health.New(pool, nil, nil), jobs, codeDir,
+		settings.NewStore(pool), audit.NewStore(pool), health.New(pool, nil, nil), jobs, codeDir, hub.Publish,
 	))
 	t.Cleanup(server.Close)
-	return &testEnvironment{server: server, store: store, tickets: tickets, pool: pool, jobs: jobs, codeDir: codeDir}
+	return &testEnvironment{server: server, store: store, tickets: tickets, pool: pool, jobs: jobs, codeDir: codeDir, hub: hub}
 }
 
 func (e *testEnvironment) request(t *testing.T, method, path string, body any, token string) (*http.Response, map[string]any) {

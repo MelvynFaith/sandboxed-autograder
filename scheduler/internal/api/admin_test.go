@@ -35,7 +35,7 @@ func withChecker(t *testing.T, env *testEnvironment, checker *health.Checker) *t
 	}
 	server := httptest.NewServer(NewHandler(
 		env.store, tokens, env.tickets, courses.NewStore(env.pool), submissions.NewStore(env.pool),
-		settings.NewStore(env.pool), audit.NewStore(env.pool), checker, env.jobs, env.codeDir,
+		settings.NewStore(env.pool), audit.NewStore(env.pool), checker, env.jobs, env.codeDir, nil,
 	))
 	t.Cleanup(server.Close)
 	copied := *env
@@ -60,7 +60,7 @@ func TestAdminEndpointsHideDatabaseFailures(t *testing.T) {
 	}
 	server := httptest.NewServer(NewHandler(
 		env.store, tokens, env.tickets, courses.NewStore(env.pool), submissions.NewStore(broken),
-		settings.NewStore(broken), audit.NewStore(broken), health.New(env.pool, nil, nil), env.jobs, env.codeDir,
+		settings.NewStore(broken), audit.NewStore(broken), health.New(env.pool, nil, nil), env.jobs, env.codeDir, nil,
 	))
 	t.Cleanup(server.Close)
 	failing := *env

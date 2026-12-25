@@ -1016,7 +1016,9 @@ paths:
       description: |
         Only the student who owns the submission may cancel it, and only while its status is
         `QUEUED`. The submission row remains and changes to `CANCELLED`; a visible submission owned
-        by another caller returns 403, while an inaccessible submission returns 404.
+        by another caller returns 403, while an inaccessible submission returns 404. A submission that
+        waits for a regrade is `QUEUED` too but cannot be cancelled (409 `not_cancellable`), because its
+        earlier grade is already gone.
       responses:
         '200':
           description: The submission after cancellation.
@@ -1035,7 +1037,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '409':
-          description: Submission is running or is not in the QUEUED state.
+          description: |
+            Submission is running or waits for a regrade (`not_cancellable`), or is not in the QUEUED
+            state (`invalid_status`).
           content:
             application/json:
               schema:
