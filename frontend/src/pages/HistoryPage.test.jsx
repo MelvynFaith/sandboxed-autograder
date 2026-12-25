@@ -386,7 +386,8 @@ describe('HistoryPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Submission yang sedang dinilai tidak dapat dibatalkan.',
     )
-    expect(await screen.findByText('Sedang berjalan')).toBeInTheDocument()
+    // The badge of the row, not the option of the status filter that has the same text.
+    expect(await screen.findByText('Sedang berjalan', { selector: 'span' })).toBeInTheDocument()
     expect(getSubmissionHistory).toHaveBeenCalledTimes(2)
     // The reloaded row replaces the old one a render later than its status text appears.
     await waitFor(() =>
