@@ -432,3 +432,43 @@ def test_the_language_is_given_to_every_test_case_run(monkeypatch):
     monkeypatch.setattr(grade_module, "run_test_case", fake)
     grade(parse_definition(make_data(language="javascript")), "/tmp/solution.js", CONFIG)
     assert seen == [languages.JAVASCRIPT, languages.JAVASCRIPT]
+
+
+# The worker refuses a report over 64 MiB (DefaultMaxReportBytes in scheduler/internal/harness).
+WORKER_REPORT_LIMIT = 64 << 20
+
+
+@pytest.mark.parametrize("character", ["a", "\n", "\x01", "\ufffd", "\U0001f600"])
+def test_a_program_that_floods_every_test_case_still_gets_a_report(monkeypatch, character):
+    cases = [
+        {**make_data()["test_cases"][0], "id": number, "external_id": f"tc_{number}"}
+        for number in range(1, 101)
+    ]
+    data = make_data(test_cases=cases)
+    flood = make_result(
+        Verdict.FAILED, actual_output=character * ((1 << 20) // len(character.encode()))
+    )
+    install_runner(monkeypatch, {"5\n": flood})
+
+    report = grade(parse_definition(data), "solution.py", CONFIG)
+
+    assert len(json.dumps(report)) < WORKER_REPORT_LIMIT
+    check_like_the_scheduler(data, report)
+    for item in report["results"]:
+        assert item["is_truncated"] is True
+        assert flood.actual_output.startswith(item["actual_output"])
+        assert len(item["actual_output"]) > 10_000
+
+
+def test_output_that_fits_is_reported_whole(monkeypatch):
+    whole = "\x01" * (1 << 20)
+    install_runner(
+        monkeypatch,
+        {
+            "5\n": make_result(Verdict.FAILED, actual_output=whole),
+            "0\n": make_result(Verdict.FAILED, actual_output=whole),
+        },
+    )
+    report = grade(parse_definition(make_data()), "solution.py", CONFIG)
+    assert [item["actual_output"] == whole for item in report["results"]] == [True, True]
+    assert [item["is_truncated"] for item in report["results"]] == [False, False]
