@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = ["pyyaml>=6.0.4"]
 
 [project.optional-dependencies]
-dev = ["pytest>=9.2.0", "pytest-cov>=5.0", "ruff>=0.17.6"]
+dev = ["pytest>=9.2.0", "pytest-cov>=5.0", "ruff>=0.17.8"]
 
 [tool.setuptools.packages.find]
 include = ["harness*"]
