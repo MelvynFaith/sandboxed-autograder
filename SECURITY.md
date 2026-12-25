@@ -4,7 +4,7 @@ This project runs untrusted code, so security reports are taken seriously.
 
 ## Supported versions
 
-Only the latest release (v1.0.0, the current `main`) is supported.
+Only the latest release (v1.1.0, the current `main`) is supported.
 
 ## Reporting a vulnerability
 

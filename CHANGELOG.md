@@ -7,8 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-Upgrading: migration 000013 runs when the backend starts. Install the Nginx configuration again
-(`infra/nginx`), or the new login limit counts every client as one address.
+## [1.1.0] - 2026-12-25
+
+Corrections and hardening after an audit of version 1.0.0.
+
+Upgrading: build the backend with Go 1.27.5; migration 000013 runs when it starts. Install `sandbox-exec`, the
+grader and the frontend build again. Install the Nginx configuration again as well (`infra/nginx`), or the new
+login limit counts every client as one address.
 
 ### Added
 

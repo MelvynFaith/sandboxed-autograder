@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sandboxed Autograder API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Contract for all 45 explicitly registered HTTP method/path patterns in the scheduler. This
     includes `/healthz` and the ticket-authenticated WebSocket handshake at

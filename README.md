@@ -15,10 +15,10 @@ The architecture is inspired by Harvard's CS50 Sandbox (Malan, SIGCSE 2013) and
 [`check50`](https://github.com/cs50/check50). It is rebuilt from scratch at the scale of one university course.
 
 > [!IMPORTANT]
-> **Project status: v1.0.0 released after user acceptance testing.** This repository is a
+> **Project status: v1.1.0 released after user acceptance testing.** This repository is a
 > 14-week Software Engineering course project (Universitas Katolik Widya Mandala Surabaya, from 18 Aug
 > 2026). The pipeline works end to end (upload, queue, sandboxed grading, report) and has run on a
-> campus server for acceptance testing. The current release is v1.0.0 (`main`); `develop` is where work
+> campus server for acceptance testing. The current release is v1.1.0 (`main`); `develop` is where work
 > continues. See the [CHANGELOG](CHANGELOG.md) for what each change did and the
 > [Roadmap](#roadmap) for the plan.
 
