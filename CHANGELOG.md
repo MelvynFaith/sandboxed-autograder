@@ -41,6 +41,8 @@ Upgrading: migration 000013 runs when the backend starts. Install the Nginx conf
 
 ### Security
 
+- Scheduler: Go 1.27.5 is required to build the backend. It fixes six vulnerabilities in the standard library
+  that the backend reaches (GO-2026-7037, 7038, 7039, 7049, 7051 and 7052). Rebuild and install the binary.
 - Frontend: `parse5`, a development dependency, is updated to a version without a known vulnerability.
 
 ### Documentation
