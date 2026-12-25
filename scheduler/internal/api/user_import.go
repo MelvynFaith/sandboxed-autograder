@@ -70,6 +70,9 @@ func importRole(cell string) (string, bool) {
 // error text is shown to the administrator.
 func parseUserImportCSV(data []byte) (userImportCSV, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if !utf8.Valid(data) {
+		return userImportCSV{}, errNotUTF8
+	}
 	reader := newCSVReader(data)
 
 	header, err := reader.Read()
