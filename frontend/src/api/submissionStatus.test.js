@@ -132,6 +132,66 @@ describe('subscribeToSubmissionStatus', () => {
     expect(sockets[0].close).toHaveBeenCalled()
   })
 
+  // Two polls can overlap when the server is slow, and a poll can outlive the page that started it.
+  function delayedPolls() {
+    const answers = []
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ticket: 'ticket' }) })
+      .mockImplementation(() => new Promise((resolve) => {
+        answers.push((status) => resolve({
+          ok: true,
+          json: async () => ({ id: 'submission-1', status }),
+        }))
+      })))
+    return answers
+  }
+
+  it('ignores a slow poll that answers after the terminal status', async () => {
+    vi.useFakeTimers()
+    try {
+      const answers = delayedPolls()
+      const onStatus = vi.fn()
+      const cleanup = subscribeToSubmissionStatus('submission-1', {
+        onStatus,
+        onFallback: vi.fn(),
+        onError: vi.fn(),
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      sockets[0].onclose()
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(answers).toHaveLength(2)
+
+      answers[1]('COMPLETED')
+      await vi.advanceTimersByTimeAsync(0)
+      answers[0]('RUNNING')
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(onStatus.mock.calls.map(([status]) => status.status)).toEqual(['COMPLETED'])
+      cleanup()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports nothing after it was unsubscribed', async () => {
+    const answers = delayedPolls()
+    const onStatus = vi.fn()
+    const cleanup = subscribeToSubmissionStatus('submission-1', {
+      onStatus,
+      onFallback: vi.fn(),
+      onError: vi.fn(),
+    })
+    await vi.waitFor(() => expect(sockets).toHaveLength(1))
+    sockets[0].onclose()
+    await vi.waitFor(() => expect(answers).toHaveLength(1))
+
+    cleanup()
+    answers[0]('COMPLETED')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(onStatus).not.toHaveBeenCalled()
+  })
+
   it('maps the SRS FAILED status to a failed UI state', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
