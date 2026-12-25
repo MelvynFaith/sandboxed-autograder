@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libseccomp-dev clang-tidy
       # The Harness runs JavaScript and TypeScript with /usr/local/bin/node and compiles TypeScript with the
       # packages under /usr/local/lib/node_modules, because sandbox-exec binds only /usr into the sandbox
       # (infra/README.md). The suite runs the Node and tsc tests against that layout, with the versions
@@ -67,6 +67,8 @@ jobs:
       # The Makefile owns the compiler flags; it must build with -Wall -Wextra -Werror (NFR-07).
       - name: Build
         run: make
+      - name: Static analysis
+        run: make tidy
       # The adversarial suite (SRS 11.3, NFR-07) runs on the three builds that matter: the normal
       # one, the ptrace fallback for kernels without seccomp user notification (SRS risk R12), and
       # AddressSanitizer + UBSan. It builds on the real thing, not a mock: user namespaces, cgroup
