@@ -83,7 +83,7 @@ submission WebSocket ticket and progress routes.
 
 ## Authentication API
 
-Run the API with Go 1.27.4 or newer. Configuration is supplied through environment variables:
+Run the API with Go 1.27.5 or newer. Configuration is supplied through environment variables:
 
 ```sh
 export DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/DATABASE?sslmode=disable'
@@ -105,7 +105,14 @@ The client contract is:
 
 - `POST /auth/register` accepts `{ "name", "email", "password" }`, always creates a `STUDENT`, and
   returns the created user with status 201. A duplicate email returns 409.
-- `POST /auth/login` returns `access_token`, `refresh_token`, and `user`.
+- `POST /auth/login` returns `access_token`, `refresh_token`, and `user`. After 10 wrong passwords for one
+  address from one client within 15 minutes, further attempts for that address answer 429
+  `too_many_login_attempts` with `Retry-After` until the 15 minutes are over (`auth.LoginThrottle`). The
+  count is per client address and e-mail address together, so a class behind one campus address does not
+  lock itself out and a stranger cannot lock someone else's account. The client address is the peer, or
+  `X-Real-IP` when the peer is this host, which is Nginx (`infra/nginx`). The counts are in memory. A
+  session starts only if the password that was checked is still the account's, so a login that overlaps a
+  password change or reset cannot survive it.
 - `POST /auth/refresh` accepts `{ "refresh_token" }`, revokes it, and returns new access and refresh
   tokens. `POST /auth/logout` accepts `{ "refresh_token" }` and revokes all active refresh tokens
   belonging to that user.
@@ -223,6 +230,11 @@ The client contract is:
   `{ "cpu_time_ms", "memory_mb", "max_processes", "timeout_s", "max_output_bytes", "tmpfs_size_mb" }`.
   The API validates both sandbox invariants before saving; PUT updates the question's limit and does
   not create one.
+- The test cases of a question must fit the 15 minutes a job may take: the number of test cases times
+  (`timeout_s` + 2) may be at most 835 seconds (`courses.MaxGradingTime`), for example 119 test cases of 5
+  seconds or 69 of 10. A request that adds a test case, raises the timeout, creates a question or imports
+  YAML beyond that gets 400 `grading_time_exceeded`. A question from before the rule can still be edited
+  and shortened.
 - `GET` and `POST /questions/{id}/testcases`, `GET /questions/{id}/testcases/export`,
   `POST /questions/{id}/testcases/import`, and `PUT`/`DELETE /testcases/{id}` manage the test cases of
   a question. The write body accepts `input`, `expected_output`, positive `weight`, `is_hidden`,
@@ -348,6 +360,8 @@ a calendar year ago. `--dry-run` only counts them.
 - A file that is already gone still marks the row. A file that cannot be deleted, or a `code_path` that
   would leave `CODE_DIR`, leaves the row unmarked, is logged, and makes the command exit 1 after the
   other submissions are done.
+- The same run deletes the refresh tokens that have expired. Every login and every renewal adds a row to
+  `refresh_tokens`, and nothing else removes them.
 
 ## Migrations
 
@@ -458,7 +472,7 @@ runs the Harness and stores the report (SRS 3.3, steps 3 to 8). It is built from
 - A job runs under `recover()`. A panic, a failed Harness or an invalid report marks that submission
   `FAILED`, and the worker takes the next job.
 - A job has a backstop deadline computed from its definition: each test case may use its `timeout_s`
-  plus a small overhead, plus a margin, and never more than half the lease.
+  plus a small overhead, plus a margin, plus the compile phase of a TypeScript submission, and never more than half the lease.
 - At start-up, and every minute after, `RUNNING` submissions that have not changed for the lease (30
   minutes) go back to `QUEUED`, and `QUEUED` submissions the queue does not hold are added to it
   (NFR-04).

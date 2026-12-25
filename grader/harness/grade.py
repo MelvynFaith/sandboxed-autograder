@@ -16,6 +16,12 @@ from harness.verdict import InternalError, Verdict
 
 DEFINITION_VERSION = 1
 
+# The most the program output of all test cases together may take in the report, in bytes of JSON.
+# The worker refuses a report over 64 MiB (DefaultMaxReportBytes in scheduler/internal/harness) and
+# marks the submission FAILED, so a program that prints without end must not get there: one byte of
+# output takes up to 6 bytes of JSON, and a question can have any number of test cases.
+REPORT_OUTPUT_BYTES = 32 << 20
+
 
 @dataclass(frozen=True)
 class CaseDefinition:
@@ -145,16 +151,35 @@ def load_definition(path: str) -> Definition:
     return parse_definition(data)
 
 
-def _result_dict(case: CaseDefinition, result: TestCaseResult) -> dict[str, Any]:
+def _fit_output(output: str, budget: int) -> str:
+    """Return the longest start of output that takes at most budget bytes as a JSON string."""
+    # A character takes at most 12 bytes (a surrogate pair), so most output needs no look.
+    if len(output) * 12 <= budget or len(json.dumps(output)) - 2 <= budget:
+        return output
+    low, high = 0, min(len(output), budget)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(json.dumps(output[:middle])) - 2 <= budget:
+            low = middle
+        else:
+            high = middle - 1
+    return output[:low]
+
+
+def _result_dict(
+    case: CaseDefinition, result: TestCaseResult, output_budget: int
+) -> dict[str, Any]:
     # A test case is all or nothing: the full weight when it passes, otherwise zero.
     score = case.weight if result.status is Verdict.PASSED else 0
+    # The verdict compared the whole output; only what the report shows is cut.
+    output = _fit_output(result.actual_output, output_budget)
     item: dict[str, Any] = {
         "testcase_id": case.id,
         "external_id": case.external_id,
         "status": result.status.value,
         "score": score,
-        "actual_output": result.actual_output,
-        "is_truncated": result.is_truncated,
+        "actual_output": output,
+        "is_truncated": result.is_truncated or len(output) < len(result.actual_output),
         "exec_time_ms": result.exec_time_ms,
         "memory_kb": result.memory_kb,
         "memory_source": result.memory_source,
@@ -239,6 +264,7 @@ def _run_cases(
     progress: Callable[[int], None] | None,
 ) -> dict[str, Any]:
     results = []
+    output_budget = REPORT_OUTPUT_BYTES // max(len(definition.test_cases), 1)
     for number, case in enumerate(definition.test_cases, start=1):
         if progress is not None:
             progress(number)
@@ -251,7 +277,7 @@ def _run_cases(
             case.match_mode,
             definition.language,
         )
-        results.append(_result_dict(case, outcome))
+        results.append(_result_dict(case, outcome, output_budget))
     return {
         "submission_id": definition.submission_id,
         "total_score": sum(item["score"] for item in results),

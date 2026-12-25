@@ -32,8 +32,8 @@ func TestRecoverPassword(t *testing.T) {
 	pool := testdb.Pool(t)
 	ctx := context.Background()
 	id := seedAdminAccount(t, pool)
-	store := auth.NewStore(pool)
-	if err := store.InsertRefreshToken(ctx, id, "session-hash", time.Now().Add(time.Hour)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+		id, "session-hash", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -119,7 +119,7 @@ func run() error {
 	mux.Handle("/", api.NewHandler(
 		auth.NewStore(pool), tokens, ticketStore, courses.NewStore(pool),
 		submissions.NewStore(pool), settings.NewStore(pool), audit.NewStore(pool), checker,
-		jobs, cfg.codeDir,
+		jobs, cfg.codeDir, hub.Publish,
 	))
 	server := &http.Server{
 		Addr:              cfg.httpAddr,

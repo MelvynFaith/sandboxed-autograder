@@ -6,7 +6,7 @@
 #   make test     adversarial suite (Linux, cgroup v2, user namespaces)
 #   make asan     rebuild with AddressSanitizer + UBSan and run the suite
 #   make trace    rebuild forcing the ptrace fallback for denied syscalls, and run the suite
-#   make tidy     clang-tidy
+#   make tidy     clang-tidy with the checks in .clang-tidy; any finding fails
 #   make install  binary and man page under $(DESTDIR)$(PREFIX)
 #   make clean
 #
@@ -59,12 +59,15 @@ trace:
 	$(MAKE) CFLAGS=-DSBX_FORCE_TRACE BUILD_DIR=$(BUILD_DIR)/trace BIN=$(BIN)-trace
 	bash tests/run.sh $(abspath $(BIN)-trace)
 
+# One file per run: clang-tidy 18 reports va_list errors that are not there when it is given several.
 tidy:
-	clang-tidy $(SRCS) -- -std=gnu11 -D_GNU_SOURCE $(SECCOMP_CFLAGS)
+	set -e; for src in $(SRCS); do \
+		clang-tidy --quiet $$src -- -std=gnu11 -D_GNU_SOURCE $(SECCOMP_CFLAGS); \
+	done
 
 install: $(BIN)
 	install -D -m 0755 $(BIN) $(DESTDIR)$(PREFIX)/bin/sandbox-exec
 	install -D -m 0644 sandbox-exec.1 $(DESTDIR)$(PREFIX)/share/man/man1/sandbox-exec.1
 
 clean:
-	rm -rf $(BUILD_DIR) $(BIN) $(BIN)-asan
+	rm -rf $(BUILD_DIR) $(BIN) $(BIN)-asan $(BIN)-trace

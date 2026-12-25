@@ -50,6 +50,10 @@ const (
 	DefaultTestOverhead   = 2 * time.Second
 	DefaultMargin         = 30 * time.Second
 
+	// compileAllowance covers the compile phase of a language that has one: its wall-clock limit
+	// (COMPILE_LIMITS in grader/harness/compile.py) and the start of the sandbox around it.
+	compileAllowance = 35 * time.Second
+
 	// failTimeout bounds the write that marks a submission FAILED, which must not wait on a context
 	// that has been cancelled.
 	failTimeout = 10 * time.Second
@@ -299,11 +303,15 @@ func (p *Pool) process(ctx context.Context, job queue.Job) {
 }
 
 // backstop is the longest a job may take: every test case may use its full wall-clock timeout plus
-// the overhead, plus the margin, and never more than half the lease so that a job always finishes
-// before its submission can be taken for lost.
+// the overhead, plus the margin, plus the compile phase if the language has one, and never more than
+// half the lease so that a job always finishes before its submission can be taken for lost.
+// courses.MaxGradingTime keeps every question below that cap.
 func (p *Pool) backstop(def *harness.Definition) time.Duration {
 	each := time.Duration(def.ResourceLimit.TimeoutS)*time.Second + p.cfg.TestOverhead
 	d := time.Duration(len(def.TestCases))*each + p.cfg.Margin
+	if def.Language == "typescript" {
+		d += compileAllowance
+	}
 	return min(d, p.cfg.Lease/2)
 }
 

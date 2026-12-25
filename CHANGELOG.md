@@ -7,6 +7,44 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Upgrading: migration 000013 runs when the backend starts. Install the Nginx configuration again
+(`infra/nginx`), or the new login limit counts every client as one address.
+
+### Added
+
+- Scheduler: after 10 wrong passwords for one address from one client within 15 minutes, `POST /auth/login`
+  answers 429 `too_many_login_attempts` with `Retry-After`. Nginx passes the client address in `X-Real-IP`.
+- Scheduler: a question whose test cases cannot all run to their timeout within the 15 minutes of a job is
+  refused with 400 `grading_time_exceeded` when it is created, changed or imported (at most 119 test cases of
+  5 seconds, or 69 of 10). Before, a slow submission to it ended `FAILED` instead of `TIMEOUT`.
+- Scheduler: the daily `expire-code` run also deletes expired refresh tokens, which nothing removed before.
+- CI: `clang-tidy` runs on the sandbox, every job has a time limit, and a weekly workflow checks the
+  dependencies of all components for known vulnerabilities.
+
+### Fixed
+
+- Scheduler: a student could cancel the regrade a lecturer had queued (FR-16, FR-17), which erased the old
+  grade and gave the attempt back. It is refused now with 409 `not_cancellable`.
+- Scheduler: cancelling a submission sends the `CANCELLED` frame to the WebSocket clients that watch it (FR-08).
+- Scheduler: a login that overlapped a password change, a reset or the disabling of the account could leave a
+  valid session behind.
+- Scheduler: a request with a NUL character or bytes that are not UTF-8 answers 400 instead of 500, and a CSV
+  import says that the file must be UTF-8.
+- Scheduler: the deadline of a job includes the TypeScript compile phase, so a slow but valid submission is not
+  marked `FAILED`.
+- Grader: a program that prints without end on many test cases gets its verdicts. The report was too large for
+  the worker, which marked the submission `FAILED`.
+- Sandbox: output that cannot be read back is an internal error, not empty output that fails the test case.
+- Frontend: a server or network error while the session is renewed no longer logs the user out, and several
+  open tabs renew it in turn and follow each other's login and logout.
+- Frontend: a status answer that arrives late no longer replaces a newer one.
+
+### Security
+
+- Scheduler: Go 1.27.5 is required to build the backend. It fixes six vulnerabilities in the standard library
+  that the backend reaches (GO-2026-7037, 7038, 7039, 7049, 7051 and 7052). Rebuild and install the binary.
+- Frontend: `parse5`, a development dependency, is updated to a version without a known vulnerability.
+
 ### Documentation
 
 - NFR-11 report: the form and dialog changes of 14-15 Dec 2026 (#223 to #227) are measured on version 1.0.0 on a

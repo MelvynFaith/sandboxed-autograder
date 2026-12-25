@@ -189,6 +189,9 @@ func (a *API) createQuestion(w http.ResponseWriter, r *http.Request, user auth.U
 		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
 		return
 	}
+	if writeGradingTimeError(w, err) {
+		return
+	}
 	if err != nil {
 		internalError(w, "create question", err)
 		return
@@ -326,6 +329,9 @@ func (a *API) putQuestionResourceLimit(w http.ResponseWriter, r *http.Request, u
 		questionNotFound(w)
 		return
 	}
+	if writeGradingTimeError(w, err) {
+		return
+	}
 	if err != nil {
 		internalError(w, "update resource limit", err)
 		return
@@ -380,6 +386,9 @@ func (a *API) createQuestionTestCase(w http.ResponseWriter, r *http.Request, use
 		ExpectedOutput: request.ExpectedOutput, Weight: request.Weight,
 		IsHidden: request.IsHidden, MatchMode: request.MatchMode,
 	}, user.ID)
+	if writeGradingTimeError(w, err) {
+		return
+	}
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "test_case_external_id_exists", "ID eksternal test case sudah digunakan pada soal ini.")
@@ -492,6 +501,9 @@ func (a *API) importQuestionTestCases(w http.ResponseWriter, r *http.Request, us
 		writeError(w, http.StatusBadRequest, "invalid_code_rules", codeRulesLanguageMessage)
 		return
 	}
+	if writeGradingTimeError(w, err) {
+		return
+	}
 	if err != nil {
 		internalError(w, "import test cases", err)
 		return
@@ -500,4 +512,20 @@ func (a *API) importQuestionTestCases(w http.ResponseWriter, r *http.Request, us
 		"created": result.Created, "updated": result.Updated,
 		"languages_changed": result.LanguagesChanged, "code_rules_changed": result.CodeRulesChanged,
 	})
+}
+
+// writeGradingTimeError answers 400 and returns true if err is a *courses.GradingTimeError. The message
+// says how many test cases fit, so the lecturer knows what to change.
+func writeGradingTimeError(w http.ResponseWriter, err error) bool {
+	var tooLong *courses.GradingTimeError
+	if !errors.As(err, &tooLong) {
+		return false
+	}
+	message := fmt.Sprintf("Waktu maksimum %d detik terlalu lama: satu submission harus selesai dinilai dalam 15 menit.", tooLong.TimeoutS)
+	if fit := courses.MaxTestCases(tooLong.TimeoutS); fit > 0 {
+		message = fmt.Sprintf("%d test case dengan waktu maksimum %d detik terlalu lama: satu submission harus selesai "+
+			"dinilai dalam 15 menit. Dengan waktu ini paling banyak %d test case.", tooLong.TestCases, tooLong.TimeoutS, fit)
+	}
+	writeError(w, http.StatusBadRequest, "grading_time_exceeded", message)
+	return true
 }

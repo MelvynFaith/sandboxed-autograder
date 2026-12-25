@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/progress"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/submissions"
 )
 
@@ -42,6 +43,9 @@ func (a *API) cancelSubmission(w http.ResponseWriter, r *http.Request, user auth
 	case errors.Is(err, submissions.ErrCancelRunning):
 		writeError(w, http.StatusConflict, "not_cancellable", "Submission yang sedang dinilai tidak dapat dibatalkan.")
 		return
+	case errors.Is(err, submissions.ErrCancelRegrade):
+		writeError(w, http.StatusConflict, "not_cancellable", "Submission yang sedang dinilai ulang oleh dosen tidak dapat dibatalkan.")
+		return
 	case errors.Is(err, submissions.ErrCancelStatus):
 		writeError(w, http.StatusConflict, "invalid_status", "Hanya submission berstatus QUEUED yang dapat dibatalkan.")
 		return
@@ -49,6 +53,9 @@ func (a *API) cancelSubmission(w http.ResponseWriter, r *http.Request, user auth
 		internalError(w, "cancel submission", err)
 		return
 	}
+
+	// A dashboard that is watching the submission gets its last frame.
+	a.publish(progress.Event{SubmissionID: submissionID, Status: progress.StatusCancelled})
 
 	// The submission is CANCELLED now, so a worker that dequeued the job a moment ago finds it so when it
 	// claims it and drops the job. Removing the job only keeps a dead entry out of the queue; if that

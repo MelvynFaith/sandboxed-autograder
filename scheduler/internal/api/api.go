@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/auth"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/courses"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/health"
+	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/progress"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/queue"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/settings"
 	"github.com/MelvynFaith/sandboxed-autograder/scheduler/internal/submissions"
@@ -37,15 +39,19 @@ type API struct {
 	courses     *courses.Store
 	tokens      *auth.Tokens
 	tickets     *auth.TicketStore
+	logins      *auth.LoginThrottle
 	submissions *submissions.Store
 	settings    *settings.Store
 	auditLogs   *audit.Store
 	checker     *health.Checker // worker count and queue depth, the same numbers as /healthz
 	queue       queue.JobQueue
 	codeDir     string
+	publish     func(progress.Event) // sends a state change to the dashboards that watch it (FR-08)
 	mux         *http.ServeMux
 }
 
+// NewHandler builds the API. publish receives the progress events the API itself causes; it must not block,
+// and progress.Hub.Publish fits. Nil means no events.
 func NewHandler(
 	store *auth.Store,
 	tokens *auth.Tokens,
@@ -57,14 +63,18 @@ func NewHandler(
 	checker *health.Checker,
 	jobs queue.JobQueue,
 	codeDir string,
+	publish func(progress.Event),
 ) *API {
 	if tickets == nil {
 		tickets, _ = auth.NewTicketStore(auth.MaxTicketTTL)
 	}
+	if publish == nil {
+		publish = func(progress.Event) {}
+	}
 	api := &API{
-		store: store, courses: courseStore, tokens: tokens, tickets: tickets,
+		store: store, courses: courseStore, tokens: tokens, tickets: tickets, logins: auth.NewLoginThrottle(),
 		submissions: submissionStore, settings: settingsStore, queue: jobs, codeDir: codeDir,
-		auditLogs: auditStore, checker: checker,
+		auditLogs: auditStore, checker: checker, publish: publish,
 		mux: http.NewServeMux(),
 	}
 	api.routes()
@@ -255,12 +265,17 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau kata sandi tidak valid.")
 		return
 	}
+	email := strings.ToLower(strings.TrimSpace(request.Email))
+	client := clientAddress(r)
+	if a.refuseThrottledLogin(w, client, email) {
+		return
+	}
 	dummyHash, err := getDummyPasswordHash(r.Context())
 	if err != nil {
 		internalError(w, "prepare login password verification", err)
 		return
 	}
-	user, passwordHash, err := a.store.UserByEmail(r.Context(), strings.ToLower(strings.TrimSpace(request.Email)))
+	user, passwordHash, err := a.store.UserByEmail(r.Context(), email)
 	if err != nil && !errors.Is(err, auth.ErrInvalidLogin) {
 		internalError(w, "load login user", err)
 		return
@@ -269,16 +284,29 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		passwordHash = dummyHash
 	}
 	valid, hashErr := auth.VerifyPasswordContext(r.Context(), passwordHash, request.Password)
+	// Checked again after the slow part: attempts sent at the same time all passed the first check.
+	if a.refuseThrottledLogin(w, client, email) {
+		return
+	}
 	if err != nil || hashErr != nil || !valid {
+		if hashErr == nil {
+			a.logins.Fail(client, email)
+		}
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau kata sandi tidak valid.")
 		return
 	}
+	a.logins.Succeed(client, email)
 	// Said only after the password was right, so it does not tell anyone which addresses exist.
 	if user.Disabled {
 		writeError(w, http.StatusForbidden, "account_disabled", "Akun Anda dinonaktifkan. Hubungi administrator.")
 		return
 	}
-	accessToken, refreshToken, err := a.issueSession(r, user)
+	accessToken, refreshToken, err := a.issueSession(r, user, passwordHash)
+	if errors.Is(err, auth.ErrInvalidLogin) {
+		// The password was changed or the account disabled while this request was being checked.
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau kata sandi tidak valid.")
+		return
+	}
 	if err != nil {
 		internalError(w, "issue login session", err)
 		return
@@ -288,6 +316,36 @@ func (a *API) login(w http.ResponseWriter, r *http.Request) {
 		"refresh_token": refreshToken,
 		"user":          user,
 	})
+}
+
+// refuseThrottledLogin answers 429 with Retry-After and returns true when the client has sent too many
+// wrong passwords for the address. It does so for an unknown address as well, so it does not tell anyone
+// which addresses exist.
+func (a *API) refuseThrottledLogin(w http.ResponseWriter, client, email string) bool {
+	wait := a.logins.Wait(client, email)
+	if wait <= 0 {
+		return false
+	}
+	w.Header().Set("Retry-After", strconv.FormatInt(retryAfterSeconds(wait), 10))
+	writeError(w, http.StatusTooManyRequests, "too_many_login_attempts",
+		"Terlalu banyak percobaan masuk yang gagal. Coba lagi beberapa menit lagi.")
+	return true
+}
+
+// clientAddress is the address the request came from. Nginx runs on the same host and names the client in
+// X-Real-IP (infra/nginx). The header counts only when the connection is from this host: anyone who
+// reaches the port directly could write whatever they like in it.
+func clientAddress(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	if peer := net.ParseIP(host); peer != nil && peer.IsLoopback() {
+		if forwarded := net.ParseIP(r.Header.Get("X-Real-IP")); forwarded != nil {
+			return forwarded.String()
+		}
+	}
+	return host
 }
 
 func (a *API) refresh(w http.ResponseWriter, r *http.Request) {
@@ -606,7 +664,7 @@ func getDummyPasswordHash(ctx context.Context) (string, error) {
 	return hash, nil
 }
 
-func (a *API) issueSession(r *http.Request, user auth.User) (string, string, error) {
+func (a *API) issueSession(r *http.Request, user auth.User, verifiedHash string) (string, string, error) {
 	accessToken, err := a.tokens.IssueAccessToken(user)
 	if err != nil {
 		return "", "", err
@@ -615,8 +673,8 @@ func (a *API) issueSession(r *http.Request, user auth.User) (string, string, err
 	if err != nil {
 		return "", "", err
 	}
-	err = a.store.InsertRefreshToken(
-		r.Context(), user.ID, auth.HashRefreshToken(refreshToken), time.Now().Add(auth.RefreshTokenTTL),
+	err = a.store.StartSession(
+		r.Context(), user.ID, verifiedHash, auth.HashRefreshToken(refreshToken), time.Now().Add(auth.RefreshTokenTTL),
 	)
 	if err != nil {
 		return "", "", err
@@ -706,6 +764,12 @@ func internalError(w http.ResponseWriter, operation string, err error) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001") {
 		writeError(w, http.StatusConflict, "conflict", "Operasi ditolak karena data terkait masih digunakan.")
+		return
+	}
+	// PostgreSQL text holds neither a NUL character nor bytes that are not UTF-8. Such text comes from the
+	// request, because everything the server writes itself is clean, so it is the client's mistake.
+	if errors.As(err, &pgErr) && (pgErr.Code == "22021" || pgErr.Code == "22P05") {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Permintaan memuat karakter yang tidak dapat disimpan.")
 		return
 	}
 	log.Printf("%s: %v", operation, err)

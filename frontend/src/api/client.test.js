@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiRequest, throwApiError, throwMockApiError } from './client.js'
+import { AUTH_SESSION_INVALIDATED, apiRequest, throwApiError, throwMockApiError } from './client.js'
 
 beforeEach(() => {
   localStorage.clear()
@@ -73,6 +73,99 @@ describe('apiRequest token refresh', () => {
     expect(localStorage.getItem('refresh_token')).toBeNull()
     expect(localStorage.getItem('user')).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  // A restart of the backend answers 502 or 503 for a moment. That says nothing about the session.
+  it.each([429, 500, 502, 503])('keeps the session when the refresh answers %d', async (status) => {
+    localStorage.setItem('token', 'expired-access-token')
+    localStorage.setItem('refresh_token', 'valid-refresh-token')
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1' }))
+    const invalidated = vi.fn()
+    window.addEventListener(AUTH_SESSION_INVALIDATED, invalidated)
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce({ status: 401, ok: false })
+      .mockResolvedValueOnce({ status, ok: false }))
+
+    await expect(apiRequest('/assignments')).resolves.toMatchObject({ status })
+
+    window.removeEventListener(AUTH_SESSION_INVALIDATED, invalidated)
+    expect(invalidated).not.toHaveBeenCalled()
+    expect(localStorage.getItem('refresh_token')).toBe('valid-refresh-token')
+    expect(localStorage.getItem('user')).not.toBeNull()
+  })
+
+  it('uses the token another tab already renewed instead of rotating again', async () => {
+    localStorage.setItem('token', 'expired-access-token')
+    localStorage.setItem('refresh_token', 'old-refresh-token')
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(async () => {
+        localStorage.setItem('token', 'token-of-other-tab')
+        localStorage.setItem('refresh_token', 'refresh-of-other-tab')
+        return { status: 401, ok: false }
+      })
+      .mockResolvedValueOnce({ status: 200, ok: true })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(apiRequest('/assignments')).resolves.toMatchObject({ status: 200 })
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][1].headers.get('Authorization')).toBe('Bearer token-of-other-tab')
+  })
+
+  it('keeps the session when another tab rotates the refresh token first', async () => {
+    localStorage.setItem('token', 'expired-access-token')
+    localStorage.setItem('refresh_token', 'old-refresh-token')
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1' }))
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ status: 401, ok: false })
+      .mockImplementationOnce(async () => {
+        localStorage.setItem('token', 'token-of-other-tab')
+        localStorage.setItem('refresh_token', 'refresh-of-other-tab')
+        return { status: 401, ok: false }
+      })
+      .mockResolvedValueOnce({ status: 200, ok: true })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(apiRequest('/assignments')).resolves.toMatchObject({ status: 200 })
+
+    expect(localStorage.getItem('refresh_token')).toBe('refresh-of-other-tab')
+    expect(fetchMock.mock.calls[2][1].headers.get('Authorization')).toBe('Bearer token-of-other-tab')
+  })
+
+  it('renews under a lock that all tabs share, where the browser has one', async () => {
+    localStorage.setItem('token', 'expired-access-token')
+    localStorage.setItem('refresh_token', 'old-refresh-token')
+    const request = vi.fn(async (_name, callback) => {
+      // Another tab held the lock and renewed the session in the meantime.
+      localStorage.setItem('token', 'token-of-other-tab')
+      return callback()
+    })
+    vi.stubGlobal('navigator', { locks: { request } })
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ status: 401, ok: false })
+      .mockResolvedValueOnce({ status: 200, ok: true })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(apiRequest('/assignments')).resolves.toMatchObject({ status: 200 })
+
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not send the request again as the person who signed in from another tab', async () => {
+    localStorage.setItem('token', 'expired-access-token')
+    localStorage.setItem('refresh_token', 'old-refresh-token')
+    localStorage.setItem('user', JSON.stringify({ id: 'user-1' }))
+    const fetchMock = vi.fn().mockImplementationOnce(async () => {
+      localStorage.setItem('token', 'token-of-someone-else')
+      localStorage.setItem('user', JSON.stringify({ id: 'user-2' }))
+      return { status: 401, ok: false }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(apiRequest('/assignments')).resolves.toMatchObject({ status: 401 })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
 

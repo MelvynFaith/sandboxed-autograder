@@ -43,13 +43,14 @@ Ubuntu 24.04 (the campus server).
    sudo apt install build-essential libseccomp-dev git postgresql python3-venv
    ```
 2. **Service user.** `sudo useradd --system --no-create-home --shell /usr/sbin/nologin grader`
-3. **Go, for building only.** Any machine with Go 1.27.4 or newer can build the backend (step 9);
-   `scheduler/go.mod` names that release because earlier ones have two security issues in the
-   standard library that `govulncheck` reports for the backend (`net/http` and `crypto/x509`). To
+3. **Go, for building only.** Any machine with Go 1.27.5 or newer can build the backend (step 9);
+   `scheduler/go.mod` names that release because earlier ones have security issues in the
+   standard library that `govulncheck` reports for the backend (`net/http`, `mime/multipart` and
+   `encoding/json`). To
    build on the host without installing Go system-wide:
 
    ```sh
-   curl -fsSLo /tmp/go.tgz https://go.dev/dl/go1.27.4.linux-amd64.tar.gz
+   curl -fsSLo /tmp/go.tgz https://go.dev/dl/go1.27.5.linux-amd64.tar.gz
    mkdir ~/go-sdk && tar -C ~/go-sdk --strip-components=1 -xzf /tmp/go.tgz && rm /tmp/go.tgz
    ```
 4. **Build and install `sandbox-exec`.** `make -C sandbox && sudo make -C sandbox install`. This
@@ -505,7 +506,8 @@ not kept in the repository.
 `autograder-expire.timer` runs `autograder expire-code` every day at 03:30 WIB as `grader`. It
 deletes the stored files of submissions whose assignment closed (`late_until_at`) more than a year
 ago and keeps their grades (SRS Bagian 13.4, NFR-13), but clears what the programs printed
-(`results.actual_output`, `results.error_message`); `scheduler/README.md`, "Submission file expiry", has the rules. The command is part of the backend binary, so rebuild and install that first
+(`results.actual_output`, `results.error_message`); `scheduler/README.md`, "Submission file expiry", has the rules. It also
+deletes expired refresh tokens. The command is part of the backend binary, so rebuild and install that first
 (step 9).
 
 ```sh

@@ -194,6 +194,9 @@ func (a *API) importAssignmentQuestions(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusBadRequest, "invalid_yaml", fieldError.Error())
 		return
 	}
+	if writeGradingTimeError(w, err) {
+		return
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found", "Assignment tidak ditemukan.")
 		return
