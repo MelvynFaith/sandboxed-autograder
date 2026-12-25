@@ -43,7 +43,14 @@ Upgrading: migration 000013 runs when the backend starts. Install the Nginx conf
 
 - Scheduler: Go 1.27.5 is required to build the backend. It fixes six vulnerabilities in the standard library
   that the backend reaches (GO-2026-7037, 7038, 7039, 7049, 7051 and 7052). Rebuild and install the binary.
+- Scheduler: pgx 5.13.0 closes three advisories (GHSA-j38q-h3ph-jjpq, GHSA-95fj-3fxw-g62g and
+  GHSA-w9rp-vfrh-q8vv). golang-jwt and `golang.org/x/crypto` are updated as well.
 - Frontend: `parse5`, a development dependency, is updated to a version without a known vulnerability.
+
+### Changed
+
+- The dependencies of the frontend and the grader are updated, among them React 19.3.1, Vite 8.4 and jsdom 31.
+  The grader needs PyYAML 6.0.4 or newer: install it again in its virtual environment.
 
 ### Documentation
 
