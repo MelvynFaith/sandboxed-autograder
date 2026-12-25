@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "grader"
-version = "1.0.0"
+version = "1.1.0"
 description = "Grading harness for the sandboxed auto-grading platform"
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6.0.4"]
