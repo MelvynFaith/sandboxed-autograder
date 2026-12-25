@@ -37,7 +37,7 @@ make            # ./sandbox-exec, built with -Wall -Wextra -Werror (what CI runs
 make test       # adversarial suite
 make asan       # AddressSanitizer + UBSan build, then the suite
 make trace      # build that always takes the ptrace fallback, then the suite
-make tidy       # clang-tidy
+make tidy       # clang-tidy with the checks in .clang-tidy; CI runs it, any finding fails
 make install    # binary and man page under $(DESTDIR)$(PREFIX), default /usr/local
 ```
 
@@ -169,9 +169,6 @@ limits, the same report, the same `SECURITY_VIOLATION` with the syscall number.
 - Stdlib-only is policy, not enforcement: system packages under `/usr/lib/python3/dist-packages` stay
   importable. Keep the harness dependencies outside `/usr` (a virtualenv in `/opt`). On WSL2,
   `/usr/lib/wsl` is visible, read-only, inside the sandbox.
-- `clang-tidy` has not been run (not installed on the development machine). The code builds with
-  `-Wall -Wextra -Werror -Wshadow -Wcast-qual`, and the suite passes under ASan/UBSan and with the
-  `mount_setattr` fallback forced.
 
 ## Layout
 
@@ -179,6 +176,7 @@ limits, the same report, the same `SECURITY_VIOLATION` with the syscall number.
 Makefile
 sandbox-exec.1    man page
 .clang-format     kernel coding style
+.clang-tidy       checks of make tidy
 src/sbx.h         declarations shared by all modules
 src/main.c        argument handling, stdin, report, exit status
 src/opts.c        command line and the tmpfs/memory invariants
