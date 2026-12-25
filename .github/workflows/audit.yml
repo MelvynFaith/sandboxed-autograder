@@ -1,0 +1,71 @@
+name: Dependency audit
+
+# Dependabot proposes new versions but does not fail when an advisory hits a version already in use.
+# This does, every week and whenever a pull request changes the dependencies.
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - scheduler/go.mod
+      - scheduler/go.sum
+      - grader/pyproject.toml
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .github/workflows/audit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scheduler:
+    name: scheduler (govulncheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scheduler
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: scheduler/go.mod
+          cache-dependency-path: scheduler/go.sum
+      # Fails only for a vulnerability the backend's code reaches, the standard library included.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  grader:
+    name: grader (pip-audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: grader
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install pip-audit
+      - run: pip-audit .
+
+  frontend:
+    name: frontend (npm audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The lock file is enough: nothing is installed, so no package's code runs.
+      - run: npm audit --package-lock-only --audit-level=high

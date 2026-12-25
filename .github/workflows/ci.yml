@@ -96,6 +96,7 @@ jobs:
     needs: detect
     if: needs.detect.outputs.scheduler == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: scheduler
@@ -152,6 +153,7 @@ jobs:
     needs: detect
     if: needs.detect.outputs.grader == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: grader
@@ -175,6 +177,7 @@ jobs:
     needs: detect
     if: needs.detect.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
