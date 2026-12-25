@@ -1,6 +1,6 @@
 # Panduan pengguna
 
-Panduan singkat untuk **mahasiswa**, **dosen**, dan **administrator** Sandboxed Autograder, versi 1.0.0.
+Panduan singkat untuk **mahasiswa**, **dosen**, dan **administrator** Sandboxed Autograder, versi 1.1.0.
 Semua tangkapan layar memakai data contoh (akun dan nilai rekaan) pada instalasi lokal; tampilan di server
 kampus sama. Tangkapan layar diambil pada lebar 1440 px; layar ponsel dan tablet memakai tata letak yang
 sama dalam satu kolom.
@@ -15,7 +15,8 @@ server ada di [`infra/README.md`](../../infra/README.md).
   administrator.
 - **Kata sandi.** Panjang minimal 8 karakter dan tidak boleh termasuk kata sandi yang umum dipakai
   (misalnya `password123`); formulir memberi tahu alasannya bila ditolak. Bila administrator mereset kata
-  sandi Anda, Anda diminta memilih yang baru pada masuk berikutnya.
+  sandi Anda, Anda diminta memilih yang baru pada masuk berikutnya. Setelah 10 kali salah memasukkan kata
+  sandi dalam 15 menit, tunggu sampai 15 menit itu lewat sebelum mencoba lagi.
 - **Navigasi.** Menu di kiri sesuai peran Anda. Kolom **Cari cepat** (atau tombol **Ctrl K**) membuka
   palet perintah untuk melompat ke layar, assignment, atau Course.
 - **Profil.** Berisi data akun, tampilan (ikuti sistem, terang, atau gelap), dan ganti kata sandi.
@@ -141,6 +142,10 @@ tidak ada di berkas tidak diubah, dan satu entri yang salah membatalkan seluruh 
 pencocokan. Test case yang **tersembunyi** tidak pernah menampilkan input atau output kepada mahasiswa.
 Mengubah test case pada soal yang sudah punya submission menandai nilai lama sebagai **usang**; tidak ada
 penilaian ulang otomatis.
+
+**Batas waktu penilaian.** Satu submission harus selesai dinilai dalam 15 menit, jadi jumlah test case dan
+waktu maksimum sebuah soal dibatasi bersama: paling banyak 119 test case dengan 5 detik, atau 69 dengan 10
+detik. Perubahan yang melewati batas ini ditolak dengan penjelasan.
 
 **Pratinjau.** Memperlihatkan assignment seperti yang dilihat mahasiswa (hanya test case terbuka).
 
