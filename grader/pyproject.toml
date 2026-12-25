@@ -7,10 +7,10 @@ name = "grader"
 version = "1.0.0"
 description = "Grading harness for the sandboxed auto-grading platform"
 requires-python = ">=3.11"
-dependencies = ["pyyaml>=6.0"]
+dependencies = ["pyyaml>=6.0.4"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.5"]
+dev = ["pytest>=9.2.0", "pytest-cov>=5.0", "ruff>=0.17.6"]
 
 [tool.setuptools.packages.find]
 include = ["harness*"]
