@@ -737,7 +737,8 @@ func TestConcurrentRefreshRotationAndPasswordChangeRevokeAllTokens(t *testing.T)
 	for iteration := range 40 {
 		oldHash := auth.HashRefreshToken(fmt.Sprintf("old-%d", iteration))
 		newHash := auth.HashRefreshToken(fmt.Sprintf("new-%d", iteration))
-		if err := env.store.InsertRefreshToken(context.Background(), user.ID, oldHash, time.Now().Add(time.Hour)); err != nil {
+		if _, err := env.pool.Exec(context.Background(), `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+			user.ID, oldHash, time.Now().Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 

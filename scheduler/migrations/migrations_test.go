@@ -821,8 +821,8 @@ func TestQuestionLanguagesBackfill(t *testing.T) {
 // one language, and works once each question allows one.
 func TestQuestionLanguagesDown(t *testing.T) {
 	m, conn := newMigrator(t)
-	if err := m.Up(); err != nil {
-		t.Fatalf("up: %v", err)
+	if err := m.Migrate(12); err != nil {
+		t.Fatalf("migrate to 000012: %v", err)
 	}
 	seed(t, conn)
 	ctx := context.Background()
