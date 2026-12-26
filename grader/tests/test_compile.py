@@ -39,7 +39,7 @@ def install_sandbox(monkeypatch, report):
 
 
 def test_the_compile_limits_keep_the_sandbox_invariant():
-    # CLAUDE.md: 2 x max_output_bytes < tmpfs_size_mb < memory_mb.
+    # 2 x max_output_bytes < tmpfs_size_mb < memory_mb.
     limits = COMPILE_LIMITS
     assert 2 * limits.max_output_bytes < limits.tmpfs_size_mb * 1024 * 1024
     assert limits.tmpfs_size_mb < limits.memory_mb
